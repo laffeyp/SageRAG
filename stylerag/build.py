@@ -1,0 +1,332 @@
+"""build.py -- the build pipeline: one pack, end to end (spec sections 1-4).
+
+`build_pack` walks a source dir, reads and hashes each file, extracts it to Markdown through an
+injected `Extractor` (stylerag/extraction.py; a file with no extractor or a failing
+extractor is skipped), chunks the result, embeds every chunk through an injected
+`Embedder` (stylerag/embedding.py), writes pack.db and pack.json, and emits the build_run signal
+trace through an injected `emit` (the strict emitter's `.emit`).
+
+Both collaborators are injected. This module imports no embedding backend and
+defaults to none: a caller that wants vectors passes an Embedder. The pipeline owns the SOURCE_* and EMBED_BATCH_* tags; the
+embedder is transport only.
+
+Not in this sprint: SOURCE_UNCHANGED / incremental rebuild (sources_unchanged
+is always 0), profile generation, build_report.json.
+
+Exit codes: 0 clean, 2 a file was skipped, 1 unrecoverable (missing source
+dir, embed failure).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import time
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+import sqlite_vec
+
+from stylerag.captioning import Captioner, default_captioner
+from stylerag.chunking import chunk_document
+from stylerag.embedding import Embedder
+from stylerag.extraction import Extractor, NoExtractor, default_extractor, page_at
+from stylerag.schema import connect, create_schema
+
+VOCAB_VERSION = "0.4"
+BATCH_SIZE = 64
+OVERLAP = 0.15
+TARGET_TOKENS = {"knowledge": 800, "style": 300}
+
+
+@dataclass
+class _FigureRec:
+    page: int
+    bbox: str
+    caption: str  # the stored caption: the VLM caption if captioned, else the nearby document caption
+    image_path: str  # relative to the pack directory
+    chunk_id: int | None = None
+
+
+@dataclass
+class _Item:
+    """One row destined for `chunks`; `figure` is set on a figure_caption chunk."""
+
+    text: str
+    char_start: int
+    char_end: int
+    section: str | None
+    kind: str
+    figure: _FigureRec | None
+    page: int | None = None  # page of the chunk's first char; None for a pageless source
+
+
+def _handle_figures(result, rel_path, figures_dir, n, captioner, emit, items):
+    """Store, caption, and signal every figure of one source; return the next figure number.
+
+    Appends a figure_caption _Item to `items` per captioned figure. Returns (n, [_FigureRec]).
+    """
+    recs: list[_FigureRec] = []
+    for fig in result.figures:
+        n += 1
+        figures_dir.mkdir(parents=True, exist_ok=True)
+        (figures_dir / f"{n}.png").write_bytes(fig.image_png)
+        rec = _FigureRec(fig.page, fig.bbox, fig.caption, f"figures/{n}.png")
+        recs.append(rec)
+        if captioner is None:
+            emit("FIGURE_UNCAPTIONED", rel_path=rel_path, page=fig.page, reason="no_captioner")
+            continue
+        try:
+            caption = captioner(fig.image_png, fig.caption)
+            if not isinstance(caption, str) or not caption.strip():
+                raise ValueError("empty caption")
+        except Exception as exc:  # captioner is injected; any failure keeps the figure
+            emit(
+                "FIGURE_UNCAPTIONED", rel_path=rel_path, page=fig.page,
+                reason=f"caption_failed: {type(exc).__name__}: {exc}"[:300],
+            )
+            continue
+        rec.caption = caption
+        items.append(_Item(caption, 0, len(caption), None, "figure_caption", rec, fig.page))
+        emit(
+            "FIGURE_CAPTIONED", rel_path=rel_path, page=fig.page,
+            caption_chars=len(caption), model=captioner.model,
+        )
+    # figure_count counts pictures the extractor could not render to an image.
+    for _ in range(result.figure_count - len(result.figures)):
+        emit("FIGURE_UNCAPTIONED", rel_path=rel_path, page=0, reason="no_image")
+    return n, recs
+
+
+def _read_source(path: Path) -> tuple[bytes, str]:
+    data = path.read_bytes()
+    return data, hashlib.sha256(data).hexdigest()
+
+
+_WORKER_EXTRACTOR = None
+
+
+def _worker_init() -> None:
+    """Build one default Extractor per pool worker, reused across its files."""
+    global _WORKER_EXTRACTOR
+    _WORKER_EXTRACTOR = default_extractor()
+
+
+def _extract_file(path_str: str) -> dict:
+    """Pool worker: read, hash, and extract one file into a picklable outcome.
+
+    Signals are emitted by the main process in file order, never here, so the
+    trace and figure numbering do not depend on worker scheduling.
+    """
+    path = Path(path_str)
+    data = path.read_bytes()
+    content_hash = hashlib.sha256(data).hexdigest()
+    try:
+        result = _WORKER_EXTRACTOR.extract(path)
+    except NoExtractor:
+        return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "no_extractor"}
+    except Exception:
+        return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "extractor_error"}
+    return {"content_hash": content_hash, "byte_count": len(data), "result": result, "skip": None}
+
+
+def build_pack(
+    *,
+    pack_name: str,
+    pack_type: str,
+    source_dir,
+    pack_path,
+    emit,
+    embedder: Embedder,
+    extractor: Extractor | None = None,
+    captioner: Captioner | None = None,
+    workers: int | None = None,
+) -> int:
+    """Build one pack; emit the build_run trace; return the exit code."""
+    if pack_type not in TARGET_TOKENS:
+        raise ValueError(f"pack_type must be 'knowledge' or 'style', got {pack_type!r}")
+    started = time.monotonic()
+    source_dir = Path(source_dir)
+    pack_path = Path(pack_path)
+    target_tokens = TARGET_TOKENS[pack_type]
+    injected_extractor = extractor
+    extractor = extractor or default_extractor()
+    captioner = captioner or default_captioner()
+    figures_dir = pack_path.parent / "figures"
+    figure_n = 0
+
+    emit("BUILD_STARTED", pack_name=pack_name, pack_type=pack_type, vocab_version=VOCAB_VERSION)
+
+    def complete(built: int, skipped: int, chunk_count: int, exit_code: int) -> int:
+        emit(
+            "BUILD_COMPLETE",
+            sources_built=built,
+            sources_unchanged=0,
+            sources_skipped=skipped,
+            chunk_count=chunk_count,
+            elapsed_seconds=round(time.monotonic() - started, 4),
+            exit_code=exit_code,
+        )
+        return exit_code
+
+    if not source_dir.is_dir():
+        return complete(0, 0, 0, 1)
+
+    # Extraction (Docling runs several models per page) is the dominant cost and
+    # runs per source. With the default extractor it runs across a process pool
+    # sized to the machine; reading/hashing happens in the worker, but captioning,
+    # chunking, embedding, and every signal stay in the main process in sorted
+    # file order, so figure numbering and the trace do not depend on worker
+    # scheduling. An injected extractor (tests, stubs) runs serially in-process.
+    files = sorted(p for p in source_dir.rglob("*") if p.is_file())
+    rels = [p.relative_to(source_dir).as_posix() for p in files]
+
+    def _extract_serial(path: Path) -> dict:
+        data = path.read_bytes()
+        content_hash = hashlib.sha256(data).hexdigest()
+        try:
+            result = extractor.extract(path)
+        except NoExtractor:
+            return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "no_extractor"}
+        except Exception:  # injected extractor; any engine failure skips the file
+            return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "extractor_error"}
+        return {"content_hash": content_hash, "byte_count": len(data), "result": result, "skip": None}
+
+    parallel = injected_extractor is None and len(files) > 1 and (workers is None or workers > 1)
+    if parallel:
+        n = workers or min(len(files), os.cpu_count() or 1)
+        with ProcessPoolExecutor(max_workers=n, initializer=_worker_init) as pool:
+            outcomes = list(pool.map(_extract_file, [str(p) for p in files]))
+    else:
+        outcomes = [_extract_serial(p) for p in files]
+
+    # sources: (abs_path, rel_path, content_hash, [_Item], [_FigureRec])
+    sources: list[tuple[str, str, str, list[_Item], list[_FigureRec]]] = []
+    skipped = 0
+    for path, rel_path, oc in zip(files, rels, outcomes):
+        emit("SOURCE_READ", rel_path=rel_path, content_hash=oc["content_hash"], byte_count=oc["byte_count"])
+        result = oc["result"]
+        if result is None:
+            emit("SOURCE_SKIPPED", rel_path=rel_path, reason=oc["skip"])
+            skipped += 1
+            continue
+        emit(
+            "SOURCE_EXTRACTED",
+            rel_path=rel_path,
+            engine=result.engine,
+            element_count=result.element_count,
+            table_count=result.table_count,
+            figure_count=result.figure_count,
+        )
+        for d in result.decoratives:
+            emit("FIGURE_SKIPPED", rel_path=rel_path, page=d.page, reason=d.reason)
+
+        items: list[_Item] = []
+        figure_n, recs = _handle_figures(
+            result, rel_path, figures_dir, figure_n, captioner, emit, items
+        )
+        chunks = chunk_document(
+            result.markdown, target_tokens=target_tokens, overlap=OVERLAP, markdown=True
+        )
+        items = [
+            _Item(
+                ch.text, ch.char_start, ch.char_end, ch.section, "paragraph", None,
+                page_at(result.page_map, ch.char_start),
+            )
+            for ch in chunks
+        ] + items
+        items += [
+            _Item(td.markdown, 0, len(td.markdown), None, "table", None, td.page)
+            for td in result.tables
+        ]
+        # chunk_count includes this source's figure_caption and table chunks.
+        emit("SOURCE_CHUNKED", rel_path=rel_path, chunk_count=len(items))
+        sources.append((str(path.resolve()), rel_path, oc["content_hash"], items, recs))
+
+    built = len(sources)
+    flat: list[tuple[int, _Item]] = [
+        (src_idx, it) for src_idx, (_, _, _, items, _) in enumerate(sources) for it in items
+    ]
+    chunk_count = len(flat)
+
+    # Embed every chunk in batches of 64. The pipeline emits the batch tags;
+    # the embedder is transport.
+    vectors: list[list[float]] = []
+    texts = [it.text for _, it in flat]
+    for i in range(0, len(texts), BATCH_SIZE):
+        batch = texts[i : i + BATCH_SIZE]
+        emit("EMBED_BATCH_REQUESTED", batch_size=len(batch), model=embedder.model)
+        try:
+            out = embedder(batch)
+            if len(out) != len(batch):
+                raise ValueError(f"embedder returned {len(out)} vectors for {len(batch)} texts")
+            dim = len(out[0]) if out else 0
+        except Exception as exc:  # embedder is injected; any failure is unrecoverable
+            emit("EMBED_FAILED", reason=f"{type(exc).__name__}: {exc}", model=embedder.model)
+            return complete(built, skipped, chunk_count, 1)
+        emit("EMBED_BATCH_RETURNED", batch_size=len(batch), dim=dim)
+        vectors.extend(out)
+
+    dim = len(vectors[0]) if vectors else 0
+
+    # Write pack.db (fresh build: replace any prior db) and pack.json.
+    pack_path.parent.mkdir(parents=True, exist_ok=True)
+    if pack_path.exists():
+        pack_path.unlink()
+    conn = connect(pack_path)
+    try:
+        create_schema(conn, dim=dim)
+        source_ids: list[int] = []
+        for abs_path, rel_path, content_hash, _, _ in sources:
+            cur = conn.execute(
+                "INSERT INTO sources (path, rel_path, content_hash) VALUES (?, ?, ?)",
+                (abs_path, rel_path, content_hash),
+            )
+            source_ids.append(cur.lastrowid)
+        for (src_idx, it), vec in zip(flat, vectors):
+            cur = conn.execute(
+                "INSERT INTO chunks (source_id, text, char_start, char_end, section, kind, page) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (source_ids[src_idx], it.text, it.char_start, it.char_end, it.section, it.kind,
+                 it.page),
+            )
+            if it.figure is not None:
+                it.figure.chunk_id = cur.lastrowid
+            conn.execute(
+                "INSERT INTO vec_chunks (rowid, embedding) VALUES (?, ?)",
+                (cur.lastrowid, sqlite_vec.serialize_float32(vec)),
+            )
+        for src_idx, (_, _, _, _, recs) in enumerate(sources):
+            for rec in recs:
+                conn.execute(
+                    "INSERT INTO figures (source_id, page, bbox, caption, image_path, chunk_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (source_ids[src_idx], rec.page, rec.bbox, rec.caption, rec.image_path, rec.chunk_id),
+                )
+        conn.execute("INSERT INTO fts_chunks(fts_chunks) VALUES ('rebuild')")
+        conn.commit()
+    finally:
+        conn.close()
+
+    pack_json = {
+        "name": pack_name,
+        "type": pack_type,
+        "embedding": {"model": embedder.model, "adapter": embedder.adapter, "dim": dim},
+        "chunking": {
+            "strategy": "heading_aware",
+            "target_tokens": target_tokens,
+            "overlap": OVERLAP,
+        },
+        "retrieval": {"dense_k": 30, "keyword_k": 30, "rrf_k": 60, "top_m": 8},
+        "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "source_count": built,
+        "chunk_count": chunk_count,
+    }
+    (pack_path.parent / "pack.json").write_text(
+        json.dumps(pack_json, indent=2) + "\n", encoding="utf-8"
+    )
+    emit("PACK_WRITTEN", source_count=built, chunk_count=chunk_count)
+
+    return complete(built, skipped, chunk_count, 2 if skipped else 0)

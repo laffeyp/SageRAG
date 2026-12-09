@@ -1,0 +1,160 @@
+"""server.py -- the MCP stdio server (spec section 7, v1 scope).
+
+One tool, `retrieve`. `tools/list` returns it; `tools/call` resolves the named
+packs to directories through `registry.json`, runs `stylerag.retrieval.retrieve`,
+and returns the context blocks as one text content. No prompts, no session
+state, no resources: the client names packs in the call's `packs` argument.
+
+stdout is the MCP protocol stream and nothing else writes to it. The signal
+JSONL goes only to the `--signals-out` file; any log line goes to stderr.
+
+Signals (vocabulary 0.4, none new): SERVER_STARTED once before the stdio loop,
+TOOLS_LISTED per tools/list, TOOL_CALLED per tools/call of `retrieve` (followed
+by retrieve's own QUERY_RECEIVED with the same packs), SERVER_STOPPED once
+after the stream closes. The retrieve_run tags come from retrieval.py.
+
+Run: `python -m stylerag.server --signals-out PATH` (or `stylerag serve`).
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import time
+from pathlib import Path
+
+from mcp import types
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+
+from stylerag.build import VOCAB_VERSION
+from stylerag.retrieval import retrieve
+from stylerag.signals import dump_jsonl, new_emitter
+
+REGISTRY_FILE = "registry.json"
+TOOL_NAME = "retrieve"
+NO_PACK_TEXT = (
+    "No pack is active: name at least one built pack in the `packs` argument "
+    "of the retrieve call."
+)
+RETRIEVE_TOOL = types.Tool(
+    name=TOOL_NAME,
+    description="Retrieve context from StyleRAG packs for the current task.",
+    inputSchema={
+        "type": "object",
+        "properties": {
+            "query": {"type": "string"},
+            "packs": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["query"],
+    },
+)
+
+
+class ServerState:
+    """Emitter, registry location, and the retrieve counter for one server run."""
+
+    def __init__(self, emit, registry_path=REGISTRY_FILE, embedder=None, trace_path=None):
+        self.emit = emit
+        self.registry_path = Path(registry_path)
+        self.embedder = embedder  # None: retrieve builds each pack's own embedder
+        root = self.registry_path.resolve().parent
+        self.packs_root = root / "packs"
+        self.trace_path = Path(trace_path) if trace_path else root / "last_trace.json"
+        self.retrieves_served = 0
+
+    def registry(self) -> dict:
+        if not self.registry_path.is_file():
+            return {}
+        return json.loads(self.registry_path.read_text(encoding="utf-8"))
+
+    def pack_dir(self, name: str, registry: dict) -> Path:
+        entry = registry.get(name)
+        if entry is None:
+            return self.packs_root / name  # unbuilt: retrieve reports it as unanswered
+        return self.packs_root / f"{name}.{entry['type']}"
+
+    def built_pack_count(self) -> int:
+        reg = self.registry()
+        return sum(
+            1 for name in reg
+            if (self.pack_dir(name, reg) / "pack.db").is_file()
+            and (self.pack_dir(name, reg) / "pack.json").is_file()
+        )
+
+
+def handle_list_tools(state: ServerState) -> list[types.Tool]:
+    return [RETRIEVE_TOOL]
+
+
+def handle_call_tool(state: ServerState, name: str, arguments: dict | None) -> list[types.TextContent]:
+    if name != TOOL_NAME:
+        raise ValueError(f"unknown tool: {name!r}")
+    args = arguments or {}
+    query = args.get("query", "")
+    packs = [str(p) for p in (args.get("packs") or [])]
+    reg = state.registry()
+    state.emit("TOOL_CALLED", tool_name=TOOL_NAME, packs=packs)
+    state.retrieves_served += 1
+    result = retrieve(
+        [state.pack_dir(p, reg) for p in packs], query, emit=state.emit,
+        embedder=state.embedder, trace_path=state.trace_path,
+    )
+    text = "\n\n".join(result.blocks) or NO_PACK_TEXT
+    return [types.TextContent(type="text", text=text)]
+
+
+def build_server(state: ServerState) -> Server:
+    server = Server("stylerag")
+
+    @server.list_tools()
+    async def _list_tools() -> list[types.Tool]:
+        return handle_list_tools(state)
+
+    @server.call_tool()
+    async def _call_tool(name: str, arguments: dict | None) -> list[types.TextContent]:
+        return handle_call_tool(state, name, arguments)
+
+    # The SDK re-invokes the list handler with req=None to refresh its tool cache
+    # before validating a tools/call. TOOLS_LISTED marks a client's tools/list
+    # only, so emit in a wrapper that skips that internal refresh.
+    inner = server.request_handlers[types.ListToolsRequest]
+
+    async def _listed(req):
+        if req is not None:
+            state.emit("TOOLS_LISTED", tool_count=len(handle_list_tools(state)))
+        return await inner(req)
+
+    server.request_handlers[types.ListToolsRequest] = _listed
+
+    return server
+
+
+async def serve(signals_out: str | None = None, registry_path=REGISTRY_FILE, embedder=None) -> None:
+    em = new_emitter()
+    state = ServerState(em.emit, registry_path, embedder)
+    server = build_server(state)
+    started = time.monotonic()
+    em.emit("SERVER_STARTED", vocab_version=VOCAB_VERSION, pack_count=state.built_pack_count())
+    try:
+        async with stdio_server() as (read, write):
+            await server.run(read, write, server.create_initialization_options())
+    finally:
+        em.emit(
+            "SERVER_STOPPED", elapsed_seconds=round(time.monotonic() - started, 4),
+            retrieves_served=state.retrieves_served,
+        )
+        if signals_out:
+            dump_jsonl(em, signals_out)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="stylerag.server")
+    parser.add_argument("--signals-out", metavar="PATH")
+    args = parser.parse_args(argv)
+    asyncio.run(serve(args.signals_out))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

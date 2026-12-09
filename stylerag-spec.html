@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.10.1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>stylerag-spec</title>
+  <style>
+
+html {
+color: #1a1a1a;
+background-color: #fdfdfd;
+}
+body {
+margin: 0 auto;
+max-width: 36em;
+padding-left: 50px;
+padding-right: 50px;
+padding-top: 50px;
+padding-bottom: 50px;
+hyphens: auto;
+overflow-wrap: break-word;
+text-rendering: optimizeLegibility;
+font-kerning: normal;
+}
+@media (max-width: 600px) {
+body {
+font-size: 0.9em;
+padding: 12px;
+}
+h1 {
+font-size: 1.8em;
+}
+}
+@media print {
+html {
+background-color: white;
+}
+body {
+background-color: transparent;
+color: black;
+}
+p, h2, h3 {
+orphans: 3;
+widows: 3;
+}
+h2, h3, h4 {
+page-break-after: avoid;
+}
+}
+p {
+margin: 1em 0;
+}
+a {
+color: #1a1a1a;
+}
+a:visited {
+color: #1a1a1a;
+}
+img {
+max-width: 100%;
+}
+svg {
+height: auto;
+max-width: 100%;
+}
+h1, h2, h3, h4, h5, h6 {
+margin-top: 1.4em;
+}
+h5, h6 {
+font-size: 1em;
+font-style: italic;
+}
+h6 {
+font-weight: normal;
+}
+ol, ul {
+padding-left: 1.7em;
+margin-top: 1em;
+}
+li > ol, li > ul {
+margin-top: 0;
+}
+blockquote {
+margin: 1em 0 1em 1.7em;
+padding-left: 1em;
+border-left: 2px solid #e6e6e6;
+color: #606060;
+}
+code {
+white-space: pre-wrap;
+font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+font-size: 85%;
+margin: 0;
+hyphens: manual;
+}
+pre {
+margin: 1em 0;
+overflow: auto;
+}
+pre code {
+padding: 0;
+overflow: visible;
+overflow-wrap: normal;
+}
+.sourceCode {
+background-color: transparent;
+overflow: visible;
+}
+hr {
+border: none;
+border-top: 1px solid #1a1a1a;
+height: 1px;
+margin: 1em 0;
+}
+table {
+margin: 1em 0;
+border-collapse: collapse;
+width: 100%;
+overflow-x: auto;
+display: block;
+font-variant-numeric: lining-nums tabular-nums;
+}
+table caption {
+margin-bottom: 0.75em;
+}
+tbody {
+margin-top: 0.5em;
+border-top: 1px solid #1a1a1a;
+border-bottom: 1px solid #1a1a1a;
+}
+th {
+border-top: 1px solid #1a1a1a;
+padding: 0.25em 0.5em 0.25em 0.5em;
+}
+td {
+padding: 0.125em 0.5em 0.25em 0.5em;
+}
+header {
+margin-bottom: 4em;
+text-align: center;
+}
+#TOC li {
+list-style: none;
+}
+#TOC ul {
+padding-left: 1.3em;
+}
+#TOC > ul {
+padding-left: 0;
+}
+#TOC a:not(:hover) {
+text-decoration: none;
+}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+
+ul.task-list[class]{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+font-size: inherit;
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+</head>
+<body>
+<h1 id="stylerag-build-spec">StyleRAG — build spec</h1>
+<p>StyleRAG is a build step plus an MCP server. The build step turns a
+folder of the user’s text into a pack: a SQLite database of chunks,
+their embeddings, and a keyword index. The server runs over stdio and
+answers retrieval requests from a client model — Claude Code, Grok Build
+CLI, or any MCP-client host around an open-source model. The runtime
+server never calls a model and never generates. The build step calls a
+local model twice: once to embed chunks, and once (style packs only) to
+write the style profile.</p>
+<p>Stack: Python 3.11+. Storage in SQLite with the
+<code>sqlite-vec</code> extension for vectors and FTS5 for keyword
+search. MCP via the <code>mcp</code> Python SDK. Embedding and profile
+generation each sit behind a small interface — <code>Embedder</code>
+(text → vector) and <code>Generator</code> (prompt → text). The default
+embedding model is <strong>Qwen3-Embedding</strong>; the default
+generator is a local model. How each model is served — in process, a
+local model server such as Ollama, a local CLI such as
+<code>claude</code>, or a remote API — is a swappable adapter. StyleRAG
+does not depend on Ollama; Ollama is one adapter among several.</p>
+<hr />
+<h2 id="pack-on-disk">1. Pack on disk</h2>
+<pre><code>&lt;project&gt;/
+  packs/&lt;name&gt;.&lt;type&gt;/
+    pack.json
+    pack.db
+    build_report.json       -- skips and errors from the last build of this pack
+    profile.md              -- style packs only; human-readable copy of meta.style_profile
+  last_trace.json           -- the last retrieve, written by the server, read by `inspect last`</code></pre>
+<p><code>type</code> is <code>knowledge</code> or
+<code>style</code>.</p>
+<h3 id="pack.json">pack.json</h3>
+<div class="sourceCode" id="cb2"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;name&quot;</span><span class="fu">:</span> <span class="st">&quot;software-architecture&quot;</span><span class="fu">,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;knowledge&quot;</span><span class="fu">,</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;embedding&quot;</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">&quot;model&quot;</span><span class="fu">:</span> <span class="st">&quot;qwen3-embedding-0.6b&quot;</span><span class="fu">,</span> <span class="dt">&quot;dim&quot;</span><span class="fu">:</span> <span class="dv">1024</span><span class="fu">,</span> <span class="dt">&quot;adapter&quot;</span><span class="fu">:</span> <span class="st">&quot;sentence-transformers&quot;</span> <span class="fu">},</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;chunking&quot;</span><span class="fu">:</span>  <span class="fu">{</span> <span class="dt">&quot;strategy&quot;</span><span class="fu">:</span> <span class="st">&quot;heading_aware&quot;</span><span class="fu">,</span> <span class="dt">&quot;target_tokens&quot;</span><span class="fu">:</span> <span class="dv">800</span><span class="fu">,</span> <span class="dt">&quot;overlap&quot;</span><span class="fu">:</span> <span class="fl">0.15</span> <span class="fu">},</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;retrieval&quot;</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">&quot;dense_k&quot;</span><span class="fu">:</span> <span class="dv">30</span><span class="fu">,</span> <span class="dt">&quot;keyword_k&quot;</span><span class="fu">:</span> <span class="dv">30</span><span class="fu">,</span> <span class="dt">&quot;rrf_k&quot;</span><span class="fu">:</span> <span class="dv">60</span><span class="fu">,</span> <span class="dt">&quot;top_m&quot;</span><span class="fu">:</span> <span class="dv">8</span> <span class="fu">},</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;built_at&quot;</span><span class="fu">:</span> <span class="st">&quot;2026-12-04T10:00:00Z&quot;</span><span class="fu">,</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;source_count&quot;</span><span class="fu">:</span> <span class="dv">12</span><span class="fu">,</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;chunk_count&quot;</span><span class="fu">:</span> <span class="dv">843</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div>
+<p>Style packs use <code>target_tokens: 300</code>. The embedding model
+and its dimension are fixed at build (<code>adapter</code> records how
+that model was served); a pack is queried only with the model that built
+it. Changing the model is a rebuild. Qwen3-Embedding uses Matryoshka
+representation, so the stored dimension is selectable; the example above
+keeps the model’s native 1024.</p>
+<h3 id="pack.db-tables">pack.db — tables</h3>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TABLE</span> sources (</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="kw">id</span>           <span class="dt">INTEGER</span> <span class="kw">PRIMARY</span> <span class="kw">KEY</span>,</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  path         TEXT <span class="kw">NOT</span> <span class="kw">NULL</span>,          <span class="co">-- absolute path at build time</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>  rel_path     TEXT <span class="kw">NOT</span> <span class="kw">NULL</span>,          <span class="co">-- path relative to the source dir, shown in results</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  content_hash TEXT <span class="kw">NOT</span> <span class="kw">NULL</span>           <span class="co">-- sha256 of file bytes; unchanged hash skips re-embed</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>);</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TABLE</span> chunks (</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>  <span class="kw">id</span>          <span class="dt">INTEGER</span> <span class="kw">PRIMARY</span> <span class="kw">KEY</span>,</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>  source_id   <span class="dt">INTEGER</span> <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">REFERENCES</span> sources(<span class="kw">id</span>),</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>  text        TEXT <span class="kw">NOT</span> <span class="kw">NULL</span>,</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>  char_start  <span class="dt">INTEGER</span> <span class="kw">NOT</span> <span class="kw">NULL</span>,</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>  char_end    <span class="dt">INTEGER</span> <span class="kw">NOT</span> <span class="kw">NULL</span>,</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>  section     TEXT                      <span class="co">-- heading path, e.g. &quot;Architecture &gt; Principles&quot;</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>);</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a><span class="co">-- sqlite-vec virtual table; one row per chunk, same rowid as chunks.id</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="co">-- dim = the embedding model&#39;s dimension, set at build (Qwen3-Embedding-0.6b = 1024)</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> VIRTUAL <span class="kw">TABLE</span> vec_chunks <span class="kw">USING</span> vec0(</span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>  embedding <span class="dt">FLOAT</span>[<span class="dv">1024</span>]</span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>);</span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="co">-- FTS5 over chunk text; external-content table mirrors chunks</span></span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> VIRTUAL <span class="kw">TABLE</span> fts_chunks <span class="kw">USING</span> fts5(</span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>  text,</span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>  content<span class="op">=</span><span class="st">&#39;chunks&#39;</span>,</span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a>  content_rowid<span class="op">=</span><span class="st">&#39;id&#39;</span></span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div>
+<p>Style packs add a <code>meta(key TEXT PRIMARY KEY, value TEXT)</code>
+table to <code>pack.db</code>. The style profile is stored there under
+key <code>style_profile</code>; that row is the source of truth the
+server reads. The build also writes the same text to
+<code>profile.md</code> for a person to read. Knowledge packs have no
+<code>meta</code> table.</p>
+<hr />
+<h2 id="build-step-cli">2. Build step (CLI)</h2>
+<pre><code>stylerag add &lt;type&gt; &lt;dir&gt; --name &lt;name&gt;   register a source dir (writes an entry; no build)
+stylerag build [&lt;name&gt;]                   build all registered packs, or one by name
+stylerag packs                            list packs: name, type, chunk count, built_at
+stylerag inspect last                     print the last retrieve trace (see §5)</code></pre>
+<p>Exit codes: <code>0</code> success; <code>1</code> unrecoverable
+error (dir missing, embedding backend unreachable); <code>2</code>
+partial (built, some source files skipped).</p>
+<h3 id="build-pipeline-per-source-file">build pipeline, per source
+file</h3>
+<ol type="1">
+<li><strong>Read bytes.</strong> Compute sha256. If a
+<code>sources</code> row exists with the same <code>content_hash</code>,
+skip the file (its chunks are current).</li>
+<li><strong>Extract text.</strong> <code>.txt</code>, <code>.md</code>,
+and code files
+(<code>.py .js .ts .go .rs .java .c .h .cpp .rb .sh .sql</code> and
+similar) read as UTF-8. A file with a null byte in its first 1024 bytes
+is skipped (binary); a UTF-8 decode error skips it. Skips go in
+<code>build_report.json</code>.</li>
+<li><strong>Chunk</strong> (see §3). Each chunk records
+<code>char_start</code>, <code>char_end</code>, and
+<code>section</code>.</li>
+<li><strong>Embed</strong> (see §4). One vector per chunk.</li>
+<li><strong>Write</strong> rows to <code>sources</code>,
+<code>chunks</code>, <code>vec_chunks</code>, and
+<code>fts_chunks</code> in one transaction per file.</li>
+<li><strong>Style packs:</strong> after all files, generate
+<code>profile.md</code> (see §6) and store it under
+<code>meta.style_profile</code>.</li>
+<li>Write <code>pack.json</code> and
+<code>build_report.json</code>.</li>
+</ol>
+<hr />
+<h2 id="chunking">3. Chunking</h2>
+<p>Token count uses <code>tiktoken</code> with the
+<code>cl100k_base</code> encoding as a stable counter (independent of
+the embedding model).</p>
+<p><strong>heading_aware</strong> (default):</p>
+<ol type="1">
+<li>Split markdown on ATX headings
+(<code>#</code>..<code>######</code>). Each section carries its heading
+path as <code>section</code>.</li>
+<li>Pack consecutive paragraphs of a section into a chunk until adding
+the next paragraph would exceed <code>target_tokens</code>. Emit the
+chunk; begin the next with an overlap of the trailing
+<code>overlap × target_tokens</code> tokens of the previous chunk.</li>
+<li>A single paragraph larger than <code>target_tokens</code> splits on
+sentence boundaries; a single sentence larger than
+<code>target_tokens</code> splits on a hard token window.</li>
+<li>Non-markdown text (plain <code>.txt</code>, code) has no headings:
+<code>section</code> is null and the text is packed by the same token
+rule from the top.</li>
+</ol>
+<p>Knowledge <code>target_tokens</code> = 800, style = 300;
+<code>overlap</code> = 0.15 for both.</p>
+<hr />
+<h2 id="embedding">4. Embedding</h2>
+<p>Embedding goes through the <code>Embedder</code> interface — one
+call, <code>embed(texts: list[str]) -&gt; list[list[float]]</code>,
+batched at 64 texts. The default model is
+<strong>Qwen3-Embedding</strong> (0.6B for a laptop, 4B/8B where there
+is a GPU; all Apache-2.0, Matryoshka, 32K context). The build step and
+the query path (§5) use the same interface and the same model a pack was
+built with.</p>
+<p>How the model runs is an adapter behind that interface:</p>
+<ul>
+<li><strong>in-process</strong> (default): load the model locally
+(e.g. <code>sentence-transformers</code>), no server;</li>
+<li><strong>HTTP</strong>, e.g. a local Ollama server:
+<code>POST http://localhost:11434/api/embed</code> with
+<code>{ &quot;model&quot;: &quot;&lt;model&gt;&quot;, &quot;input&quot;: [...] }</code> returning
+<code>{ &quot;embeddings&quot;: [[float, ...], ...] }</code>;</li>
+<li><strong>remote API</strong>: any service exposing an embeddings
+endpoint.</li>
+</ul>
+<p>The adapter and model are recorded in <code>pack.json</code>
+(<code>embedding</code>). Vectors store as float32 in
+<code>vec_chunks</code> at the chunk’s <code>id</code>.</p>
+<hr />
+<h2 id="retrieval">5. Retrieval</h2>
+<p><code>retrieve(query, packs)</code> runs, for each named pack:</p>
+<ol type="1">
+<li><strong>Dense.</strong> Embed <code>query</code> through the
+<code>Embedder</code> with the model that built the pack.
+<code>SELECT id, distance FROM vec_chunks WHERE embedding MATCH :qvec ORDER BY distance LIMIT :dense_k</code>
+(default 30). Rank by ascending distance, 1..N.</li>
+<li><strong>Keyword.</strong>
+<code>SELECT id, bm25(fts_chunks) AS s FROM fts_chunks WHERE fts_chunks MATCH :query ORDER BY s LIMIT :keyword_k</code>
+(default 30). Rank by ascending bm25, 1..N.</li>
+<li><strong>Fuse (RRF).</strong> For each chunk <code>c</code> appearing
+in either list,
+<code>score(c) = Σ_lists 1 / (rrf_k + rank_list(c))</code>,
+<code>rrf_k = 60</code>. A chunk absent from a list contributes nothing
+from it. Sort by <code>score</code> descending; keep the top
+<code>top_m</code> (default 8).</li>
+<li><strong>Fetch</strong> <code>text</code>, <code>rel_path</code>,
+<code>section</code> for the kept chunk ids from <code>chunks</code>
+joined to <code>sources</code>.</li>
+</ol>
+<p>The server returns one text block. Knowledge:</p>
+<pre><code>KNOWLEDGE_CONTEXT (pack: software-architecture)
+Use these passages as fact. Do not assert beyond them.
+
+[1] refactoring.md &gt; Dependency Inversion
+&lt;chunk text&gt;
+
+[2] coupling.md &gt; Interfaces
+&lt;chunk text&gt;</code></pre>
+<p>Style:</p>
+<pre><code>STYLE_CONTEXT (pack: reflective-essayist)
+Match this voice. Do not use it as fact; do not copy its wording.
+
+&lt;profile.md contents&gt;
+
+Examples:
+[1] &lt;chunk text&gt;
+[2] &lt;chunk text&gt;</code></pre>
+<p>When several packs are active, their blocks concatenate, each with
+its own header. A style pack’s primary content is its profile; the fused
+chunks are appended as examples.</p>
+<p>On each <code>retrieve</code> the server overwrites
+<code>last_trace.json</code> at the project root with the trace: per
+pack, the dense and keyword candidate ids with their ranks, the fused
+scores, and the <code>top_m</code> ids returned.
+<code>stylerag inspect last</code> is a separate process from the stdio
+server, so it cannot read the server’s memory; it reads and prints
+<code>last_trace.json</code>. If the file is absent, no retrieve has run
+yet and <code>inspect last</code> says so.</p>
+<hr />
+<h2 id="style-profile">6. Style profile</h2>
+<p>Built once, after chunking, through the <code>Generator</code>
+interface — one call, <code>generate(prompt) -&gt; text</code>, with the
+profile prompt plus up to 40 sampled chunks. The generator is a
+swappable adapter behind that interface: a local model server
+(e.g. Ollama <code>POST /api/generate</code> with
+<code>{ &quot;model&quot;: &quot;&lt;generator&gt;&quot;, &quot;prompt&quot;: &quot;...&quot;, &quot;stream&quot;: false }</code>),
+a local CLI such as <code>claude</code>, or a remote API. The default is
+a local generator.</p>
+<p>The prompt asks for a prose description of the voice: sentence
+length, diction, register, rhetorical moves, what to avoid. Output is
+stored under <code>meta.style_profile</code> and written to
+<code>profile.md</code>. This generate call and the embed call (§4) are
+the only two model calls the build makes; the runtime server makes
+neither.</p>
+<hr />
+<h2 id="mcp-server">7. MCP server</h2>
+<p>One stdio server (<code>mcp</code> Python SDK). It answers the
+standard JSON-RPC methods.</p>
+<p><strong>tools/list</strong> returns:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;name&quot;</span><span class="fu">:</span> <span class="st">&quot;retrieve&quot;</span><span class="fu">,</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;description&quot;</span><span class="fu">:</span> <span class="st">&quot;Retrieve context from StyleRAG packs for the current task.&quot;</span><span class="fu">,</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;inputSchema&quot;</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;object&quot;</span><span class="fu">,</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>    <span class="dt">&quot;properties&quot;</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>      <span class="dt">&quot;query&quot;</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;string&quot;</span> <span class="fu">},</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>      <span class="dt">&quot;packs&quot;</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;array&quot;</span><span class="fu">,</span> <span class="dt">&quot;items&quot;</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;string&quot;</span> <span class="fu">}</span> <span class="fu">}</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>    <span class="fu">},</span></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>    <span class="dt">&quot;required&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="st">&quot;query&quot;</span><span class="ot">]</span></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">}</span></span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div>
+<p><strong>tools/call</strong> (<code>retrieve</code>) runs §5 and
+returns
+<code>{ &quot;content&quot;: [ { &quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;&lt;block&gt;&quot; } ] }</code>.
+If <code>packs</code> is omitted, it uses the session’s active packs
+(set by the prompts below); if none are active and none are given, it
+returns an empty block naming that no pack is active.</p>
+<p><strong>prompts/list</strong> returns <code>knowledge</code> and
+<code>style</code>, each taking one argument <code>name</code>.
+<strong>prompts/get</strong> for <code>knowledge</code> with
+<code>name=X</code> adds <code>X</code> to the session’s active
+knowledge packs and returns a short user-role message stating
+<code>X</code> is active for retrieval; <code>style</code> does the same
+for style packs. In Claude Code these are the slash commands
+<code>/mcp__stylerag__knowledge</code> and
+<code>/mcp__stylerag__style</code>.</p>
+<p><strong>resources/list</strong> returns one resource per built pack,
+URI <code>stylerag://pack/&lt;name&gt;</code>.
+<strong>resources/read</strong> returns the pack’s
+<code>pack.json</code> plus its profile (style) so a client can
+<code>@</code>-mention a pack directly.</p>
+<p>Session state (active packs) lives in the server process for the life
+of the stdio connection.</p>
+<hr />
+<h2 id="mvp-boundary">8. MVP boundary</h2>
+<p>v1: <code>stylerag add knowledge</code> and
+<code>stylerag add style</code>, <code>stylerag build</code>, the
+<code>pack.db</code> schema, embedding through the <code>Embedder</code>
+interface with the default model (Qwen3-Embedding), the §6 profile
+generation for style packs, the <code>retrieve</code> tool over stdio
+returning a <code>KNOWLEDGE_CONTEXT</code> block and a
+<code>STYLE_CONTEXT</code> block kept separate (§5), and
+<code>inspect last</code>. The server is callable by any MCP tool-using
+client — the local <code>claude</code> CLI, a tool-using model served by
+Ollama, a local codex, or Claude Code. The client names packs in the
+<code>retrieve</code> call’s <code>packs</code> argument; no session
+state yet.</p>
+<p>Done when the same question, retrieved against a knowledge pack and a
+style pack, yields a knowledge block of grounding chunks and a separate
+style block of profile-plus-examples — the style source shaping voice
+without entering the knowledge block — and <code>inspect last</code>
+shows the dense, keyword, and fused ids for each pack. This is the
+smallest version that proves the knowledge/style split, not only that
+retrieval runs.</p>
+<p>Follow-on, same machinery: the
+<code>knowledge</code>/<code>style</code> prompts and in-server session
+state, so a pack activates by name and persists across turns; the
+resource surface; additional source formats (<code>.pdf</code>,
+<code>.docx</code>) each with its own extractor in step §2.2.</p>
+</body>
+</html>

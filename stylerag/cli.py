@@ -1,0 +1,216 @@
+"""cli.py -- the build CLI: `stylerag add` and `stylerag build` (spec section 2).
+
+`add` records a source dir in `registry.json` (current directory) and emits
+SOURCE_REGISTERED; it builds nothing. `build` reads the registry, resolves an
+embedder from `--embed`, and calls `build_pack` per pack under
+`packs/<name>.<type>/`.
+
+`--embed <adapter:model>` grammar (split on the FIRST colon only, because model
+names may contain colons):
+    ollama:<model>   OllamaEmbedder(model=<model>)   e.g. ollama:embeddinggemma-2:latest
+    st:<model>       SentenceTransformerEmbedder(<model>)
+    (omitted)        default_embedder()
+
+Exit codes: 0 clean, 2 some source files skipped, 1 unrecoverable (missing
+dir, embed failure, unknown pack name, bad --embed, missing registry).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from stylerag.build import build_pack
+from stylerag.embedding import (
+    OllamaEmbedder,
+    SentenceTransformerEmbedder,
+    default_embedder,
+)
+from stylerag.signals import dump_jsonl, new_emitter
+
+REGISTRY_FILE = "registry.json"
+PACK_TYPES = ("knowledge", "style")
+EMBED_HELP = (
+    "embedding backend as <adapter:model>, split on the first colon: "
+    "'ollama:<model>' (e.g. ollama:embeddinggemma-2:latest) or "
+    "'st:<hf-model-id>' (sentence-transformers); omitted = in-process default"
+)
+
+
+def _read_registry() -> dict:
+    path = Path(REGISTRY_FILE)
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _write_registry(registry: dict) -> None:
+    Path(REGISTRY_FILE).write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
+
+
+def resolve_embedder(spec: str | None):
+    """Map an `--embed` spec to an Embedder. Raises ValueError on a malformed spec."""
+    if spec is None:
+        return default_embedder()
+    adapter, sep, model = spec.partition(":")
+    if not sep or not model:
+        raise ValueError(f"--embed must be <adapter:model>, got {spec!r}")
+    if adapter == "ollama":
+        return OllamaEmbedder(model=model)
+    if adapter == "st":
+        return SentenceTransformerEmbedder(model)
+    raise ValueError(f"unknown embed adapter {adapter!r}; expected 'ollama' or 'st'")
+
+
+def _cmd_add(args) -> int:
+    src = Path(args.dir)
+    if not src.is_dir():
+        print(f"error: not a directory: {args.dir}", file=sys.stderr)
+        return 1
+    abs_dir = str(src.resolve())
+    registry = _read_registry()
+    registry[args.name] = {"type": args.type, "dir": abs_dir}
+    _write_registry(registry)
+    em = new_emitter()
+    em.emit("SOURCE_REGISTERED", name=args.name, pack_type=args.type, dir_path=abs_dir)
+    if args.signals_out:
+        dump_jsonl(em, args.signals_out)
+    return 0
+
+
+def _cmd_build(args) -> int:
+    registry = _read_registry()
+    if args.name is not None:
+        if args.name not in registry:
+            print(f"error: unknown pack name: {args.name}", file=sys.stderr)
+            return 1
+        names = [args.name]
+    else:
+        names = list(registry)
+        if not names:
+            print(f"error: no packs registered in {REGISTRY_FILE}", file=sys.stderr)
+            return 1
+    try:
+        embedder = resolve_embedder(args.embed)
+    except (ValueError, ImportError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    em = new_emitter()
+    codes: list[int] = []
+    for name in names:
+        entry = registry[name]
+        if not Path(entry["dir"]).is_dir():
+            print(f"error: source dir missing for {name}: {entry['dir']}", file=sys.stderr)
+            codes.append(1)
+            continue
+        codes.append(
+            build_pack(
+                pack_name=name,
+                pack_type=entry["type"],
+                source_dir=entry["dir"],
+                pack_path=Path("packs") / f"{name}.{entry['type']}" / "pack.db",
+                emit=em.emit,
+                embedder=embedder,
+            )
+        )
+    if args.signals_out:
+        dump_jsonl(em, args.signals_out)
+    if 1 in codes:
+        return 1
+    return 2 if 2 in codes else 0
+
+
+def _cmd_packs(args) -> int:
+    """List built packs (read-only): registry.json plus each packs/<name>.<type>/pack.json."""
+    registry = _read_registry()
+    built = 0
+    if not registry:
+        print("no packs")
+    for name, entry in registry.items():
+        ptype = entry.get("type", "?")
+        meta_path = Path("packs") / f"{name}.{ptype}" / "pack.json"
+        if not meta_path.is_file():
+            print(f"{name}\t{ptype}\tnot built")
+            continue
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        built += 1
+        print(
+            f"{meta.get('name', name)}\t{meta.get('type', ptype)}\t"
+            f"{meta.get('chunk_count', '?')} chunks\tbuilt {meta.get('built_at', '?')}"
+        )
+    em = new_emitter()
+    em.emit("PACKS_LISTED", pack_count=built)
+    if args.signals_out:
+        dump_jsonl(em, args.signals_out)
+    return 0
+
+
+def _cmd_inspect(args) -> int:
+    """Print the last retrieve trace (read-only): last_trace.json, or say none has run."""
+    path = Path(args.trace_path)
+    found = path.is_file()
+    if not found:
+        print(f"no retrieve has run yet ({args.trace_path} not found)")
+    else:
+        trace = json.loads(path.read_text(encoding="utf-8"))
+        print(f"query: {trace.get('query', '')}")
+        for p in trace.get("packs", []):
+            print(f"pack: {p.get('pack_name', '?')}")
+            print("  dense:    " + (", ".join(
+                f"{d['id']}(d={d['distance']:.4f})" for d in p.get("dense", [])) or "-"))
+            print("  keyword:  " + (", ".join(
+                f"{k['id']}(bm25={k['bm25']:.4f})" for k in p.get("keyword", [])) or "-"))
+            print("  fused:    " + (", ".join(
+                f"{f['id']}({f['score']:.4f})" for f in p.get("fused", [])) or "-"))
+            print("  returned: " + (", ".join(str(i) for i in p.get("returned", [])) or "-"))
+    em = new_emitter()
+    em.emit("TRACE_READ", trace_path=str(args.trace_path), found=found)
+    if args.signals_out:
+        dump_jsonl(em, args.signals_out)
+    return 0
+
+
+def _cmd_serve(args) -> int:
+    import asyncio
+
+    from stylerag.server import serve  # lazy: `mcp` is needed only to serve
+
+    asyncio.run(serve(args.signals_out))
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="stylerag")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_add = sub.add_parser("add", help="register a source dir (no build)")
+    p_add.add_argument("type", choices=PACK_TYPES)
+    p_add.add_argument("dir")
+    p_add.add_argument("--name", required=True)
+    p_add.add_argument("--signals-out", metavar="PATH")
+    p_add.set_defaults(func=_cmd_add)
+
+    p_build = sub.add_parser("build", help="build one or all registered packs")
+    p_build.add_argument("name", nargs="?")
+    p_build.add_argument("--embed", metavar="ADAPTER:MODEL", help=EMBED_HELP)
+    p_build.add_argument("--signals-out", metavar="PATH")
+    p_build.set_defaults(func=_cmd_build)
+
+    p_packs = sub.add_parser("packs", help="list built packs (read-only)")
+    p_packs.add_argument("--signals-out", metavar="PATH")
+    p_packs.set_defaults(func=_cmd_packs)
+
+    p_inspect = sub.add_parser("inspect", help="print the last retrieve trace (read-only)")
+    p_inspect.add_argument("what", choices=["last"])
+    p_inspect.add_argument("--trace-path", default="last_trace.json", metavar="PATH")
+    p_inspect.add_argument("--signals-out", metavar="PATH")
+    p_inspect.set_defaults(func=_cmd_inspect)
+
+    p_serve = sub.add_parser("serve", help="run the MCP stdio server (stdout is the protocol)")
+    p_serve.add_argument("--signals-out", metavar="PATH")
+    p_serve.set_defaults(func=_cmd_serve)
+
+    args = parser.parse_args(argv)
+    return args.func(args)

@@ -1,0 +1,20 @@
+# Heavy, non-source artifacts — durable but out of history (design §1.1)
+.venv/
+corpora/
+packs/
+
+# Machine-local state and generated output
+registry.json
+last_trace.json
+*.db
+*.jsonl
+
+# Python
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# Source documents never belong in history; corpora/ is their durable home
+*.pdf

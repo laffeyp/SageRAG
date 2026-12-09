@@ -1,0 +1,124 @@
+"""Tests for stylerag/extraction.py. Unit tests never import docling; the
+integration test ingests the real Kleppmann PDF and skips if docling or
+Ollama is absent."""
+import json
+import shutil
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from stylerag.build import build_pack
+from stylerag.captioning import StubCaptioner
+from stylerag.extraction import (
+    DoclingExtractor,
+    ExtractResult,
+    NoExtractor,
+    TextExtractor,
+    default_extractor,
+)
+from stylerag.schema import connect
+from stylerag.signals import assert_no_signal, assert_signal, new_emitter
+
+ROOT = Path(__file__).resolve().parent.parent
+PDFS = sorted(ROOT.glob("Martin-Kleppmann*.pdf"))
+MODEL = "embeddinggemma-2:latest"
+
+
+def test_module_imports_without_docling():
+    # No top-level docling import in extraction.py (the import is inside extract()).
+    src = (ROOT / "stylerag" / "extraction.py").read_text()
+    top_level = [l for l in src.splitlines() if l.startswith(("import docling", "from docling"))]
+    assert top_level == []
+
+
+def test_text_extractor_returns_text(tmp_path):
+    f = tmp_path / "a.md"
+    f.write_text("# Title\n\nbody one\n\nbody two\n", encoding="utf-8")
+    r = TextExtractor().extract(f)
+    assert isinstance(r, ExtractResult)
+    assert r.markdown == "# Title\n\nbody one\n\nbody two\n"
+    assert r.engine == "text" == TextExtractor.engine
+    assert r.element_count == 3 and r.table_count == 0 and r.figure_count == 0
+
+
+def test_text_extractor_empty_file_counts_one(tmp_path):
+    f = tmp_path / "e.txt"
+    f.write_text("", encoding="utf-8")
+    assert TextExtractor().extract(f).element_count == 1
+
+
+def test_text_extractor_rejects_non_utf8(tmp_path):
+    f = tmp_path / "bad.txt"
+    f.write_bytes(b"\xff\xfe\x00bad")
+    with pytest.raises(UnicodeDecodeError):
+        TextExtractor().extract(f)
+
+
+def test_default_extractor_routing(tmp_path):
+    d = default_extractor()
+    d.engine  # attribute exists before any call
+    md = tmp_path / "x.md"
+    md.write_text("hello\n", encoding="utf-8")
+    assert d.extract(md).engine == "text"
+    assert d.engine == "text"
+    assert isinstance(d._pick("book.pdf"), DoclingExtractor)
+    for name in ("a.epub", "a.docx", "a.html", "a.htm", "A.PDF"):
+        assert isinstance(d._pick(name), DoclingExtractor)
+    for name in ("a.txt", "a.py", "a.sql", "a.go"):
+        assert isinstance(d._pick(name), TextExtractor)
+    xyz = tmp_path / "f.xyz"
+    xyz.write_bytes(b"\x00\x01")
+    with pytest.raises(NoExtractor):
+        d.extract(xyz)
+
+
+def _ollama_up():
+    try:
+        with urllib.request.urlopen("http://localhost:11434/api/tags", timeout=3) as r:
+            return MODEL in [m["name"] for m in json.loads(r.read())["models"]]
+    except Exception:
+        return False
+
+
+def test_kleppmann_pdf_ingests_through_docling(tmp_path):
+    pytest.importorskip("docling")
+    if not PDFS:
+        pytest.skip("Kleppmann PDF not present at repo root")
+    if not _ollama_up():
+        pytest.skip(f"Ollama unreachable or {MODEL} not installed")
+    from stylerag.embedding import OllamaEmbedder
+
+    src = tmp_path / "src"
+    src.mkdir()
+    shutil.copy(PDFS[0], src / "ddia.pdf")
+    pack_path = tmp_path / "packs" / "ddia.knowledge" / "pack.db"
+    em = new_emitter()
+    code = build_pack(
+        pack_name="ddia", pack_type="knowledge", source_dir=src, pack_path=pack_path,
+        emit=em.emit, embedder=OllamaEmbedder(MODEL), extractor=DoclingExtractor(),
+        captioner=StubCaptioner(),  # real VLM captioning is test_captioning.py's job
+    )
+    for s in em.snapshot():
+        print(s.tag, {k: v for k, v in s.payload.items() if k != "content_hash"})
+    assert code == 0
+    ext = assert_signal(em, "SOURCE_EXTRACTED", rel_path="ddia.pdf", engine="docling").payload
+    assert 100 <= ext["element_count"] < 100000
+    assert ext["table_count"] >= 1
+    chunked = assert_signal(em, "SOURCE_CHUNKED", rel_path="ddia.pdf").payload
+    assert chunked["chunk_count"] > 100
+    assert_no_signal(em, "SOURCE_SKIPPED")
+    assert_signal(em, "BUILD_COMPLETE", exit_code=0)
+
+    conn = connect(pack_path)
+    try:
+        n_chunks = conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
+        n_vec = conn.execute("SELECT count(*) FROM vec_chunks").fetchone()[0]
+        assert n_chunks == chunked["chunk_count"] and n_vec == n_chunks
+        hits = conn.execute(
+            "SELECT c.text FROM fts_chunks f JOIN chunks c ON c.id = f.rowid "
+            "WHERE fts_chunks MATCH 'replication'"
+        ).fetchall()
+        assert len(hits) > 0 and all("replication" in t.lower() for (t,) in hits)
+    finally:
+        conn.close()
