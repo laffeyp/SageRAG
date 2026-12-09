@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 015
-status: open
+status: closed
 phase: 3
 pass_kind: architecture
 ---
