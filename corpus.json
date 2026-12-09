@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "_note": "The source of truth for every pack's documents. corpora/ is git-ignored and rebuilt from this by `stylerag fetch`. Each document pins a sha256; fetch verifies it after download and flags a mismatch. A 'local' source has no redistributable URL and is never fetched.",
+  "packs": {
+    "books": {
+      "type": "knowledge",
+      "documents": [
+        {
+          "path": "Martin-Kleppmann---Designing-Data-Intensive-Applications_-O’Reilly-Media-(2017).pdf",
+          "title": "Designing Data-Intensive Applications",
+          "sha256": "905e1348c2b7955a3e799998ce9b45993b5c8cfa9ef6b93931af7a780b71ac02",
+          "source": {
+            "kind": "local",
+            "reason": "no redistributable free source"
+          }
+        },
+        {
+          "path": "clean-code.pdf",
+          "title": "Clean Code",
+          "sha256": "cfa635c52082259b9f126107f3f2275c0574e1d41ce770a6905ca5bb3c9acafb",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Clean%20Code.pdf"
+          }
+        },
+        {
+          "path": "design-patterns.pdf",
+          "title": "Design Patterns: Elements of Reusable Object-Oriented Software",
+          "sha256": "d5315985d958dfa74e5cca10c3f640d9246e4ef06e0eb8981f52fe9672dfa75c",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Design%20Patterns%20Elements%20of%20Reusable%20Object-Oriented%20Software.pdf"
+          }
+        }
+      ]
+    },
+    "git": {
+      "type": "knowledge",
+      "documents": [
+        {
+          "path": "progit.pdf",
+          "title": "Pro Git",
+          "sha256": "403f4051cdca2c585361d85f6e87d5dd87d8c544fc91dced007711babe81e8ef",
+          "source": {
+            "kind": "url",
+            "url": "https://github.com/progit/progit2/releases/latest/download/progit.pdf",
+            "note": "upstream rebuilds this asset; the recorded sha256 is the pinned local copy, so a newer build mismatches and fetch flags it"
+          }
+        }
+      ]
+    },
+    "sw-arch": {
+      "type": "knowledge",
+      "documents": [
+        {
+          "path": "Building Microservices.pdf",
+          "title": "Building Microservices",
+          "sha256": "ee3b0943de3ae9af499b5f5cf2ae4bc7f68afb7bed5d89842fcfa0cbc827a6b4",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Building%20Microservices.pdf"
+          }
+        },
+        {
+          "path": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+          "title": "Clean Architecture",
+          "sha256": "eb3885d72fdb7c27a6a3531b06d69ae71c90f4c9c7a0e79f517654bad402baf5",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Clean%20Architecture%20A%20Craftsman%20Guide%20to%20Software%20Structure%20and%20Design.pdf"
+          }
+        },
+        {
+          "path": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+          "title": "Design Patterns: Elements of Reusable Object-Oriented Software",
+          "sha256": "d5315985d958dfa74e5cca10c3f640d9246e4ef06e0eb8981f52fe9672dfa75c",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Design%20Patterns%20Elements%20of%20Reusable%20Object-Oriented%20Software.pdf"
+          }
+        },
+        {
+          "path": "Domain Driven Design.pdf",
+          "title": "Domain-Driven Design",
+          "sha256": "45d4d9241f218c4a3691c64f63f6ed9501ccd326033832b6bec462744c5eef19",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Domain%20Driven%20Design.pdf"
+          }
+        },
+        {
+          "path": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+          "title": "Enterprise Integration Patterns",
+          "sha256": "a79b0102405a22e902097e247392cd4e71e2da9a2947e686c9ccd475ec78a468",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Enterprise%20Integration%20Patterns%20-%20Designing%2C%20Building%20And%20Deploying%20Messaging.pdf"
+          }
+        },
+        {
+          "path": "Head First Design Patterns.pdf",
+          "title": "Head First Design Patterns",
+          "sha256": "3fa78cef314646fbe3f2399ee200424b24dbe15901ea6948b09f6a476f24ba32",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Head%20First%20Design%20Patterns.pdf"
+          }
+        },
+        {
+          "path": "Patterns of Enterprise Application Architecture.pdf",
+          "title": "Patterns of Enterprise Application Architecture",
+          "sha256": "545d6489bb380539e3530877e1c6724ff2dec54193256f5ce7debbad927f5cc6",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Patterns%20of%20Enterprise%20Application%20Architecture.pdf"
+          }
+        },
+        {
+          "path": "Refactoring Improving The Design Of Existing Code.pdf",
+          "title": "Refactoring",
+          "sha256": "c782e9e6989927db458839d1e665e342d0d62a4c2f085ea4b9a8c82fe9709abc",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Refactoring%20Improving%20The%20Design%20Of%20Existing%20Code.pdf"
+          }
+        },
+        {
+          "path": "Release It! Design and Deploy Production-Ready Software.pdf",
+          "title": "Release It!",
+          "sha256": "d4818e6417c5277123f11fd2d2adeff67505ae5b35999247023da26a2c8bd6cc",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Release%20It%21%20Design%20and%20Deploy%20Production-Ready%20Software.pdf"
+          }
+        },
+        {
+          "path": "Software Architecture Patterns.pdf",
+          "title": "Software Architecture Patterns",
+          "sha256": "385847adb213aa3556cdf0fa5da0b9f210446431551df4b23a7c7fd66f08585f",
+          "source": {
+            "kind": "url",
+            "url": "https://raw.githubusercontent.com/GunterMueller/Books-3/master/Software%20Architecture%20Patterns.pdf"
+          }
+        }
+      ]
+    },
+    "writing": {
+      "type": "knowledge",
+      "documents": [
+        {
+          "path": "elements-of-style.txt",
+          "title": "The Elements of Style",
+          "sha256": "bf5312eb0fa36837253ec84211cdab51deae01744e1de3ffef528aee43c27496",
+          "source": {
+            "kind": "url",
+            "url": "https://www.gutenberg.org/cache/epub/37134/pg37134.txt"
+          }
+        }
+      ]
+    },
+    "writing-focus": {
+      "type": "knowledge",
+      "documents": [
+        {
+          "path": "elements-of-style.txt",
+          "title": "The Elements of Style",
+          "sha256": "bf5312eb0fa36837253ec84211cdab51deae01744e1de3ffef528aee43c27496",
+          "source": {
+            "kind": "url",
+            "url": "https://www.gutenberg.org/cache/epub/37134/pg37134.txt"
+          }
+        },
+        {
+          "path": "kings-english.txt",
+          "title": "The King's English",
+          "sha256": "8ab18a80b240afe77f9f62bc630aa36293104e632299aa269a7e424893db8c7e",
+          "source": {
+            "kind": "url",
+            "url": "https://www.gutenberg.org/cache/epub/75439/pg75439.txt"
+          }
+        },
+        {
+          "path": "on-the-art-of-writing.txt",
+          "title": "On the Art of Writing",
+          "sha256": "48a01493ffd796e661dbaac99aa8ab15f08984a4d43ba86e1f7485b3057463f8",
+          "source": {
+            "kind": "url",
+            "url": "https://www.gutenberg.org/cache/epub/17470/pg17470.txt"
+          }
+        }
+      ]
+    }
+  }
+}

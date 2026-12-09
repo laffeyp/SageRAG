@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 from stylerag.build import build_pack
+from stylerag.corpus import fetch_corpus, load_manifest
 from stylerag.embedding import (
     OllamaEmbedder,
     SentenceTransformerEmbedder,
@@ -147,6 +148,29 @@ def _cmd_packs(args) -> int:
     return 0
 
 
+def _cmd_fetch(args) -> int:
+    """Restore corpora/ from corpus.json and verify each document's sha256.
+
+    Exit codes: 0 every document present or fetched with a matching hash; 2 a
+    hash mismatch or a missing local-source document (reported, not fatal); 1 a
+    network/IO failure or a missing manifest.
+    """
+    manifest_path = Path(args.manifest)
+    if not manifest_path.is_file():
+        print(f"error: manifest not found: {args.manifest}", file=sys.stderr)
+        return 1
+    manifest = load_manifest(manifest_path)
+    res = fetch_corpus(
+        manifest, Path(args.corpora_dir), report=lambda s: print(s, file=sys.stderr)
+    )
+    print(
+        f"present {len(res.present)}  fetched {len(res.fetched)}  "
+        f"mismatch {len(res.mismatch)}  missing-local {len(res.missing_local)}  "
+        f"failed {len(res.failed)}"
+    )
+    return res.exit_code()
+
+
 def _cmd_inspect(args) -> int:
     """Print the last retrieve trace (read-only): last_trace.json, or say none has run."""
     path = Path(args.trace_path)
@@ -201,6 +225,11 @@ def main(argv=None) -> int:
     p_packs = sub.add_parser("packs", help="list built packs (read-only)")
     p_packs.add_argument("--signals-out", metavar="PATH")
     p_packs.set_defaults(func=_cmd_packs)
+
+    p_fetch = sub.add_parser("fetch", help="restore corpora/ from corpus.json (verify sha256)")
+    p_fetch.add_argument("--manifest", default="corpus.json", metavar="PATH")
+    p_fetch.add_argument("--corpora-dir", default="corpora", metavar="DIR")
+    p_fetch.set_defaults(func=_cmd_fetch)
 
     p_inspect = sub.add_parser("inspect", help="print the last retrieve trace (read-only)")
     p_inspect.add_argument("what", choices=["last"])
