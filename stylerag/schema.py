@@ -24,7 +24,7 @@ def create_schema(conn, dim):
         CREATE TABLE sources (
           id           INTEGER PRIMARY KEY,
           path         TEXT NOT NULL,
-          rel_path     TEXT NOT NULL,
+          rel_path     TEXT NOT NULL UNIQUE,
           content_hash TEXT NOT NULL
         );
 

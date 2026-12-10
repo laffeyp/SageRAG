@@ -16,7 +16,7 @@ from typing import Any, Iterable, Union
 
 from stylerag.vendor.sdd import Signal, SignalEmitter, SignalVocabulary
 
-DEFAULT_VOCABULARY_PATH = "signals/0.4.json"
+DEFAULT_VOCABULARY_PATH = "signals/0.5.json"
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 

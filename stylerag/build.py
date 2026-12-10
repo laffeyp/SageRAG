@@ -35,7 +35,8 @@ from stylerag.embedding import Embedder
 from stylerag.extraction import Extractor, NoExtractor, default_extractor, page_at
 from stylerag.schema import connect, create_schema
 
-VOCAB_VERSION = "0.4"
+VOCAB_VERSION = "0.5"
+SCHEMA_VERSION = "2"  # UNIQUE(rel_path) + written meta; pre-018 packs lack the marker and rebuild fresh
 BATCH_SIZE = 64
 OVERLAP = 0.15
 TARGET_TOKENS = {"knowledge": 800, "style": 300}
@@ -132,6 +133,39 @@ def _extract_file(path_str: str) -> dict:
     return {"content_hash": content_hash, "byte_count": len(data), "result": result, "skip": None}
 
 
+def _extract_file_serial(path: Path, extractor: Extractor) -> dict:
+    """Serial sibling of `_extract_file`, using an injected extractor (tests, in-place)."""
+    data = path.read_bytes()
+    content_hash = hashlib.sha256(data).hexdigest()
+    try:
+        result = extractor.extract(path)
+    except NoExtractor:
+        return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "no_extractor"}
+    except Exception:
+        return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "extractor_error"}
+    return {"content_hash": content_hash, "byte_count": len(data), "result": result, "skip": None}
+
+
+def _max_figure_number(figures_dir: Path) -> int:
+    """Highest N among figures/<N>.png, so new figures never overwrite a kept one."""
+    if not figures_dir.is_dir():
+        return 0
+    nums = [int(p.stem) for p in figures_dir.glob("*.png") if p.stem.isdigit()]
+    return max(nums) if nums else 0
+
+
+def _delete_source_rows(conn, source_id: int) -> None:
+    """Delete one source's chunks, their vectors, and its figures (vec0 has no rebuild,
+    so its rows go explicitly by rowid; the external-content FTS index is rebuilt by the
+    caller from the current chunks after all deletes and inserts)."""
+    chunk_ids = [r[0] for r in conn.execute("SELECT id FROM chunks WHERE source_id = ?", (source_id,))]
+    for cid in chunk_ids:
+        conn.execute("DELETE FROM vec_chunks WHERE rowid = ?", (cid,))
+    conn.execute("DELETE FROM figures WHERE source_id = ?", (source_id,))
+    conn.execute("DELETE FROM chunks WHERE source_id = ?", (source_id,))
+    conn.execute("DELETE FROM sources WHERE id = ?", (source_id,))
+
+
 def build_pack(
     *,
     pack_name: str,
@@ -159,12 +193,13 @@ def build_pack(
 
     emit("BUILD_STARTED", pack_name=pack_name, pack_type=pack_type, vocab_version=VOCAB_VERSION)
 
-    def complete(built: int, skipped: int, chunk_count: int, exit_code: int) -> int:
+    def complete(built, unchanged, removed, skipped, chunk_count, exit_code) -> int:
         emit(
             "BUILD_COMPLETE",
             sources_built=built,
-            sources_unchanged=0,
+            sources_unchanged=unchanged,
             sources_skipped=skipped,
+            sources_removed=removed,
             chunk_count=chunk_count,
             elapsed_seconds=round(time.monotonic() - started, 4),
             exit_code=exit_code,
@@ -172,40 +207,69 @@ def build_pack(
         return exit_code
 
     if not source_dir.is_dir():
-        return complete(0, 0, 0, 1)
+        return complete(0, 0, 0, 0, 0, 1)
 
-    # Extraction (Docling runs several models per page) is the dominant cost and
-    # runs per source. With the default extractor it runs across a process pool
-    # sized to the machine; reading/hashing happens in the worker, but captioning,
-    # chunking, embedding, and every signal stay in the main process in sorted
-    # file order, so figure numbering and the trace do not depend on worker
-    # scheduling. An injected extractor (tests, stubs) runs serially in-process.
     files = sorted(p for p in source_dir.rglob("*") if p.is_file())
     rels = [p.relative_to(source_dir).as_posix() for p in files]
+    hashes = {rel: _read_source(p)[1] for p, rel in zip(files, rels)}
+    pack_json_path = pack_path.parent / "pack.json"
 
-    def _extract_serial(path: Path) -> dict:
-        data = path.read_bytes()
-        content_hash = hashlib.sha256(data).hexdigest()
+    # Reuse an existing pack.db in place only when the same embedding model built
+    # it at the same schema (the meta marker); otherwise rebuild fresh -- vectors
+    # from two models must never mix. This is the revisit condition the 2026-12-04
+    # sprint-004 unlink decision named.
+    existing: dict[str, tuple[int, str]] = {}  # rel_path -> (source_id, content_hash)
+    in_place = False
+    existing_dim = 0
+    if pack_path.exists() and pack_json_path.is_file():
         try:
-            result = extractor.extract(path)
-        except NoExtractor:
-            return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "no_extractor"}
-        except Exception:  # injected extractor; any engine failure skips the file
-            return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "extractor_error"}
-        return {"content_hash": content_hash, "byte_count": len(data), "result": result, "skip": None}
+            meta = json.loads(pack_json_path.read_text(encoding="utf-8"))
+            emb = meta.get("embedding", {})
+            probe = connect(pack_path)
+            try:
+                marker = dict(probe.execute("SELECT key, value FROM meta").fetchall())
+                if emb.get("model") == embedder.model and marker.get("schema_version") == SCHEMA_VERSION:
+                    existing = {
+                        rel: (sid, ch)
+                        for sid, rel, ch in probe.execute("SELECT id, rel_path, content_hash FROM sources")
+                    }
+                    existing_dim = int(emb.get("dim") or 0)
+                    in_place = True
+            finally:
+                probe.close()
+        except Exception:
+            in_place = False  # unreadable or pre-018 pack: rebuild fresh
 
-    parallel = injected_extractor is None and len(files) > 1 and (workers is None or workers > 1)
-    if parallel:
-        n = workers or min(len(files), os.cpu_count() or 1)
+    # Partition the directory. An unchanged file emits SOURCE_UNCHANGED only (the
+    # locked rule: it subsumes its read) and is neither extracted nor embedded.
+    to_build, to_build_rels, unchanged = [], [], []
+    for path, rel in zip(files, rels):
+        if in_place and rel in existing and existing[rel][1] == hashes[rel]:
+            emit("SOURCE_UNCHANGED", rel_path=rel, content_hash=hashes[rel])
+            unchanged.append(rel)
+        else:
+            to_build.append(path)
+            to_build_rels.append(rel)
+    current = set(rels)
+    removed = [rel for rel in existing if rel not in current] if in_place else []
+
+    # Extract only the new or changed files. The default extractor runs across a
+    # process pool sized to the machine; an injected extractor runs serially.
+    if to_build and injected_extractor is None and len(to_build) > 1 and (workers is None or workers > 1):
+        n = workers or min(len(to_build), os.cpu_count() or 1)
         with ProcessPoolExecutor(max_workers=n, initializer=_worker_init) as pool:
-            outcomes = list(pool.map(_extract_file, [str(p) for p in files]))
+            outcomes = list(pool.map(_extract_file, [str(p) for p in to_build]))
     else:
-        outcomes = [_extract_serial(p) for p in files]
+        outcomes = [_extract_file_serial(p, extractor) for p in to_build]
+
+    # figure numbering continues past the highest existing image so an in-place
+    # rebuild never overwrites a kept figure.
+    figure_n = _max_figure_number(figures_dir)
 
     # sources: (abs_path, rel_path, content_hash, [_Item], [_FigureRec])
     sources: list[tuple[str, str, str, list[_Item], list[_FigureRec]]] = []
     skipped = 0
-    for path, rel_path, oc in zip(files, rels, outcomes):
+    for path, rel_path, oc in zip(to_build, to_build_rels, outcomes):
         emit("SOURCE_READ", rel_path=rel_path, content_hash=oc["content_hash"], byte_count=oc["byte_count"])
         result = oc["result"]
         if result is None:
@@ -249,10 +313,9 @@ def build_pack(
     flat: list[tuple[int, _Item]] = [
         (src_idx, it) for src_idx, (_, _, _, items, _) in enumerate(sources) for it in items
     ]
-    chunk_count = len(flat)
 
-    # Embed every chunk in batches of 64. The pipeline emits the batch tags;
-    # the embedder is transport.
+    # Embed only the new or changed chunks (unchanged sources keep their stored
+    # vectors). The pipeline emits the batch tags; the embedder is transport.
     vectors: list[list[float]] = []
     texts = [it.text for _, it in flat]
     for i in range(0, len(texts), BATCH_SIZE):
@@ -262,22 +325,32 @@ def build_pack(
             out = embedder(batch)
             if len(out) != len(batch):
                 raise ValueError(f"embedder returned {len(out)} vectors for {len(batch)} texts")
-            dim = len(out[0]) if out else 0
         except Exception as exc:  # embedder is injected; any failure is unrecoverable
             emit("EMBED_FAILED", reason=f"{type(exc).__name__}: {exc}", model=embedder.model)
-            return complete(built, skipped, chunk_count, 1)
-        emit("EMBED_BATCH_RETURNED", batch_size=len(batch), dim=dim)
+            return complete(built, len(unchanged), len(removed), skipped, 0, 1)
+        emit("EMBED_BATCH_RETURNED", batch_size=len(batch), dim=len(out[0]) if out else 0)
         vectors.extend(out)
 
-    dim = len(vectors[0]) if vectors else 0
+    dim = (len(vectors[0]) if vectors else 0) or existing_dim
 
-    # Write pack.db (fresh build: replace any prior db) and pack.json.
+    # Write the pack: update in place, or rebuild fresh.
     pack_path.parent.mkdir(parents=True, exist_ok=True)
-    if pack_path.exists():
+    if not in_place and pack_path.exists():
         pack_path.unlink()
     conn = connect(pack_path)
     try:
-        create_schema(conn, dim=dim)
+        if not in_place:
+            create_schema(conn, dim=dim)
+        else:
+            # A changed source (present and rebuilt) or a removed one loses its rows
+            # before any insert; unchanged sources are left untouched.
+            for rel in set(to_build_rels) | set(removed):
+                row = existing.get(rel)
+                if row is not None:
+                    _delete_source_rows(conn, row[0])
+            for rel in removed:
+                emit("SOURCE_REMOVED", rel_path=rel)
+
         source_ids: list[int] = []
         for abs_path, rel_path, content_hash, _, _ in sources:
             cur = conn.execute(
@@ -305,7 +378,18 @@ def build_pack(
                     "VALUES (?, ?, ?, ?, ?, ?)",
                     (source_ids[src_idx], rec.page, rec.bbox, rec.caption, rec.image_path, rec.chunk_id),
                 )
+        # External-content FTS: rebuild from the current chunks after all deletes
+        # and inserts (vec0 has no rebuild; its rows were maintained explicitly).
         conn.execute("INSERT INTO fts_chunks(fts_chunks) VALUES ('rebuild')")
+        for key, val in (
+            ("schema_version", SCHEMA_VERSION),
+            ("embedding_model", embedder.model),
+            ("embedding_dim", str(dim)),
+            ("vocab_version", VOCAB_VERSION),
+        ):
+            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, val))
+        total_sources = conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
+        total_chunks = conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
         conn.commit()
     finally:
         conn.close()
@@ -321,12 +405,10 @@ def build_pack(
         },
         "retrieval": {"dense_k": 30, "keyword_k": 30, "rrf_k": 60, "top_m": 8},
         "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "source_count": built,
-        "chunk_count": chunk_count,
+        "source_count": total_sources,
+        "chunk_count": total_chunks,
     }
-    (pack_path.parent / "pack.json").write_text(
-        json.dumps(pack_json, indent=2) + "\n", encoding="utf-8"
-    )
-    emit("PACK_WRITTEN", source_count=built, chunk_count=chunk_count)
+    pack_json_path.write_text(json.dumps(pack_json, indent=2) + "\n", encoding="utf-8")
+    emit("PACK_WRITTEN", source_count=total_sources, chunk_count=total_chunks)
 
-    return complete(built, skipped, chunk_count, 2 if skipped else 0)
+    return complete(built, len(unchanged), len(removed), skipped, total_chunks, 2 if skipped else 0)
