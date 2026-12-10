@@ -33,10 +33,24 @@ def _register(tmp, name, ptype):
     )
 
 
-def _server(tmp):
+def _server(tmp, reranker=None):
     em = new_emitter()
-    state = ServerState(em.emit, tmp / "registry.json", embedder=StubEmbedder())
+    state = ServerState(em.emit, tmp / "registry.json", embedder=StubEmbedder(), reranker=reranker)
     return em, state, build_server(state)
+
+
+class StubReranker:
+    """Scores 0.9 for a passage containing `key`, else 0.0. Deterministic, no torch.
+
+    Gated to tests (injected, never shipped), the same env-gated-mock discipline
+    as StubEmbedder (technique #48).
+    """
+
+    def __init__(self, key):
+        self.key = key
+
+    def __call__(self, query, passages):
+        return [0.9 if self.key in p.lower() else 0.0 for p in passages]
 
 
 def _call(server, name, arguments):
@@ -136,6 +150,34 @@ def test_server_module_emits_only_serve_tags():
     emitted = {t for t in ("SERVER_STARTED", "TOOLS_LISTED", "TOOL_CALLED", "SERVER_STOPPED") if f'"{t}"' in src}
     assert emitted == {"SERVER_STARTED", "TOOLS_LISTED", "TOOL_CALLED", "SERVER_STOPPED"}
     assert "print(" not in src
+
+
+def test_server_reranks_the_served_order(kn):
+    """With a reranker, the server returns the rerank-chosen top passage, not the
+    fused top. Fused top-1 is b.md (Beta); the reranker keyed on 'indexing' lifts
+    c.md (Gamma) to [1] and drops the rest below the 0.1 floor."""
+    em, state, server = _server(kn, reranker=StubReranker("indexing"))
+    res = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
+    text = res.content[0].text
+    assert "[1] c.md > Gamma" in text
+    assert "b.md > Beta" not in text
+
+
+def test_server_refuses_when_nothing_clears_the_floor(kn):
+    """A reranker that scores every passage below the floor makes the served path
+    return the empty block — the refusal, through the server."""
+    em, state, server = _server(kn, reranker=StubReranker("sourdough"))
+    res = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
+    assert "(no relevant passage found in this pack)" in res.content[0].text
+    assert_signal(em, "CONTEXT_BLOCK_BUILT", chunk_count=0)
+
+
+def test_server_without_reranker_keeps_fused_order(kn):
+    """Control: reranker=None returns the fused order (b.md top-1), no refusal —
+    proving the two tests above exercise the reranker, not something else."""
+    em, state, server = _server(kn, reranker=None)
+    res = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
+    assert "[1] b.md > Beta" in res.content[0].text
 
 
 # ---- real stdio drive (Phase 2 boundary) ----
