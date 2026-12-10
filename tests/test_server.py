@@ -33,9 +33,10 @@ def _register(tmp, name, ptype):
     )
 
 
-def _server(tmp, reranker=None):
+def _server(tmp, reranker=None, rerank_min_score=None):
     em = new_emitter()
-    state = ServerState(em.emit, tmp / "registry.json", embedder=StubEmbedder(), reranker=reranker)
+    state = ServerState(em.emit, tmp / "registry.json", embedder=StubEmbedder(),
+                        reranker=reranker, rerank_min_score=rerank_min_score)
     return em, state, build_server(state)
 
 
@@ -153,28 +154,28 @@ def test_server_module_emits_only_serve_tags():
 
 
 def test_server_reranks_the_served_order(kn):
-    """With a reranker, the server returns the rerank-chosen top passage, not the
-    fused top. Fused top-1 is b.md (Beta); the reranker keyed on 'indexing' lifts
-    c.md (Gamma) to [1] and drops the rest below the 0.1 floor."""
-    em, state, server = _server(kn, reranker=StubReranker("indexing"))
+    em, state, server = _server(kn, reranker=StubReranker("indexing"), rerank_min_score=0.1)
     res = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
     text = res.content[0].text
     assert "[1] c.md > Gamma" in text
     assert "b.md > Beta" not in text
 
 
-def test_server_refuses_when_nothing_clears_the_floor(kn):
-    """A reranker that scores every passage below the floor makes the served path
-    return the empty block — the refusal, through the server."""
-    em, state, server = _server(kn, reranker=StubReranker("sourdough"))
+def test_server_refuses_only_when_a_floor_is_set(kn):
+    em, state, server = _server(kn, reranker=StubReranker("sourdough"), rerank_min_score=0.1)
     res = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
     assert "(no relevant passage found in this pack)" in res.content[0].text
     assert_signal(em, "CONTEXT_BLOCK_BUILT", chunk_count=0)
 
 
+def test_server_default_has_no_floor_and_does_not_refuse(kn):
+    em, state, server = _server(kn, reranker=StubReranker("sourdough"))
+    text = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]}).content[0].text
+    assert "(no relevant passage found in this pack)" not in text
+    assert text.startswith("KNOWLEDGE_CONTEXT (pack: kn)")
+
+
 def test_server_without_reranker_keeps_fused_order(kn):
-    """Control: reranker=None returns the fused order (b.md top-1), no refusal —
-    proving the two tests above exercise the reranker, not something else."""
     em, state, server = _server(kn, reranker=None)
     res = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
     assert "[1] b.md > Beta" in res.content[0].text

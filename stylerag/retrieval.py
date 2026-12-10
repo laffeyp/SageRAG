@@ -145,7 +145,7 @@ def _built(pack_dir: Path) -> bool:
 
 def retrieve(
     pack_dirs, query, *, emit, embedder=None, reranker=None, trace_path="last_trace.json",
-    dense_k=30, keyword_k=30, rrf_k=60, rerank_k=30, rerank_min_score=0.1, top_m=8,
+    dense_k=30, keyword_k=30, rrf_k=60, rerank_k=30, rerank_min_score=None, top_m=8,
 ) -> RetrieveResult:
     started = time.monotonic()
     dirs = [Path(d) for d in pack_dirs]
@@ -201,9 +201,6 @@ def retrieve(
             if reranker is not None and rows:
                 scores = reranker(query, [r["text"] for r in rows])
                 ranked = sorted(zip(scores, rows), key=lambda sr: -sr[0])
-                # A rerank-score floor is the refusal: a query the pack has no
-                # answer to clears nothing and returns an empty block, rather than
-                # the best of a bad set. rerank_min_score=None disables the floor.
                 kept = [
                     {**r, "rerank_score": float(s)}
                     for s, r in ranked

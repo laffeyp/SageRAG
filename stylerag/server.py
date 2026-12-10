@@ -55,11 +55,13 @@ RETRIEVE_TOOL = types.Tool(
 class ServerState:
     """Emitter, registry location, and the retrieve counter for one server run."""
 
-    def __init__(self, emit, registry_path=REGISTRY_FILE, embedder=None, trace_path=None, reranker=None):
+    def __init__(self, emit, registry_path=REGISTRY_FILE, embedder=None, trace_path=None,
+                 reranker=None, rerank_min_score=None):
         self.emit = emit
         self.registry_path = Path(registry_path)
-        self.embedder = embedder  # None: retrieve builds each pack's own embedder
-        self.reranker = reranker  # None: retrieve returns the un-reranked fused order
+        self.embedder = embedder
+        self.reranker = reranker
+        self.rerank_min_score = rerank_min_score
         root = self.registry_path.resolve().parent
         self.packs_root = root / "packs"
         self.trace_path = Path(trace_path) if trace_path else root / "last_trace.json"
@@ -100,7 +102,8 @@ def handle_call_tool(state: ServerState, name: str, arguments: dict | None) -> l
     state.retrieves_served += 1
     result = retrieve(
         [state.pack_dir(p, reg) for p in packs], query, emit=state.emit,
-        embedder=state.embedder, reranker=state.reranker, trace_path=state.trace_path,
+        embedder=state.embedder, reranker=state.reranker,
+        rerank_min_score=state.rerank_min_score, trace_path=state.trace_path,
     )
     text = "\n\n".join(result.blocks) or NO_PACK_TEXT
     return [types.TextContent(type="text", text=text)]
@@ -133,18 +136,19 @@ def build_server(state: ServerState) -> Server:
 
 
 async def serve(signals_out: str | None = None, registry_path=REGISTRY_FILE, embedder=None,
-                reranker=None) -> None:
+                reranker=None, rerank_min_score=None) -> None:
     em = new_emitter()
     if reranker is None:
         try:
             from stylerag.reranking import default_reranker
             reranker = default_reranker()
-        except Exception as exc:  # torch/sentence-transformers absent: serve un-reranked, loudly
+        except Exception as exc:
             sys.stderr.write(
                 "stylerag: reranker unavailable, serving the un-reranked order "
                 f"({type(exc).__name__}: {exc})\n"
             )
-    state = ServerState(em.emit, registry_path, embedder, reranker=reranker)
+    state = ServerState(em.emit, registry_path, embedder, reranker=reranker,
+                        rerank_min_score=rerank_min_score)
     server = build_server(state)
     started = time.monotonic()
     em.emit("SERVER_STARTED", vocab_version=VOCAB_VERSION, pack_count=state.built_pack_count())
