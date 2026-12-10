@@ -1,0 +1,2 @@
+[console_scripts]
+stylerag = stylerag.cli:main

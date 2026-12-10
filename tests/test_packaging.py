@@ -1,0 +1,41 @@
+"""test_packaging.py (sprint 019): the project installs and finds its vocabulary.
+
+Deterministic: the packaged vocabulary matches the repo-root copy, the dev
+resolution is unchanged, and the packaged fallback is used when neither cwd nor
+the repo root holds the vocabulary (the installed-command case). The real
+`pip install` is a gated check, run by hand and recorded in the Built entry.
+"""
+import tomllib
+from pathlib import Path
+
+from stylerag import signals
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_packaged_vocab_matches_root():
+    assert (ROOT / "stylerag" / "vocab" / "0.5.json").read_bytes() == \
+           (ROOT / "signals" / "0.5.json").read_bytes()
+
+
+def test_load_vocabulary_dev_path_unchanged():
+    v = signals.load_vocabulary("signals/0.5.json")
+    assert len(v.tags()) == 34
+
+
+def test_resolve_falls_back_to_packaged(tmp_path, monkeypatch):
+    # Simulate an installed command: no repo root, no signals/ in cwd.
+    monkeypatch.setattr(signals, "_PROJECT_ROOT", tmp_path)
+    monkeypatch.chdir(tmp_path)
+    resolved = signals._resolve("signals/0.5.json")
+    assert resolved.name == "0.5.json"
+    assert "vocab" in resolved.parts
+    v = signals.load_vocabulary("signals/0.5.json")
+    assert len(v.tags()) == 34
+
+
+def test_pyproject_declares_the_command():
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert data["project"]["name"] == "stylerag"
+    assert data["project"]["scripts"]["stylerag"] == "stylerag.cli:main"
+    assert "mcp>=1,<2" in data["project"]["dependencies"]

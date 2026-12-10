@@ -1,0 +1,6 @@
+mcp<2,>=1
+sentence-transformers<7,>=5
+docling<3,>=2
+pypdfium2<6,>=5
+sqlite-vec<0.2,>=0.1
+tiktoken>=0.9

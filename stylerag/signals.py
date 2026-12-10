@@ -41,11 +41,17 @@ class StrictSignalVocabulary(SignalVocabulary):
 
 
 def _resolve(path: Union[str, Path]) -> Path:
-    """Resolve a path: as given if it exists, else relative to the project root."""
+    """Resolve a vocabulary path: as given if it exists, else at the repo root
+    (development), else the copy shipped inside the package (installed command)."""
     p = Path(path)
     if p.is_absolute() or p.exists():
         return p
-    return _PROJECT_ROOT / p
+    root = _PROJECT_ROOT / p
+    if root.exists():
+        return root
+    # Installed outside the repo: load the locked vocabulary shipped as package data.
+    from importlib.resources import files
+    return Path(str(files("stylerag.vocab") / Path(path).name))
 
 
 def load_vocabulary(path: Union[str, Path] = DEFAULT_VOCABULARY_PATH) -> StrictSignalVocabulary:

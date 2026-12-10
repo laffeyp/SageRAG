@@ -1,0 +1,11 @@
+Metadata-Version: 2.4
+Name: stylerag
+Version: 0.1.0
+Summary: Local-first document packs served over MCP: build searchable knowledge packs from your own documents and retrieve cited context.
+Requires-Python: >=3.11
+Requires-Dist: mcp<2,>=1
+Requires-Dist: sentence-transformers<7,>=5
+Requires-Dist: docling<3,>=2
+Requires-Dist: pypdfium2<6,>=5
+Requires-Dist: sqlite-vec<0.2,>=0.1
+Requires-Dist: tiktoken>=0.9

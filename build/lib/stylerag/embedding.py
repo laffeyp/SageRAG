@@ -1,0 +1,103 @@
+"""embedding.py -- the backend-neutral Embedder interface and its adapters.
+
+`build_pack` depends only on the `Embedder` protocol: a `model` name, an
+`adapter` name, and a call mapping a list of texts to one float vector each.
+Two adapters ship here:
+
+- `OllamaEmbedder`: HTTP `POST {base_url}/api/embed` (stdlib urllib, no new
+  dependency). Request/response verified against Ollama on 2026-12-04; see
+  WORKING_AGREEMENT.md.
+- `SentenceTransformerEmbedder`: in-process; `sentence_transformers` is
+  imported lazily so this module imports without torch installed.
+
+`default_embedder()` returns the Qwen3-Embedding in-process adapter.
+"""
+from __future__ import annotations
+
+import json
+import os
+import urllib.request
+from typing import Protocol
+
+DEFAULT_MODEL = "Qwen/Qwen3-Embedding-0.6B"
+DEFAULT_OLLAMA_URL = "http://localhost:11434"
+
+
+class Embedder(Protocol):
+    """Maps texts to vectors; `model` and `adapter` are recorded in pack.json."""
+
+    model: str
+    adapter: str
+
+    def __call__(self, texts: list[str]) -> list[list[float]]: ...
+
+    # Document embedding is __call__ (no prompt). Query embedding is separate
+    # because Qwen3-Embedding is asymmetric: the query carries an instruction
+    # prompt, the document does not (config_sentence_transformers.json).
+    def embed_query(self, text: str) -> list[float]: ...
+
+
+class OllamaEmbedder:
+    adapter = "ollama"
+
+    def __init__(self, model: str, base_url: str | None = None, timeout: float = 300.0):
+        self.model = model
+        self.base_url = (
+            base_url or os.environ.get("OLLAMA_BASE_URL") or DEFAULT_OLLAMA_URL
+        ).rstrip("/")
+        self.timeout = timeout
+
+    def _post(self, body: dict) -> dict:
+        req = urllib.request.Request(
+            f"{self.base_url}/api/embed",
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        # urlopen raises HTTPError (non-2xx) and URLError (connection); both propagate.
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def __call__(self, texts: list[str]) -> list[list[float]]:
+        data = self._post({"model": self.model, "input": list(texts)})
+        return [[float(x) for x in vec] for vec in data["embeddings"]]
+
+    def embed_query(self, text: str) -> list[float]:
+        # Ollama's /api/embed exposes no prompt-name mechanism; a model that
+        # needs a query instruction must have it prepended by the caller. Plain
+        # embed here, which matches the document path for Ollama-served models.
+        return self([text])[0]
+
+
+class SentenceTransformerEmbedder:
+    adapter = "sentence-transformers"
+
+    def __init__(self, model: str = DEFAULT_MODEL):
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ImportError as exc:
+            raise ImportError(
+                "SentenceTransformerEmbedder needs the 'sentence-transformers' package "
+                "(and torch). Install it with: pip install sentence-transformers"
+            ) from exc
+        self.model = model
+        self._st = SentenceTransformer(model)
+
+    def __call__(self, texts: list[str]) -> list[list[float]]:
+        # Documents: no prompt. Qwen3-Embedding's document prompt is empty, so a
+        # bare encode is the correct document path.
+        return self._st.encode(list(texts), convert_to_numpy=True).tolist()
+
+    def embed_query(self, text: str) -> list[float]:
+        # Queries: apply the model's own "query" prompt when it ships one
+        # (Qwen3-Embedding's config_sentence_transformers.json defines
+        # prompts.query = "Instruct: ...\nQuery:"). Fall back to a bare encode
+        # for a model that ships no query prompt.
+        kwargs = {"convert_to_numpy": True}
+        if "query" in getattr(self._st, "prompts", {}):
+            kwargs["prompt_name"] = "query"
+        return self._st.encode([text], **kwargs)[0].tolist()
+
+
+def default_embedder() -> Embedder:
+    return SentenceTransformerEmbedder("Qwen/Qwen3-Embedding-0.6B")
