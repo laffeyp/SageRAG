@@ -1,0 +1,72 @@
+{
+  "pack": "writing-focus",
+  "embedder": "Qwen/Qwen3-Embedding-0.6B",
+  "reranker": "BAAI/bge-reranker-v2-m3",
+  "measured_at": "2026-12-10T01:00:37Z",
+  "questions": 12,
+  "reranked": {
+    "questions_in_corpus": 8,
+    "recall_at": {
+      "1": 0.125,
+      "3": 0.625,
+      "5": 0.75
+    },
+    "mrr": 0.344,
+    "ndcg": 0.445,
+    "ranks": [
+      3,
+      4,
+      null,
+      2,
+      1,
+      null,
+      3,
+      3
+    ],
+    "floor_separation": {
+      "in_corpus": {
+        "min": 0.0244,
+        "median": 0.1263,
+        "max": 0.4416,
+        "n": 6
+      },
+      "out_of_corpus": {
+        "min": 0.003,
+        "median": 0.0147,
+        "max": 0.017,
+        "n": 4
+      }
+    }
+  },
+  "no_reranker_baseline": {
+    "questions_in_corpus": 8,
+    "recall_at": {
+      "1": 0.125,
+      "3": 0.25,
+      "5": 0.375
+    },
+    "mrr": 0.25,
+    "ndcg": 0.361,
+    "ranks": [
+      2,
+      10,
+      null,
+      10,
+      1,
+      5,
+      null,
+      10
+    ],
+    "floor_separation": {
+      "in_corpus": null,
+      "out_of_corpus": null
+    }
+  },
+  "floor": {
+    "out_of_corpus_max": 0.017,
+    "in_corpus_min": 0.0244,
+    "separated": true,
+    "recommended": 0.021,
+    "note": "midpoint of the gap when in-corpus clears out-of-corpus; else keep 0.1 and grow the set"
+  }
+}

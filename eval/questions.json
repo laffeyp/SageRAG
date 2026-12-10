@@ -1,0 +1,19 @@
+{
+  "_note": "Held-out question set for the writing-focus pack (Strunk, Fowler, Quiller-Couch). Each in-corpus question names the document that answers it and a distinctive multi-word phrase from that document's own source text, confirmed by grep against corpora/writing-focus/ BEFORE any retrieval was run. Queries are natural paraphrases that do not contain the answer phrase, so a hit is not a keyword echo. Out-of-corpus questions (in_corpus:false) are off-topic for these books and exist to calibrate the refusal floor. Small on purpose (sprint 020 establishes the honest method and a real number); grow toward a few hundred before the numbers carry weight (design 1.7).",
+  "pack": "writing-focus",
+  "questions": [
+    {"question": "How can I make my writing more concise?", "answer_doc": "elements-of-style.txt", "answer_phrase": "omit needless words", "in_corpus": true},
+    {"question": "Which voice should a writer prefer for vigorous prose?", "answer_doc": "elements-of-style.txt", "answer_phrase": "use the active voice", "in_corpus": true},
+    {"question": "Should I say what something is, or what it is not?", "answer_doc": "elements-of-style.txt", "answer_phrase": "put statements in positive form", "in_corpus": true},
+    {"question": "What kind of language is most vivid and effective?", "answer_doc": "elements-of-style.txt", "answer_phrase": "definite, specific, concrete", "in_corpus": true},
+    {"question": "How do I write the possessive form of a name like Charles?", "answer_doc": "elements-of-style.txt", "answer_phrase": "possessive singular", "in_corpus": true},
+    {"question": "What should I do with a passage I love but that does not serve the work?", "answer_doc": "on-the-art-of-writing.txt", "answer_phrase": "murder your darlings", "in_corpus": true},
+    {"question": "Is it better to use an everyday word or an exotic one?", "answer_doc": "kings-english.txt", "answer_phrase": "prefer the familiar", "in_corpus": true},
+    {"question": "Is one plain word better than a roundabout phrase?", "answer_doc": "kings-english.txt", "answer_phrase": "prefer the single word", "in_corpus": true},
+
+    {"question": "How does a B-tree store data on disk?", "answer_doc": null, "answer_phrase": null, "in_corpus": false},
+    {"question": "What is the single responsibility principle for a class?", "answer_doc": null, "answer_phrase": null, "in_corpus": false},
+    {"question": "How do I bake sourdough bread with a ripe starter?", "answer_doc": null, "answer_phrase": null, "in_corpus": false},
+    {"question": "What is the visitor design pattern and when is it used?", "answer_doc": null, "answer_phrase": null, "in_corpus": false}
+  ]
+}
