@@ -269,7 +269,8 @@ def _cmd_query(args) -> int:
 
     def run(question: str) -> None:
         res = retrieve([pack_dir], question, emit=em.emit, embedder=embedder,
-                       reranker=reranker, trace_path=Path("last_trace.json"))
+                       reranker=reranker, compress_min_score=args.compress,
+                       trace_path=Path("last_trace.json"))
         print("\n\n".join(res.blocks) or "(no relevant passage found in this pack)")
 
     if args.question is not None:
@@ -291,7 +292,7 @@ def _cmd_serve(args) -> int:
 
     from stylerag.server import serve  # lazy: `mcp` is needed only to serve
 
-    asyncio.run(serve(args.signals_out))
+    asyncio.run(serve(args.signals_out, compress_min_score=args.compress))
     return 0
 
 
@@ -342,10 +343,14 @@ def main(argv=None) -> int:
     p_query = sub.add_parser("query", help="query a built pack and print the cited result")
     p_query.add_argument("pack")
     p_query.add_argument("question", nargs="?", help="omit to open a read loop over the pack")
+    p_query.add_argument("--compress", type=float, metavar="FLOOR",
+                         help="prune knowledge chunks to sentences scoring >= FLOOR (0-1, try 0.3-0.5); off if unset")
     p_query.add_argument("--signals-out", metavar="PATH")
     p_query.set_defaults(func=_cmd_query)
 
     p_serve = sub.add_parser("serve", help="run the MCP stdio server (stdout is the protocol)")
+    p_serve.add_argument("--compress", type=float, metavar="FLOOR",
+                         help="prune knowledge chunks to sentences scoring >= FLOOR (0-1, try 0.3-0.5); off if unset")
     p_serve.add_argument("--signals-out", metavar="PATH")
     p_serve.set_defaults(func=_cmd_serve)
 

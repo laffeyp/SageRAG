@@ -14,10 +14,21 @@ bgem3-v2, CC BY-NC-ND) are a possible upgrade, not a dependency. This runs the
 plain, Apache-2.0 bge-reranker-v2-m3 StyleRAG already ships -- no new model, no
 new dependency, no remote code to execute.
 
-The threshold is a raw reranker score, not a probability, and raw scores are not
-comparable across packs (the same reason the rerank refusal floor ships off by
-default). So compression ships off (min_score=None), and a deployment sets a
-floor it has measured on its own packs.
+The threshold is a relevance score from the reranker. As configured here
+(a sentence-transformers CrossEncoder over bge-reranker-v2-m3) the scores fall in
+[0, 1]: an off-topic sentence scores near 0, an answer sentence near 1. A floor
+around 0.3 to 0.5 drops the off-topic sentences and keeps the answer (XProvence
+reports 0.3 as conservative and 0.7 as aggressive). Compression ships off
+(min_score=None); a floor of 0 keeps every sentence, so a useful floor is 0.3 or
+higher, set with `stylerag query --compress` or `stylerag serve --compress`.
+
+Limitation, measured: this scores each sentence on how it echoes the query, not
+on whether it states the answer. When a question does not repeat the answer's
+words, the answer sentence scores low and is pruned -- on the sw-arch pack the
+"circuit breaker" answer drops at every floor from 0.02 to 0.5. So compression
+ships off and is lossy when on. Safe pruning needs Provence's trained keep-drop
+head (naver/xprovence-reranker-bgem3-v2, noted in LOG.md); the plain reranker
+alone scores the wrong thing.
 """
 from __future__ import annotations
 

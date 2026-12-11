@@ -163,25 +163,39 @@ def test_style_pack_serves_voice_on_real_backend(backends, tmp_path):
     assert [r["id"] for r in r1.packs[0].rows] == [r["id"] for r in r2.packs[0].rows]  # query-independent
 
 
-def test_compression_prunes_a_real_chunk_but_keeps_the_answer(backends):
-    # Knowledge compression on the real sw-arch pack with the real bge reranker:
-    # same chunks selected, their text pruned to the query-bearing sentences, and
-    # the answer term survives where it was present.
+_COMPRESS_Q = "Which stability pattern stops calling a service after it keeps failing?"
+
+
+def _compress_rows(backends, query, floor):
     from stylerag.retrieval import retrieve
     from stylerag.signals import new_emitter
-
     emb, rr = backends
-    q = "Which stability pattern stops calling a service after it keeps failing?"
-    full = retrieve([SW], q, emit=new_emitter().emit, embedder=emb, reranker=rr,
+    full = retrieve([SW], query, emit=new_emitter().emit, embedder=emb, reranker=rr,
                     trace_path=PACKS / "last_trace.json", top_m=5)
-    comp = retrieve([SW], q, emit=new_emitter().emit, embedder=emb, reranker=rr,
-                    trace_path=PACKS / "last_trace.json", top_m=5, compress_min_score=0.0)
+    comp = retrieve([SW], query, emit=new_emitter().emit, embedder=emb, reranker=rr,
+                    trace_path=PACKS / "last_trace.json", top_m=5, compress_min_score=floor)
     full_rows = {r["id"]: r["text"] for r in full.packs[0].rows}
     comp_rows = {r["id"]: r["text"] for r in comp.packs[0].rows}
-    assert full_rows and set(full_rows) == set(comp_rows)  # compression changes text, not selection
-    assert any(len(comp_rows[i]) < len(full_rows[i]) for i in full_rows)  # at least one chunk shrank
-    if "circuit breaker" in " ".join(full_rows.values()).lower():
-        assert "circuit breaker" in " ".join(comp_rows.values()).lower()  # the answer survives
+    return full_rows, comp_rows
+
+
+def test_compression_runs_and_shrinks_the_chunks(backends):
+    # The mechanism works on the real pack: same chunks selected, their text pruned.
+    full_rows, comp_rows = _compress_rows(backends, _COMPRESS_Q, 0.5)
+    assert full_rows and set(full_rows) == set(comp_rows)  # compression changes text, not which chunks
+    assert sum(map(len, comp_rows.values())) < sum(map(len, full_rows.values()))  # it prunes
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "Extractive compression with the plain bge reranker scores each sentence on how it "
+    "echoes the query, not on whether it states the answer. When the question does not "
+    "repeat the answer's words, the answer sentence scores low and is pruned -- measured "
+    "on sw-arch, the 'circuit breaker' answer drops at every floor from 0.02 to 0.5. Safe "
+    "compression needs the trained Provence/XProvence keep-drop head, not the plain reranker."))
+def test_compression_keeps_the_answer(backends):
+    full_rows, comp_rows = _compress_rows(backends, _COMPRESS_Q, 0.5)
+    assert "circuit breaker" in " ".join(full_rows.values()).lower()
+    assert "circuit breaker" in " ".join(comp_rows.values()).lower()
 
 
 def test_real_build_trace_is_whole(backends, tmp_path):

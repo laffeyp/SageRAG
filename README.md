@@ -36,7 +36,7 @@ stylerag serve
 
 `stylerag serve` runs an MCP server over stdio with one tool, `retrieve(query, packs)`. It returns one labeled part per pack — a `KNOWLEDGE_CONTEXT` part to use as grounding fact, a `STYLE_CONTEXT` part to use as a voice instruction — so a client places each where it belongs rather than pasting one blob. Point an MCP client at that command.
 
-Knowledge retrieval can prune each returned chunk to the sentences that bear on the query — Provence's method, run on the reranker already loaded. It is off by default and set per deployment with a score floor, the same shape as the refusal floor.
+Knowledge retrieval can prune each returned chunk to its highest-scoring sentences against the query — Provence's method on the reranker already loaded (`stylerag query --compress FLOOR` or `stylerag serve --compress FLOOR`, 0 to 1). It is off by default and lossy: the plain reranker scores how a sentence echoes the question, not whether it holds the answer, so an answer that doesn't repeat the question's words can be pruned away. Turn it on only when you accept that trade; safe pruning needs Provence's trained head (see `LOG.md`).
 
 ## Any folder, two views
 
