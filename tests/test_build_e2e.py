@@ -174,7 +174,10 @@ def test_pack_json_matches_trace(run):
     done = assert_signal(run["em"], "BUILD_COMPLETE").payload
     assert pj["name"] == "demo" and pj["type"] == "knowledge"
     assert pj["embedding"] == {"model": "stub", "adapter": "stub", "dim": 768}
-    assert pj["chunking"] == {"strategy": "heading_aware", "target_tokens": 800, "overlap": 0.15}
+    assert pj["chunking"] == {
+        "strategy": "heading_aware", "profile": "technical",
+        "target_tokens": 700, "overlap": 0.15, "tokenizer": "cl100k_base",
+    }
     assert pj["retrieval"] == {"dense_k": 30, "keyword_k": 30, "rrf_k": 60, "top_m": 8}
     assert pj["built_at"]
     assert pj["source_count"] == written["source_count"] == done["sources_built"] == 2

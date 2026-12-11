@@ -47,7 +47,7 @@ def test_add_writes_registry_entry(tmp_path):
     r = _cli(tmp_path, "add", "knowledge", str(src), "--name", "demo", "--signals-out", str(trace))
     assert r.returncode == 0, r.stderr
     reg = json.loads((tmp_path / "registry.json").read_text())
-    assert reg == {"demo": {"type": "knowledge", "dir": str(src.resolve())}}
+    assert reg == {"demo": {"type": "knowledge", "dir": str(src.resolve()), "profile": "technical"}}
     lines = [json.loads(l) for l in trace.read_text().splitlines()]
     assert [l["tag"] for l in lines] == ["SOURCE_REGISTERED"]
     assert lines[0]["name"] == "demo"

@@ -1,0 +1,120 @@
+"""test_remove.py (sprint 028): `stylerag remove` drops one document from a
+built pack and `add` works at document grain. Deterministic: a stub embedder
+builds a two-document pack, no backend.
+"""
+import argparse
+import hashlib
+import json
+import random
+from pathlib import Path
+
+from stylerag import cli
+from stylerag.build import build_pack
+from stylerag.schema import connect
+from stylerag.signals import new_emitter
+
+DIM = 768
+
+
+class StubEmbedder:
+    model = "stub"
+    adapter = "stub"
+
+    def __call__(self, texts):
+        out = []
+        for t in texts:
+            seed = int.from_bytes(hashlib.sha256(t.encode("utf-8")).digest()[:8], "big")
+            rng = random.Random(seed)
+            out.append([rng.uniform(-1.0, 1.0) for _ in range(DIM)])
+        return out
+
+
+def _counts(pack_db):
+    conn = connect(pack_db)
+    try:
+        by_doc = {
+            rp: n for rp, n in conn.execute(
+                "SELECT s.rel_path, COUNT(*) FROM chunks c JOIN sources s ON c.source_id = s.id "
+                "GROUP BY s.rel_path"
+            )
+        }
+        vec = conn.execute("SELECT COUNT(*) FROM vec_chunks").fetchone()[0]
+    finally:
+        conn.close()
+    return by_doc, vec
+
+
+def _fts_hits(pack_db, term):
+    conn = connect(pack_db)
+    try:
+        return conn.execute("SELECT COUNT(*) FROM fts_chunks WHERE fts_chunks MATCH ?", (term,)).fetchone()[0]
+    finally:
+        conn.close()
+
+
+def _build_two_doc(tmp):
+    src = tmp / "corpora" / "demo"
+    src.mkdir(parents=True)
+    (src / "a.md").write_text("# A\n\nalpha text about replication of data.\n", encoding="utf-8")
+    (src / "b.md").write_text("# B\n\nbeta text about indexing of keywords.\n", encoding="utf-8")
+    pack_db = tmp / "packs" / "demo.knowledge" / "pack.db"
+    code = build_pack(
+        pack_name="demo", pack_type="knowledge", source_dir=src, pack_path=pack_db,
+        emit=new_emitter().emit, embedder=StubEmbedder(), profile="prose",
+    )
+    assert code in (0, 2)
+    return src, pack_db
+
+
+def _registry(tmp, src):
+    (tmp / "registry.json").write_text(
+        json.dumps({"demo": {"type": "knowledge", "dir": str(src), "profile": "prose"}}),
+        encoding="utf-8",
+    )
+
+
+def test_remove_drops_one_document(tmp_path, monkeypatch):
+    src, pack_db = _build_two_doc(tmp_path)
+    _registry(tmp_path, src)
+    monkeypatch.chdir(tmp_path)
+    before, before_vec = _counts(pack_db)
+    assert "a.md" in before and "b.md" in before
+    assert _fts_hits(pack_db, "replication") >= 1
+
+    trace = tmp_path / "rm.jsonl"
+    code = cli._cmd_remove(argparse.Namespace(pack="demo", doc="a.md", signals_out=str(trace)))
+    assert code == 0
+
+    after, after_vec = _counts(pack_db)
+    assert "a.md" not in after                       # a.md's chunks gone
+    assert after.get("b.md") == before["b.md"]       # b.md untouched
+    assert after_vec == before_vec - before["a.md"]  # exactly a.md's vectors gone
+    assert _fts_hits(pack_db, "replication") == 0    # FTS rebuilt: a.md's word gone
+    assert _fts_hits(pack_db, "indexing") >= 1       # b.md's word still found
+    assert not (src / "a.md").exists()               # dropped from the folder too
+    assert (src / "b.md").exists()
+    tags = [json.loads(line)["tag"] for line in trace.read_text().splitlines()]
+    assert "SOURCE_REMOVED" in tags
+
+
+def test_remove_unknown_document_returns_1_and_changes_nothing(tmp_path, monkeypatch):
+    src, pack_db = _build_two_doc(tmp_path)
+    _registry(tmp_path, src)
+    monkeypatch.chdir(tmp_path)
+    before, before_vec = _counts(pack_db)
+    code = cli._cmd_remove(argparse.Namespace(pack="demo", doc="nope.md", signals_out=None))
+    assert code == 1
+    after, after_vec = _counts(pack_db)
+    assert after == before and after_vec == before_vec
+
+
+def test_add_file_is_document_grain(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    doc = tmp_path / "essay.md"
+    doc.write_text("# Essay\n\nsome prose here.\n", encoding="utf-8")
+    code = cli._cmd_add(argparse.Namespace(
+        type="knowledge", dir=str(doc), name="p", profile="prose", signals_out=None))
+    assert code == 0
+    reg = json.loads((tmp_path / "registry.json").read_text())
+    assert reg["p"]["dir"] == str((tmp_path / "corpora" / "p").resolve())
+    assert (tmp_path / "corpora" / "p" / "essay.md").is_file()  # the document was copied in

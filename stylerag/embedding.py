@@ -98,6 +98,32 @@ class SentenceTransformerEmbedder:
             kwargs["prompt_name"] = "query"
         return self._st.encode([text], **kwargs)[0].tolist()
 
+    def chunk_tokenizer(self) -> "_SentenceTransformerChunkTokenizer":
+        # The chunker counts a chunk's token budget in this model's own tokens,
+        # not OpenAI's cl100k_base, so the budget is the tokens that will be
+        # embedded. Backed by the model's HF fast tokenizer's offset mapping.
+        return _SentenceTransformerChunkTokenizer(self._st.tokenizer, self.model)
+
+
+class _SentenceTransformerChunkTokenizer:
+    """Chunk tokenizer over an embedding model's own HF fast tokenizer.
+
+    `count` is the token count; `char_starts` is the char offset at which each
+    token begins, read from the tokenizer's offset mapping (a fast tokenizer).
+    Special tokens are excluded so the count is the content's own.
+    """
+
+    def __init__(self, hf_tokenizer, name: str):
+        self._hf = hf_tokenizer
+        self.name = name
+
+    def count(self, text: str) -> int:
+        return len(self._hf(text, add_special_tokens=False)["input_ids"])
+
+    def char_starts(self, text: str) -> list[int]:
+        mapping = self._hf(text, add_special_tokens=False, return_offsets_mapping=True)["offset_mapping"]
+        return [start for start, _end in mapping]
+
 
 def default_embedder() -> Embedder:
     return SentenceTransformerEmbedder("Qwen/Qwen3-Embedding-0.6B")

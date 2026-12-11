@@ -70,6 +70,25 @@ def _token_char_starts(s: str) -> list[int]:
     return [min(max(o, 0), len(s)) for o in offsets]
 
 
+class _Cl100kTokenizer:
+    """Default chunk tokenizer: OpenAI cl100k_base, via the functions above.
+
+    A chunk tokenizer is any object with `count(s) -> int` and
+    `char_starts(s) -> list[int]` (the char offset where each token begins).
+    The build passes the embedder's own tokenizer so a chunk's token budget is
+    counted in the model that will embed it; with none given the chunker falls
+    back to this, preserving the pre-profile behavior and the pure-function tests.
+    """
+
+    name = "cl100k_base"
+
+    def count(self, s: str) -> int:
+        return count_tokens(s)
+
+    def char_starts(self, s: str) -> list[int]:
+        return _token_char_starts(s)
+
+
 def _scan(text: str, markdown: bool) -> list[tuple[str | None, list[Span]]]:
     """Walk lines once; return (section, paragraph spans) per section."""
     sections: list[tuple[str | None, list[Span]]] = [(None, [])]
@@ -131,10 +150,10 @@ def _sentence_spans(text: str, span: Span) -> list[Span]:
     return out
 
 
-def _window_spans(text: str, span: Span, target: int) -> list[Span]:
+def _window_spans(text: str, span: Span, target: int, tokenizer) -> list[Span]:
     """Hard split of one over-long sentence into windows of `target` tokens."""
     s, e = span
-    starts = _token_char_starts(text[s:e])
+    starts = tokenizer.char_starts(text[s:e])
     out: list[Span] = []
     for i in range(0, len(starts), target):
         a = s + starts[i]
@@ -144,48 +163,48 @@ def _window_spans(text: str, span: Span, target: int) -> list[Span]:
     return out
 
 
-def _pieces(text: str, para: Span, target: int) -> list[Span]:
+def _pieces(text: str, para: Span, target: int, tokenizer) -> list[Span]:
     """Paragraph -> packable pieces, each <= target tokens."""
-    if count_tokens(text[para[0]:para[1]]) <= target:
+    if tokenizer.count(text[para[0]:para[1]]) <= target:
         return [para]
     out: list[Span] = []
     for sent in _sentence_spans(text, para):
-        if count_tokens(text[sent[0]:sent[1]]) <= target:
+        if tokenizer.count(text[sent[0]:sent[1]]) <= target:
             out.append(sent)
         else:
-            out.extend(_window_spans(text, sent, target))
+            out.extend(_window_spans(text, sent, target, tokenizer))
     return out
 
 
-def _overlap_start(text: str, cur: Span, nxt: Span, n_ov: int, target: int) -> int:
+def _overlap_start(text: str, cur: Span, nxt: Span, n_ov: int, target: int, tokenizer) -> int:
     """Largest-overlap start offset such that text[start:nxt_end] <= target."""
     if n_ov <= 0:
         return nxt[0]
-    offs = _token_char_starts(text[cur[0]:cur[1]])
+    offs = tokenizer.char_starts(text[cur[0]:cur[1]])
     hi = min(n_ov, len(offs) - 1)
     lo = 0  # k=0 always fits: the next piece alone is <= target
     while lo < hi:
         mid = (lo + hi + 1) // 2
         cand = cur[0] + offs[len(offs) - mid]
-        if count_tokens(text[cand:nxt[1]]) <= target:
+        if tokenizer.count(text[cand:nxt[1]]) <= target:
             lo = mid
         else:
             hi = mid - 1
     return nxt[0] if lo == 0 else cur[0] + offs[len(offs) - lo]
 
 
-def _pack(text: str, pieces: list[Span], target: int, n_ov: int, section: str | None) -> list[Chunk]:
+def _pack(text: str, pieces: list[Span], target: int, n_ov: int, section: str | None, tokenizer) -> list[Chunk]:
     chunks: list[Chunk] = []
     cur: Span | None = None  # span of the chunk being built
     for piece in pieces:
         if cur is None:
             cur = piece
             continue
-        if count_tokens(text[cur[0]:piece[1]]) <= target:
+        if tokenizer.count(text[cur[0]:piece[1]]) <= target:
             cur = (cur[0], piece[1])
             continue
         chunks.append(Chunk(text[cur[0]:cur[1]], cur[0], cur[1], section))
-        start = _overlap_start(text, cur, piece, n_ov, target)
+        start = _overlap_start(text, cur, piece, n_ov, target, tokenizer)
         cur = (start, piece[1])
     if cur is not None:
         chunks.append(Chunk(text[cur[0]:cur[1]], cur[0], cur[1], section))
@@ -198,17 +217,24 @@ def chunk_document(
     target_tokens: int,
     overlap: float = 0.15,
     markdown: bool = True,
+    tokenizer=None,
 ) -> list[Chunk]:
-    """Split `text` into chunks of at most `target_tokens` cl100k_base tokens."""
+    """Split `text` into chunks of at most `target_tokens` tokens.
+
+    Tokens are counted by `tokenizer` (any object with `count` and
+    `char_starts`); with none given, cl100k_base, which keeps the pre-profile
+    behavior. The build passes the embedder's own tokenizer.
+    """
     if target_tokens < 1:
         raise ValueError(f"target_tokens must be >= 1, got {target_tokens}")
     if not 0 <= overlap < 1:
         raise ValueError(f"overlap must be in [0, 1), got {overlap}")
+    tokenizer = tokenizer or _Cl100kTokenizer()
     n_ov = round(overlap * target_tokens)
     chunks: list[Chunk] = []
     for section, paras in _scan(text, markdown):
         pieces: list[Span] = []
         for para in paras:
-            pieces.extend(_pieces(text, para, target_tokens))
-        chunks.extend(_pack(text, pieces, target_tokens, n_ov, section if markdown else None))
+            pieces.extend(_pieces(text, para, target_tokens, tokenizer))
+        chunks.extend(_pack(text, pieces, target_tokens, n_ov, section if markdown else None, tokenizer))
     return chunks

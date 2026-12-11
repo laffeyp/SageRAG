@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
 
-from stylerag.build import build_pack
+from stylerag.build import DEFAULT_PROFILE, PROFILES, build_pack, remove_source
 from stylerag.corpus import fetch_corpus, load_manifest
 from stylerag.embedding import (
     OllamaEmbedder,
@@ -66,18 +67,50 @@ def resolve_embedder(spec: str | None):
 
 def _cmd_add(args) -> int:
     src = Path(args.dir)
-    if not src.is_dir():
-        print(f"error: not a directory: {args.dir}", file=sys.stderr)
+    if src.is_file():
+        # Document grain: add one file to the pack's folder (created if new), so
+        # the unit a user adds is the unit `remove` drops.
+        pack_dir = Path("corpora") / args.name
+        pack_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, pack_dir / src.name)
+        abs_dir = str(pack_dir.resolve())
+    elif src.is_dir():
+        abs_dir = str(src.resolve())
+    else:
+        print(f"error: not a file or directory: {args.dir}", file=sys.stderr)
         return 1
-    abs_dir = str(src.resolve())
     registry = _read_registry()
-    registry[args.name] = {"type": args.type, "dir": abs_dir}
+    registry[args.name] = {"type": args.type, "dir": abs_dir, "profile": args.profile}
     _write_registry(registry)
     em = new_emitter()
     em.emit("SOURCE_REGISTERED", name=args.name, pack_type=args.type, dir_path=abs_dir)
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     return 0
+
+
+def _cmd_remove(args) -> int:
+    registry = _read_registry()
+    if args.pack not in registry:
+        print(f"error: unknown pack name: {args.pack}", file=sys.stderr)
+        return 1
+    entry = registry[args.pack]
+    pack_path = Path("packs") / f"{args.pack}.{entry['type']}" / "pack.db"
+    if not pack_path.is_file():
+        print(f"error: pack not built: {args.pack}", file=sys.stderr)
+        return 1
+    # Drop the document from the pack's folder too, so a later build does not
+    # resurrect it (a build syncs the pack to its folder, sprint 018).
+    doc_path = Path(entry["dir"]) / args.doc
+    if doc_path.is_file():
+        doc_path.unlink()
+    em = new_emitter()
+    code = remove_source(pack_path, args.doc, em.emit)
+    if code != 0:
+        print(f"error: document not in pack {args.pack}: {args.doc}", file=sys.stderr)
+    if args.signals_out:
+        dump_jsonl(em, args.signals_out)
+    return code
 
 
 def _cmd_build(args) -> int:
@@ -114,6 +147,7 @@ def _cmd_build(args) -> int:
                 pack_path=Path("packs") / f"{name}.{entry['type']}" / "pack.db",
                 emit=em.emit,
                 embedder=embedder,
+                profile=entry.get("profile", DEFAULT_PROFILE),
             )
         )
     if args.signals_out:
@@ -213,8 +247,16 @@ def main(argv=None) -> int:
     p_add.add_argument("type", choices=PACK_TYPES)
     p_add.add_argument("dir")
     p_add.add_argument("--name", required=True)
+    p_add.add_argument("--profile", choices=sorted(PROFILES), default=DEFAULT_PROFILE,
+                       help="chunking profile for the pack's text kind (default: %(default)s)")
     p_add.add_argument("--signals-out", metavar="PATH")
     p_add.set_defaults(func=_cmd_add)
+
+    p_remove = sub.add_parser("remove", help="drop one document from a built pack")
+    p_remove.add_argument("pack")
+    p_remove.add_argument("doc", help="the document's path relative to the pack's dir")
+    p_remove.add_argument("--signals-out", metavar="PATH")
+    p_remove.set_defaults(func=_cmd_remove)
 
     p_build = sub.add_parser("build", help="build one or all registered packs")
     p_build.add_argument("name", nargs="?")

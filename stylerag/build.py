@@ -41,6 +41,17 @@ BATCH_SIZE = 64
 OVERLAP = 0.15
 TARGET_TOKENS = {"knowledge": 800, "style": 300}
 
+# Chunking parameters by content profile, from published defaults (the
+# 2026-12-10 content-profiles Decision). `target` is the per-chunk token budget,
+# `overlap` the fraction carried between chunks. A pack picks its profile at
+# `add`; the profile replaces the single fixed budget.
+PROFILES = {
+    "prose": {"target": 400, "overlap": 0.15},
+    "technical": {"target": 700, "overlap": 0.15},
+    "code": {"target": 200, "overlap": 0.0},
+}
+DEFAULT_PROFILE = "technical"
+
 
 @dataclass
 class _FigureRec:
@@ -166,6 +177,38 @@ def _delete_source_rows(conn, source_id: int) -> None:
     conn.execute("DELETE FROM sources WHERE id = ?", (source_id,))
 
 
+def remove_source(pack_path, rel_path: str, emit) -> int:
+    """Drop one document from a built pack: delete its chunk, vector, figure, and
+    source rows, rebuild the keyword index from what remains, and update the
+    pack.json counts. Emits SOURCE_REMOVED. Returns 0 on success, 1 if the pack
+    is not built or the document is not in it. The other documents' rows are
+    untouched. Reuses the sprint-018 per-source delete.
+    """
+    pack_path = Path(pack_path)
+    if not pack_path.is_file():
+        return 1
+    conn = connect(pack_path)
+    try:
+        row = conn.execute("SELECT id FROM sources WHERE rel_path = ?", (rel_path,)).fetchone()
+        if row is None:
+            return 1
+        _delete_source_rows(conn, int(row[0]))
+        conn.execute("INSERT INTO fts_chunks(fts_chunks) VALUES ('rebuild')")
+        conn.commit()
+        source_count = conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
+        chunk_count = conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+    finally:
+        conn.close()
+    emit("SOURCE_REMOVED", rel_path=rel_path)
+    pack_json = pack_path.parent / "pack.json"
+    if pack_json.is_file():
+        meta = json.loads(pack_json.read_text(encoding="utf-8"))
+        meta["source_count"] = source_count
+        meta["chunk_count"] = chunk_count
+        pack_json.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return 0
+
+
 def build_pack(
     *,
     pack_name: str,
@@ -174,6 +217,7 @@ def build_pack(
     pack_path,
     emit,
     embedder: Embedder,
+    profile: str = DEFAULT_PROFILE,
     extractor: Extractor | None = None,
     captioner: Captioner | None = None,
     workers: int | None = None,
@@ -181,10 +225,15 @@ def build_pack(
     """Build one pack; emit the build_run trace; return the exit code."""
     if pack_type not in TARGET_TOKENS:
         raise ValueError(f"pack_type must be 'knowledge' or 'style', got {pack_type!r}")
+    if profile not in PROFILES:
+        raise ValueError(f"profile must be one of {sorted(PROFILES)}, got {profile!r}")
     started = time.monotonic()
     source_dir = Path(source_dir)
     pack_path = Path(pack_path)
-    target_tokens = TARGET_TOKENS[pack_type]
+    target_tokens = PROFILES[profile]["target"]
+    overlap = PROFILES[profile]["overlap"]
+    chunk_tokenizer = embedder.chunk_tokenizer() if hasattr(embedder, "chunk_tokenizer") else None
+    chunk_tokenizer_name = getattr(chunk_tokenizer, "name", None) or "cl100k_base"
     injected_extractor = extractor
     extractor = extractor or default_extractor()
     captioner = captioner or default_captioner()
@@ -214,10 +263,12 @@ def build_pack(
     hashes = {rel: _read_source(p)[1] for p, rel in zip(files, rels)}
     pack_json_path = pack_path.parent / "pack.json"
 
-    # Reuse an existing pack.db in place only when the same embedding model built
-    # it at the same schema (the meta marker); otherwise rebuild fresh -- vectors
-    # from two models must never mix. This is the revisit condition the 2026-12-04
-    # sprint-004 unlink decision named.
+    # Reuse an existing pack.db in place only when the same embedding model and
+    # the same chunking profile and tokenizer built it at the same schema (the
+    # meta marker); otherwise rebuild fresh -- vectors from two models must never
+    # mix, and a changed profile must re-chunk every source (a content hash is
+    # unchanged across a profile change, so an incremental skip would keep the old
+    # chunks). The 2026-12-04 sprint-004 unlink decision named this revisit.
     existing: dict[str, tuple[int, str]] = {}  # rel_path -> (source_id, content_hash)
     in_place = False
     existing_dim = 0
@@ -228,7 +279,11 @@ def build_pack(
             probe = connect(pack_path)
             try:
                 marker = dict(probe.execute("SELECT key, value FROM meta").fetchall())
-                if emb.get("model") == embedder.model and marker.get("schema_version") == SCHEMA_VERSION:
+                chunk_meta = meta.get("chunking", {})
+                if (emb.get("model") == embedder.model
+                        and marker.get("schema_version") == SCHEMA_VERSION
+                        and chunk_meta.get("profile") == profile
+                        and chunk_meta.get("tokenizer") == chunk_tokenizer_name):
                     existing = {
                         rel: (sid, ch)
                         for sid, rel, ch in probe.execute("SELECT id, rel_path, content_hash FROM sources")
@@ -292,7 +347,8 @@ def build_pack(
             result, rel_path, figures_dir, figure_n, captioner, emit, items
         )
         chunks = chunk_document(
-            result.markdown, target_tokens=target_tokens, overlap=OVERLAP, markdown=True
+            result.markdown, target_tokens=target_tokens, overlap=overlap,
+            markdown=True, tokenizer=chunk_tokenizer,
         )
         items = [
             _Item(
@@ -400,8 +456,10 @@ def build_pack(
         "embedding": {"model": embedder.model, "adapter": embedder.adapter, "dim": dim},
         "chunking": {
             "strategy": "heading_aware",
+            "profile": profile,
             "target_tokens": target_tokens,
-            "overlap": OVERLAP,
+            "overlap": overlap,
+            "tokenizer": chunk_tokenizer_name,
         },
         "retrieval": {"dense_k": 30, "keyword_k": 30, "rrf_k": 60, "top_m": 8},
         "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
