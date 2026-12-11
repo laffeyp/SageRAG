@@ -32,3 +32,17 @@ stylerag serve
 `--profile` sets the chunk size for the kind of text: `prose`, `technical`, or `code`.
 
 `stylerag serve` runs an MCP server over stdio with one tool, `retrieve(query, packs)`, which returns a block of cited passages. Point an MCP client at that command.
+
+## Repository
+
+`RUNBOOK-2026-12-10-project-r1.md` at the root builds, tests, serves, and recovers the project.
+
+| Path | What it is |
+| --- | --- |
+| `stylerag/` | the package: CLI, build pipeline, retrieval, the MCP server, and the swappable extractor, embedder, reranker, and captioner adapters |
+| `signals/` | the locked signal vocabulary the code emits against |
+| `tests/` | the test suite; `-m through_real` runs the real backends |
+| `eval/` | the held-out question set and the scoring, sweep, and acceptance scripts |
+| `process/` | planning documents and the task cards (the sprints) |
+| `corpus.json` | the document manifest `stylerag fetch` restores `corpora/` from |
+
