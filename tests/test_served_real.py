@@ -121,6 +121,69 @@ def test_reranker_does_real_work(backends):
     assert reordered        # and changes the order for at least one query
 
 
+def test_style_pack_serves_voice_on_real_backend(backends, tmp_path):
+    # Build a real style pack from prose with the real Qwen3 embedder, then serve
+    # it: the STYLE_CONTEXT block carries the author's voice note and real
+    # exemplars, and the sample does not change with the query (voice is topic-
+    # independent). No style pack had ever been built before this test.
+    from stylerag.build import build_pack
+    from stylerag.retrieval import retrieve
+    from stylerag.signals import new_emitter
+
+    emb, _ = backends
+    src = tmp_path / "voice"
+    src.mkdir()
+    (src / "a.md").write_text(
+        "The rain kept on. He sat by the window and said nothing. "
+        "The coffee went cold. Somewhere a dog barked, then stopped.\n",
+        encoding="utf-8",
+    )
+    (src / "b.md").write_text(
+        "She walked to the station. The train was late. She waited. "
+        "The light turned gray, then dark, and still no train came.\n",
+        encoding="utf-8",
+    )
+    pack = tmp_path / "packs" / "voice.style" / "pack.db"
+    code = build_pack(
+        pack_name="voice", pack_type="style", source_dir=src, pack_path=pack,
+        emit=new_emitter().emit, embedder=emb, profile="prose",
+        description="Plain, flat, declarative. Short sentences; concrete nouns.",
+    )
+    assert code == 0
+    assert (pack.parent / "profile.md").is_file()
+    r1 = retrieve([pack.parent], "anything at all", emit=new_emitter().emit,
+                  embedder=emb, trace_path=tmp_path / "t1.json")
+    r2 = retrieve([pack.parent], "a wholly different query", emit=new_emitter().emit,
+                  embedder=emb, trace_path=tmp_path / "t2.json")
+    block = r1.blocks[0]
+    assert block.startswith("STYLE_CONTEXT")
+    assert "Plain, flat, declarative" in block            # the author's voice note
+    assert "Examples:" in block
+    assert "The rain kept on." in block or "She walked to the station." in block  # real exemplars
+    assert [r["id"] for r in r1.packs[0].rows] == [r["id"] for r in r2.packs[0].rows]  # query-independent
+
+
+def test_compression_prunes_a_real_chunk_but_keeps_the_answer(backends):
+    # Knowledge compression on the real sw-arch pack with the real bge reranker:
+    # same chunks selected, their text pruned to the query-bearing sentences, and
+    # the answer term survives where it was present.
+    from stylerag.retrieval import retrieve
+    from stylerag.signals import new_emitter
+
+    emb, rr = backends
+    q = "Which stability pattern stops calling a service after it keeps failing?"
+    full = retrieve([SW], q, emit=new_emitter().emit, embedder=emb, reranker=rr,
+                    trace_path=PACKS / "last_trace.json", top_m=5)
+    comp = retrieve([SW], q, emit=new_emitter().emit, embedder=emb, reranker=rr,
+                    trace_path=PACKS / "last_trace.json", top_m=5, compress_min_score=0.0)
+    full_rows = {r["id"]: r["text"] for r in full.packs[0].rows}
+    comp_rows = {r["id"]: r["text"] for r in comp.packs[0].rows}
+    assert full_rows and set(full_rows) == set(comp_rows)  # compression changes text, not selection
+    assert any(len(comp_rows[i]) < len(full_rows[i]) for i in full_rows)  # at least one chunk shrank
+    if "circuit breaker" in " ".join(full_rows.values()).lower():
+        assert "circuit breaker" in " ".join(comp_rows.values()).lower()  # the answer survives
+
+
 def test_real_build_trace_is_whole(backends, tmp_path):
     # The emitter keeps the full trace of a one-shot build (sprint 021 cap fix),
     # so the JSONL witness begins with BUILD_STARTED and ends with BUILD_COMPLETE
