@@ -300,10 +300,10 @@ def _cmd_query(args) -> int:
 
 def _cmd_repl(args) -> int:
     """A read loop over the built packs. Type a line to retrieve against the
-    active pack; `:name` switches pack, `:packs` lists them, `:q` or Ctrl-D
-    quits. The embedder and reranker load once and are reused, so every query
-    after the first is fast. No model generates; the loop prints the cited
-    passages, and switching packs is immediate.
+    active pack. Commands: `:name` switch pack, `:packs` list, `:top N` set how
+    many results come back, `:compress FLOOR` / `:compress off` toggle knowledge
+    compression, `:q` or Ctrl-D quit. The embedder and reranker load once and are
+    reused. No model generates; the loop prints the cited passages.
     """
     registry = _read_registry()
 
@@ -334,9 +334,25 @@ def _cmd_repl(args) -> int:
         print(f"stylerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
     from stylerag.retrieval import retrieve
 
+    top_m = args.top if getattr(args, "top", None) else 8
+    compress = getattr(args, "compress", None)
+    compressor = None
+
+    def load_compressor():
+        from stylerag.compression import default_compressor
+        return default_compressor()
+
+    if compress is not None:
+        try:
+            compressor = load_compressor()
+        except Exception as exc:  # noqa: BLE001
+            print(f"stylerag: compression unavailable ({exc}); install 'stylerag[compress]'", file=sys.stderr)
+            compress = None
+
     em = new_emitter()
     print(f"packs: {', '.join(built)}", file=sys.stderr)
-    print("type a query; ':name' switches pack, ':packs' lists, ':q' or Ctrl-D quits", file=sys.stderr)
+    print("query a line; ':name' switch pack, ':top N' count, ':compress FLOOR|off', ':packs', ':q' quit",
+          file=sys.stderr)
     while True:
         try:
             line = input(f"{active}> ")
@@ -347,20 +363,43 @@ def _cmd_repl(args) -> int:
         if not q:
             continue
         if q.startswith(":"):
-            cmd = q[1:].strip()
+            parts = q[1:].split()
+            cmd = parts[0] if parts else ""
+            arg1 = parts[1] if len(parts) > 1 else None
             if cmd in ("q", "quit", "exit"):
                 break
             if cmd in ("packs", "p", ""):
                 print("  " + "  ".join(built))
             elif cmd in ("help", "h", "?"):
-                print("  ':name' switch pack, ':packs' list, ':q' quit; anything else is a query")
+                print("  ':name' switch pack, ':top N' count, ':compress FLOOR|off', ':packs', ':q' quit")
+            elif cmd == "top" and arg1 and arg1.isdigit():
+                top_m = int(arg1)
+                print(f"  top_m = {top_m}")
+            elif cmd == "compress":
+                if arg1 is None or arg1 in ("off", "none"):
+                    compress = None
+                    print("  compression off")
+                else:
+                    try:
+                        floor = float(arg1)
+                    except ValueError:
+                        print("  usage: :compress FLOOR (0-1) or :compress off")
+                        continue
+                    try:
+                        if compressor is None:
+                            compressor = load_compressor()
+                        compress = floor
+                        print(f"  compression on, floor {floor}")
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"  compression unavailable ({exc}); install 'stylerag[compress]'")
             elif cmd in built:
                 active = cmd
             else:
                 print(f"  no built pack: {cmd} (have: {', '.join(built)})")
             continue
-        res = retrieve([built_dir(active)], q, emit=em.emit, embedder=embedder,
-                       reranker=reranker, trace_path=Path("last_trace.json"), top_m=5)
+        res = retrieve([built_dir(active)], q, emit=em.emit, embedder=embedder, reranker=reranker,
+                       compressor=(compressor if compress is not None else None),
+                       compress_min_score=compress, trace_path=Path("last_trace.json"), top_m=top_m)
         print("\n\n".join(res.blocks) or "(no relevant passage found)")
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
@@ -435,6 +474,9 @@ def main(argv=None) -> int:
 
     p_repl = sub.add_parser("repl", help="a read loop over the packs; switch packs with :name")
     p_repl.add_argument("pack", nargs="?", help="pack to start on (default: the first built pack)")
+    p_repl.add_argument("--top", type=int, metavar="N", help="results per query (default 8; change with :top)")
+    p_repl.add_argument("--compress", type=float, metavar="FLOOR",
+                        help="compress knowledge results at this floor, 0-1 (toggle with :compress)")
     p_repl.add_argument("--signals-out", metavar="PATH")
     p_repl.set_defaults(func=_cmd_repl)
 
