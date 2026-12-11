@@ -13,6 +13,10 @@ last_trace.json
 __pycache__/
 *.pyc
 
+# Build output: setuptools stages a copy of the package here; it regenerates
+*.egg-info/
+build/
+
 # macOS
 .DS_Store
 
