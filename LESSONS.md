@@ -83,6 +83,22 @@
 
 ---
 
+### 2026-12-11 — Style, direct query, compression: a clean-clone run caught what the suites missed
+
+**What happened:** Shipped the style design — routed retrieval, direct query, style packs, knowledge compression. Then, on the Architect's standard, ran the product from a fresh clone of the public repo: new venv, a tiny pack, every README and runbook command. That run found three defects the test suites had not.
+
+**What the suites missed, and why:**
+
+- The fast stub suite and the real-backend suite both exercised compression's *mechanism* on inputs the author chose, and both were green. Neither caught that a user could not turn compression on — there was no `--compress` flag; the tests called `retrieve` with the parameter directly, bypassing the CLI a person runs.
+- The real-backend compression test passed for weak reasons: one form used `compress_min_score=0.0` (a near no-op), and a later form used a query that echoed the answer ("circuit breaker" in the query itself). The realistic case — a question that does not repeat the answer's words — pruned the answer at every floor. The plain-reranker "reproduce Provence cheaply" approach was the wrong scorer, and only the clean-clone run with a non-echoing query exposed it. Fixed by wiring the trained head.
+- A table-of-contents page ranked first for a real query, because front-matter was indexed as answer chunks. No test covered it, and the aggregate metric hid it: document recall@5 was 0.98 because the answer *document* was retrieved — just behind its own contents page.
+
+**What this says about the next kit version:** the dual contract, and even a real-backend suite, grade the mechanism from inside the repo on inputs the author picked. A product defect survives all of them — a missing user-facing switch, a test whose input accidentally dodges the failure, an indexing wart the aggregate metric averages over. The kit should name a distinct acceptance step: install the *published* artifact into a clean environment and drive it through the documented commands on realistic, non-answer-echoing inputs, separate from the in-repo real-backend suite. The companion rule: documenting a defect is not fixing it. The xfail and docstring that recorded the answer-pruning were honest, but the feature stayed broken until the trained head replaced the scorer — a recorded defect read as handled while the product still failed.
+
+**Hypothesis update:** added H4 — *a clean-clone, published-artifact acceptance run on realistic inputs catches product defects (missing switches, input-dodging tests, metric-averaged warts) that per-sprint and in-repo real-backend suites miss.* Verdict: supported (three defects this session).
+
+---
+
 ## Phase boundary syntheses
 
 *(One per phase close.)*
