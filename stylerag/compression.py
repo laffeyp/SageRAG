@@ -1,40 +1,73 @@
-"""compression.py -- knowledge-side context compression (Provence's method).
+"""compression.py -- knowledge-side context compression (Provence).
 
 A retrieved knowledge chunk is 400-700 tokens, most of it not about the query.
-Compression prunes each chunk to the sentences that bear on the query before it
-reaches the model: split the chunk into sentences, score each against the query
-with the reranker already loaded for retrieval (BAAI/bge-reranker-v2-m3), and
-keep the ones scoring at or above a threshold. The top-scoring sentence is
-always kept, so a chunk never prunes to nothing.
+Compression prunes each chunk to the sentences that support the answer before it
+reaches the model, with Provence's trained keep/drop head (Chirkova et al.,
+NAVER, ICLR 2025). `XProvenceCompressor` loads naver/xprovence-reranker-bgem3-v2
+-- the bge-reranker-v2-m3 backbone with a head fine-tuned to keep answer-bearing
+sentences -- and `retrieve` uses it when a floor is set. Compression is off by
+default (the floor is None); the floor runs 0 to 1, 0.3 conservative, 0.7
+aggressive.
 
-This is the method of Provence (Chirkova et al., NAVER, ICLR 2025): prune with
-the reranker, in one scoring pass. Provence trains a joint keep/drop head into
-the reranker for sharper calibration; its weights (naver/xprovence-reranker-
-bgem3-v2, CC BY-NC-ND) are a possible upgrade, not a dependency. This runs the
-plain, Apache-2.0 bge-reranker-v2-m3 StyleRAG already ships -- no new model, no
-new dependency, no remote code to execute.
+The trained head is needed, not a nicety. `prune_text` below is the naive
+version: score each sentence against the query with the plain reranker, keep the
+high ones. It is kept here and unit-tested, but `retrieve` does not use it,
+because it scores how a sentence echoes the query rather than whether it states
+the answer -- measured on sw-arch, it dropped the "circuit breaker" answer at
+every floor from 0.02 to 0.5 when the question did not repeat the answer's words.
+The trained head keeps the answer on that same query.
 
-The threshold is a relevance score from the reranker. As configured here
-(a sentence-transformers CrossEncoder over bge-reranker-v2-m3) the scores fall in
-[0, 1]: an off-topic sentence scores near 0, an answer sentence near 1. A floor
-around 0.3 to 0.5 drops the off-topic sentences and keeps the answer (XProvence
-reports 0.3 as conservative and 0.7 as aggressive). Compression ships off
-(min_score=None); a floor of 0 keeps every sentence, so a useful floor is 0.3 or
-higher, set with `stylerag query --compress` or `stylerag serve --compress`.
-
-Limitation, measured: this scores each sentence on how it echoes the query, not
-on whether it states the answer. When a question does not repeat the answer's
-words, the answer sentence scores low and is pruned -- on the sw-arch pack the
-"circuit breaker" answer drops at every floor from 0.02 to 0.5. So compression
-ships off and is lossy when on. Safe pruning needs Provence's trained keep-drop
-head (naver/xprovence-reranker-bgem3-v2, noted in LOG.md); the plain reranker
-alone scores the wrong thing.
+The model is CC BY-NC-ND (compatible: StyleRAG is PolyForm Noncommercial).
+Loading it runs the model repo's own code (`trust_remote_code=True`) and needs
+spacy plus the `xx_sent_ud_sm` sentence model -- the `compress` install extra
+(`pip install 'stylerag[compress]'` then `python -m spacy download xx_sent_ud_sm`).
 """
 from __future__ import annotations
 
 import re
+from typing import Protocol
 
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+
+DEFAULT_COMPRESSOR_MODEL = "naver/xprovence-reranker-bgem3-v2"
+
+
+class Compressor(Protocol):
+    """Prunes a passage to the part that answers the query; higher floor prunes more."""
+
+    model: str
+    adapter: str
+
+    def prune(self, query: str, text: str, floor: float) -> str: ...
+
+
+class XProvenceCompressor:
+    """Provence's trained keep/drop head (Chirkova et al., NAVER, ICLR 2025).
+
+    Unlike `prune_text` below -- which scores a sentence by how it echoes the
+    query and so drops an answer the question does not repeat -- this head is
+    fine-tuned to keep the sentences that support the answer. It is the fix for
+    that defect (LOG.md). The model is `naver/xprovence-reranker-bgem3-v2`
+    (the bge-reranker-v2-m3 backbone with the trained head), CC BY-NC-ND;
+    loading it runs the model repo's own code (`trust_remote_code=True`) and
+    needs spacy plus the `xx_sent_ud_sm` sentence model.
+    """
+
+    adapter = "xprovence"
+
+    def __init__(self, model: str = DEFAULT_COMPRESSOR_MODEL):
+        from transformers import AutoModel  # heavy; imported lazily like the reranker
+        self.model = model
+        self._m = AutoModel.from_pretrained(model, trust_remote_code=True)
+
+    def prune(self, query: str, text: str, floor: float) -> str:
+        out = self._m.process(query, text, threshold=floor)
+        pruned = out.get("pruned_context") if isinstance(out, dict) else out
+        return pruned if isinstance(pruned, str) and pruned.strip() else text
+
+
+def default_compressor() -> Compressor:
+    return XProvenceCompressor()
 
 
 def split_sentences(text: str) -> list[str]:

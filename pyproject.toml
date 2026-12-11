@@ -17,6 +17,12 @@ dependencies = [
     "tiktoken>=0.9",
 ]
 
+[project.optional-dependencies]
+# Knowledge compression (stylerag query/serve --compress) via Provence's trained
+# head. After `pip install 'stylerag[compress]'`, also run
+# `python -m spacy download xx_sent_ud_sm`; the model downloads on first use.
+compress = ["spacy>=3,<4"]
+
 [project.scripts]
 stylerag = "stylerag.cli:main"
 

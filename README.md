@@ -36,7 +36,7 @@ stylerag serve
 
 `stylerag serve` runs an MCP server over stdio with one tool, `retrieve(query, packs)`. It returns one labeled part per pack — a `KNOWLEDGE_CONTEXT` part to use as grounding fact, a `STYLE_CONTEXT` part to use as a voice instruction — so a client places each where it belongs rather than pasting one blob. Point an MCP client at that command.
 
-Knowledge retrieval can prune each returned chunk to its highest-scoring sentences against the query — Provence's method on the reranker already loaded (`stylerag query --compress FLOOR` or `stylerag serve --compress FLOOR`, 0 to 1). It is off by default and lossy: the plain reranker scores how a sentence echoes the question, not whether it holds the answer, so an answer that doesn't repeat the question's words can be pruned away. Turn it on only when you accept that trade; safe pruning needs Provence's trained head (see `LOG.md`).
+Knowledge retrieval can prune each returned chunk to the sentences that support the answer — Provence's trained keep/drop head (`naver/xprovence-reranker-bgem3-v2`), via `stylerag query --compress FLOOR` or `stylerag serve --compress FLOOR` (0 to 1; 0.3 conservative, 0.7 aggressive). Off by default. It needs the `compress` extra: `pip install 'stylerag[compress]'`, then `python -m spacy download xx_sent_ud_sm`; the model downloads on first use and runs its own code (`trust_remote_code`). The model is CC BY-NC-ND, which fits StyleRAG's noncommercial license.
 
 ## Any folder, two views
 

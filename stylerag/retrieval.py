@@ -26,7 +26,6 @@ from pathlib import Path
 import sqlite_vec
 
 from stylerag.blocks import build_block
-from stylerag.compression import prune_text
 from stylerag.embedding import OllamaEmbedder, SentenceTransformerEmbedder
 from stylerag.schema import connect
 
@@ -159,7 +158,8 @@ def _built(pack_dir: Path) -> bool:
 
 
 def retrieve(
-    pack_dirs, query, *, emit, embedder=None, reranker=None, trace_path="last_trace.json",
+    pack_dirs, query, *, emit, embedder=None, reranker=None, compressor=None,
+    trace_path="last_trace.json",
     dense_k=30, keyword_k=30, rrf_k=60, rerank_k=30, rerank_min_score=None,
     compress_min_score=None, top_m=8,
 ) -> RetrieveResult:
@@ -254,12 +254,13 @@ def retrieve(
         finally:
             conn.close()
 
-        # Knowledge compression (Provence's method): prune each chunk to the
-        # sentences that bear on the query, scored by the same reranker. Off
-        # unless a deployment sets a measured floor; needs the reranker.
-        if compress_min_score is not None and reranker is not None:
+        # Knowledge compression (Provence): prune each chunk to the sentences
+        # that support the answer, using the trained keep/drop head. Off unless a
+        # floor is set and a compressor is loaded. It never falls back to the
+        # plain reranker, which scores query-echo and drops answers.
+        if compress_min_score is not None and compressor is not None:
             rows = [
-                {**r, "text": prune_text(reranker, query, r["text"], compress_min_score)}
+                {**r, "text": compressor.prune(query, r["text"], compress_min_score)}
                 for r in rows
             ]
 

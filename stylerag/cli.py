@@ -263,14 +263,23 @@ def _cmd_query(args) -> int:
         reranker = default_reranker()
     except Exception as exc:  # noqa: BLE001
         print(f"stylerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
+    compressor = None
+    if args.compress is not None:
+        try:
+            from stylerag.compression import default_compressor
+            compressor = default_compressor()
+        except Exception as exc:  # noqa: BLE001
+            print(f"stylerag: compression unavailable, serving uncompressed; install "
+                  f"'stylerag[compress]' and run 'python -m spacy download xx_sent_ud_sm' ({exc})",
+                  file=sys.stderr)
     from stylerag.retrieval import retrieve
 
     em = new_emitter()
 
     def run(question: str) -> None:
         res = retrieve([pack_dir], question, emit=em.emit, embedder=embedder,
-                       reranker=reranker, compress_min_score=args.compress,
-                       trace_path=Path("last_trace.json"))
+                       reranker=reranker, compressor=compressor,
+                       compress_min_score=args.compress, trace_path=Path("last_trace.json"))
         print("\n\n".join(res.blocks) or "(no relevant passage found in this pack)")
 
     if args.question is not None:
