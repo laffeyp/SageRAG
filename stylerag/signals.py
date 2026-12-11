@@ -68,9 +68,18 @@ def load_vocabulary(path: Union[str, Path] = DEFAULT_VOCABULARY_PATH) -> StrictS
     return StrictSignalVocabulary(schema)
 
 
-def new_emitter(path: Union[str, Path] = DEFAULT_VOCABULARY_PATH) -> SignalEmitter:
-    """Return a fresh SignalEmitter bound to the strict locked vocabulary."""
-    return SignalEmitter(load_vocabulary(path))
+def new_emitter(
+    path: Union[str, Path] = DEFAULT_VOCABULARY_PATH,
+    max_buffer: int | None = None,
+) -> SignalEmitter:
+    """Return a fresh SignalEmitter bound to the strict locked vocabulary.
+
+    max_buffer is None (unbounded) by default: a one-shot CLI run is an audit
+    log and must keep its whole trace, including BUILD_STARTED, however many
+    signals a large build emits. A long-lived process (the MCP server) passes a
+    finite bound so its buffer does not grow without limit.
+    """
+    return SignalEmitter(load_vocabulary(path), max_buffer=max_buffer)
 
 
 SignalSource = Union[SignalEmitter, Iterable[Signal]]

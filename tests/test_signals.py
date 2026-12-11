@@ -97,3 +97,20 @@ def test_assert_no_signal():
     assert_no_signal(em, "BUILD_COMPLETE")
     with pytest.raises(AssertionError):
         assert_no_signal(em, "BUILD_STARTED")
+
+
+def test_default_emitter_keeps_the_whole_trace():
+    # A one-shot build emits more than the vendored 500-signal default bound
+    # (sw-arch emitted ~8000). The default emitter must keep every one, so the
+    # JSONL witness still begins with BUILD_STARTED. Regression for sprint 021.
+    em = new_emitter()
+    for _ in range(600):
+        em.emit("BUILD_STARTED", **VALID)
+    assert len(em.snapshot()) == 600
+
+
+def test_bounded_emitter_caps_for_the_long_lived_server():
+    em = new_emitter(max_buffer=500)
+    for _ in range(600):
+        em.emit("BUILD_STARTED", **VALID)
+    assert len(em.snapshot()) == 500

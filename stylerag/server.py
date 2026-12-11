@@ -137,7 +137,7 @@ def build_server(state: ServerState) -> Server:
 
 async def serve(signals_out: str | None = None, registry_path=REGISTRY_FILE, embedder=None,
                 reranker=None, rerank_min_score=None) -> None:
-    em = new_emitter()
+    em = new_emitter(max_buffer=500)  # long-lived process: bound the buffer
     if reranker is None:
         try:
             from stylerag.reranking import default_reranker
