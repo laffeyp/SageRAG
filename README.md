@@ -36,6 +36,8 @@ stylerag serve
 
 `stylerag serve` runs an MCP server over stdio with one tool, `retrieve(query, packs)`. It returns one labeled part per pack — a `KNOWLEDGE_CONTEXT` part to use as grounding fact, a `STYLE_CONTEXT` part to use as a voice instruction — so a client places each where it belongs rather than pasting one blob. Point an MCP client at that command.
 
+Knowledge retrieval can prune each returned chunk to the sentences that bear on the query — Provence's method, run on the reranker already loaded. It is off by default and set per deployment with a score floor, the same shape as the refusal floor.
+
 ## Any folder, two views
 
 A pack's type is how you build it, not what the texts are. Build a folder as `knowledge` to pull cited fact, as `style` to pull the voice, or both — the same documents under `name.knowledge` and `name.style`.
@@ -58,4 +60,8 @@ A pack's type is how you build it, not what the texts are. Build a folder as `kn
 | `eval/` | the held-out question set and the scoring, sweep, and acceptance scripts |
 | `process/` | planning documents and the task cards (the sprints) |
 | `corpus.json` | the document manifest `stylerag fetch` restores `corpora/` from |
+
+## License
+
+PolyForm Noncommercial 1.0.0; see `LICENSE`.
 

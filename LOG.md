@@ -280,7 +280,8 @@
 
 ## Open questions
 
-- None outstanding.
+- **Generative knowledge compression — needs research.** Extractive compression ships (Provence's method on the reranker, `stylerag/compression.py`). The generative half — rewriting the retrieved chunks into a query-focused brief, or synthesizing across chunks into one grounded answer — is not built. It needs a generator in the serving path (the client model, or a local instruct model) and its own measurement. Open until researched and designed.
+- **XProvence trained pruning head — possible upgrade.** The extractive compressor scores sentences with the plain `bge-reranker-v2-m3`. `naver/xprovence-reranker-bgem3-v2` is the same backbone with a trained keep/drop head, better-calibrated; CC BY-NC-ND, compatible now that StyleRAG is PolyForm Noncommercial. Adopt only if measurement shows the plain reranker prunes too bluntly, and it needs `trust_remote_code=True` plus spacy.
 
 ---
 

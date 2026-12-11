@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "stylerag"
 version = "0.1.0"
 description = "Local-first document packs served over MCP: build searchable knowledge packs from your own documents and retrieve cited context."
+license = {file = "LICENSE"}
 requires-python = ">=3.11"
 dependencies = [
     "mcp>=1,<2",

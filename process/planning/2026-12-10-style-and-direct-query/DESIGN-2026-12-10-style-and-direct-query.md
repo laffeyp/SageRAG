@@ -40,6 +40,6 @@ The routed parts serve all three: in the hook the host places each part, as a to
 1. **Routed retrieval.** `retrieve` returns separate, role-labeled parts per pack; the server stops joining; the README says how a client places each. No generation.
 2. **`stylerag query` and its read loop** over the served path. No generation.
 3. **The style pack, un-shelved.** A pack carries a human description and hand-picked exemplars; a build-time step analyzes the exemplars into a voice description; retrieval serves the description plus a representative sample, not query-ranked chunks.
-4. **Knowledge compression.** A post-retrieval compression step so a knowledge pack returns what the query needs, not whole chunks.
+4. **Knowledge compression.** A post-retrieval compression step so a knowledge pack returns what the query needs, not whole chunks. Extractive compression ships: Provence's method (Chirkova et al., NAVER, ICLR 2025) run on the `bge-reranker-v2-m3` already loaded — score each sentence against the query, keep those above a floor, never empty the chunk (`stylerag/compression.py`, off by default). The generative half — a query-focused brief, or cross-chunk synthesis — is deferred to research (`LOG.md ## Open questions`); it needs a generator in the serving path.
 
 Each lands with a real-backend test against a built pack, measured on the held-out set, not asserted.
