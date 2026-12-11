@@ -1,0 +1,118 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "criterion": "pack_built:books",
+      "pass": true,
+      "detail": {
+        "model": "Qwen/Qwen3-Embedding-0.6B",
+        "dim": 1024,
+        "chunk_count": 1883
+      }
+    },
+    {
+      "criterion": "pack_built:git",
+      "pass": true,
+      "detail": {
+        "model": "Qwen/Qwen3-Embedding-0.6B",
+        "dim": 1024,
+        "chunk_count": 634
+      }
+    },
+    {
+      "criterion": "pack_built:sw-arch",
+      "pass": true,
+      "detail": {
+        "model": "Qwen/Qwen3-Embedding-0.6B",
+        "dim": 1024,
+        "chunk_count": 6244
+      }
+    },
+    {
+      "criterion": "pack_built:writing",
+      "pass": true,
+      "detail": {
+        "model": "Qwen/Qwen3-Embedding-0.6B",
+        "dim": 1024,
+        "chunk_count": 80
+      }
+    },
+    {
+      "criterion": "pack_built:writing-focus",
+      "pass": true,
+      "detail": {
+        "model": "Qwen/Qwen3-Embedding-0.6B",
+        "dim": 1024,
+        "chunk_count": 1125
+      }
+    },
+    {
+      "criterion": "cli_surface",
+      "pass": true,
+      "detail": {
+        "found": [
+          "add",
+          "remove",
+          "build",
+          "packs",
+          "fetch",
+          "inspect",
+          "serve"
+        ]
+      }
+    },
+    {
+      "criterion": "doc_recall@5>=0.85:sw-arch",
+      "pass": true,
+      "detail": {
+        "document_recall@5": 0.977
+      }
+    },
+    {
+      "criterion": "readme_states_recall:sw-arch",
+      "pass": true,
+      "detail": {
+        "rounded": "0.98"
+      }
+    },
+    {
+      "criterion": "doc_recall@5>=0.85:writing-focus",
+      "pass": true,
+      "detail": {
+        "document_recall@5": 0.96
+      }
+    },
+    {
+      "criterion": "readme_states_recall:writing-focus",
+      "pass": true,
+      "detail": {
+        "rounded": "0.96"
+      }
+    },
+    {
+      "criterion": "readme_install_to_serve",
+      "pass": true,
+      "detail": {
+        "missing": []
+      }
+    },
+    {
+      "criterion": "real_backend_tests_green",
+      "pass": true,
+      "detail": {
+        "returncode": 0,
+        "tail": [
+          "12 passed, 138 deselected, 116 warnings in 81.91s (0:01:21)"
+        ]
+      }
+    },
+    {
+      "criterion": "latency_within_budget",
+      "pass": true,
+      "detail": {
+        "mean_ms": 2396,
+        "budget_ms": 5000
+      }
+    }
+  ]
+}
