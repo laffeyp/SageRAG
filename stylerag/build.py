@@ -218,6 +218,7 @@ def build_pack(
     emit,
     embedder: Embedder,
     profile: str = DEFAULT_PROFILE,
+    description: str | None = None,
     extractor: Extractor | None = None,
     captioner: Captioner | None = None,
     workers: int | None = None,
@@ -466,7 +467,19 @@ def build_pack(
         "source_count": total_sources,
         "chunk_count": total_chunks,
     }
+    if pack_type == "style" and description and description.strip():
+        pack_json["description"] = description.strip()
     pack_json_path.write_text(json.dumps(pack_json, indent=2) + "\n", encoding="utf-8")
     emit("PACK_WRITTEN", source_count=total_sources, chunk_count=total_chunks)
+
+    # A style pack's voice is carried by its exemplars (retrieval serves a
+    # representative sample) plus the author's written description, stored as
+    # profile.md and served as the STYLE_CONTEXT voice note. No voice is
+    # measured or generated: the exemplars are the voice. profile.md is written
+    # only when the author gave a description.
+    if pack_type == "style" and description and description.strip():
+        profile_md = description.strip() + "\n"
+        (pack_path.parent / "profile.md").write_text(profile_md, encoding="utf-8")
+        emit("PROFILE_WRITTEN", pack_name=pack_name, char_count=len(profile_md))
 
     return complete(built, len(unchanged), len(removed), skipped, total_chunks, 2 if skipped else 0)

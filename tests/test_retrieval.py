@@ -15,9 +15,10 @@ Keyword "storage" OR "beta" matches c1 (storage) and c2 (beta, storage x2): c2 o
 RRF (k=60): c2 = 1/61+1/61 = 0.032787; c1 = 1/62+1/62 = 0.032258; c3 = 1/63; c4 = 1/64.
 Fused order 2, 1, 3, 4; top_m=3 keeps [2, 1, 3].
 
-Style pack (ids 1..3): 1 "beta voice, short sentences." vec e2; 2 "alpha voice, long winding
-sentences." vec e1; 3 "gamma voice." vec e3. Dense: 1 (0.13), 2 (1.53), 3 (1.73).
-Keyword matches only chunk 1 ("beta"). RRF: 1 = 2/61, 2 = 1/62, 3 = 1/63. Order 1, 2, 3.
+Style pack (ids 1..3): 1 "beta voice, short sentences."; 2 "alpha voice, long winding
+sentences."; 3 "gamma voice." A style pack serves a representative sample of its exemplars
+by id, independent of the query -- no query embed, no dense or keyword search, no fusion.
+The sample of top_m=3 over 3 chunks is [1, 2, 3], each carrying score 0.
 """
 import json
 import urllib.request
@@ -113,14 +114,15 @@ def run(packs):
 
 def test_trace_order(run):
     tags = [s.tag for s in run["em"].snapshot()]
-    per_pack = ["QUERY_EMBEDDED", "DENSE_RANKED", "KEYWORD_RANKED", "RESULTS_FUSED", "CONTEXT_BLOCK_BUILT"]
-    assert tags == ["QUERY_RECEIVED"] + per_pack + per_pack + ["RETRIEVE_COMPLETE"]
+    # The knowledge pack runs the full embed->rank->fuse path; the style pack only
+    # builds a block -- it serves a query-independent sample, with no embed, rank, or fuse.
+    knowledge_pack = ["QUERY_EMBEDDED", "DENSE_RANKED", "KEYWORD_RANKED", "RESULTS_FUSED", "CONTEXT_BLOCK_BUILT"]
+    assert tags == ["QUERY_RECEIVED"] + knowledge_pack + ["CONTEXT_BLOCK_BUILT"] + ["RETRIEVE_COMPLETE"]
     assert_signal(run["em"], "QUERY_RECEIVED", query_chars=len(QUERY), packs=["kn", "st"])
     assert_signal(run["em"], "QUERY_EMBEDDED", dim=4, model="stub")
     assert_signal(run["em"], "DENSE_RANKED", pack_name="kn", candidate_count=4)
     assert_signal(run["em"], "KEYWORD_RANKED", pack_name="kn", candidate_count=2)
     assert_signal(run["em"], "RESULTS_FUSED", pack_name="kn", fused_count=4, top_m=3)
-    assert_signal(run["em"], "KEYWORD_RANKED", pack_name="st", candidate_count=1)
     assert_signal(run["em"], "CONTEXT_BLOCK_BUILT", pack_name="kn", pack_type="knowledge",
                   block_kind="KNOWLEDGE_CONTEXT", chunk_count=3)
     assert_signal(run["em"], "CONTEXT_BLOCK_BUILT", pack_name="st", pack_type="style",
@@ -135,9 +137,8 @@ def test_rrf_ordering_pinned(run):
     assert kn.rows[0]["score"] == pytest.approx(2 / 61)
     assert kn.rows[1]["score"] == pytest.approx(2 / 62)
     assert kn.rows[2]["score"] == pytest.approx(1 / 63)
-    assert [r["id"] for r in st.rows] == [1, 2, 3]
-    assert st.rows[0]["score"] == pytest.approx(2 / 61)
-    assert st.rows[1]["score"] == pytest.approx(1 / 62)
+    assert [r["id"] for r in st.rows] == [1, 2, 3]  # representative sample by id, not query-ranked
+    assert all(r["score"] == 0.0 for r in st.rows)
 
 
 def test_last_trace_json(run):
@@ -151,7 +152,7 @@ def test_last_trace_json(run):
     assert all(k["bm25"] < 0 for k in kn["keyword"])
     assert [f["id"] for f in kn["fused"]] == [2, 1, 3]
     assert kn["returned"] == [2, 1, 3]
-    assert [(k["id"], k["rank"]) for k in st["keyword"]] == [(1, 1)]
+    assert st["dense"] == [] and st["keyword"] == [] and st["fused"] == []  # style ranks nothing
     assert st["returned"] == [1, 2, 3]
 
 

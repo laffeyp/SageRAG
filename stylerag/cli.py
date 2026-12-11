@@ -79,8 +79,14 @@ def _cmd_add(args) -> int:
     else:
         print(f"error: not a file or directory: {args.dir}", file=sys.stderr)
         return 1
+    description = getattr(args, "description", None)
+    if getattr(args, "description_file", None):
+        description = Path(args.description_file).read_text(encoding="utf-8")
     registry = _read_registry()
-    registry[args.name] = {"type": args.type, "dir": abs_dir, "profile": args.profile}
+    entry = {"type": args.type, "dir": abs_dir, "profile": args.profile}
+    if description and description.strip():
+        entry["description"] = description.strip()
+    registry[args.name] = entry
     _write_registry(registry)
     em = new_emitter()
     em.emit("SOURCE_REGISTERED", name=args.name, pack_type=args.type, dir_path=abs_dir)
@@ -148,6 +154,7 @@ def _cmd_build(args) -> int:
                 emit=em.emit,
                 embedder=embedder,
                 profile=entry.get("profile", DEFAULT_PROFILE),
+                description=entry.get("description"),
             )
         )
     if args.signals_out:
@@ -298,6 +305,10 @@ def main(argv=None) -> int:
     p_add.add_argument("--name", required=True)
     p_add.add_argument("--profile", choices=sorted(PROFILES), default=DEFAULT_PROFILE,
                        help="chunking profile for the pack's text kind (default: %(default)s)")
+    p_add.add_argument("--description", metavar="TEXT",
+                       help="a style pack's voice note, served with its exemplars")
+    p_add.add_argument("--description-file", metavar="PATH",
+                       help="read the voice note from a file instead of --description")
     p_add.add_argument("--signals-out", metavar="PATH")
     p_add.set_defaults(func=_cmd_add)
 

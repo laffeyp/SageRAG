@@ -139,6 +139,20 @@ def _fetch(conn, fused):
     return out
 
 
+def _style_sample(conn, k):
+    """A representative, query-independent sample of a style pack's exemplars:
+    up to k paragraph chunks spread evenly across the pack by id. Voice is
+    topic-independent, so the query does not rank these (the 2026-12-05 finding);
+    the exemplars are the voice, served whole as a sample, not fused to a query."""
+    ids = [r[0] for r in conn.execute("SELECT id FROM chunks WHERE kind = 'paragraph' ORDER BY id")]
+    if not ids:
+        ids = [r[0] for r in conn.execute("SELECT id FROM chunks ORDER BY id")]
+    if len(ids) > k:
+        step = len(ids) / k
+        ids = [ids[int(i * step)] for i in range(k)]
+    return _fetch(conn, [{"id": cid, "score": 0.0} for cid in ids])
+
+
 def _built(pack_dir: Path) -> bool:
     return (pack_dir / "pack.db").is_file() and (pack_dir / "pack.json").is_file()
 
@@ -168,6 +182,32 @@ def retrieve(
         meta = json.loads((d / "pack.json").read_text(encoding="utf-8"))
         pack_name = meta.get("name", d.name)
         pack_type = meta["type"]
+
+        # A style pack returns a voice, not an answer: serve a representative
+        # sample of its exemplars plus the author's voice note, independent of
+        # the query. No query embed, no dense/keyword search, no fusion -- those
+        # rank by topic relevance, which is the wrong axis for voice.
+        if pack_type == "style":
+            conn = connect(d / "pack.db")
+            try:
+                rows = _style_sample(conn, top_m)
+            finally:
+                conn.close()
+            profile_file = d / "profile.md"
+            profile = profile_file.read_text(encoding="utf-8") if profile_file.is_file() else None
+            block_kind, text = build_block(pack_name, pack_type, rows, profile=profile)
+            emit(
+                "CONTEXT_BLOCK_BUILT", pack_name=pack_name, pack_type=pack_type,
+                block_kind=block_kind, chunk_count=len(rows),
+            )
+            result.blocks.append(text)
+            result.packs.append(PackResult(pack_name, pack_type, block_kind, rows))
+            trace["packs"].append(
+                {"pack_name": pack_name, "dense": [], "keyword": [], "fused": [],
+                 "returned": [r["id"] for r in rows]}
+            )
+            continue
+
         emb_meta = meta.get("embedding", {})
         pack_dim = emb_meta.get("dim")
         model = getattr(embedder, "model", None) or emb_meta.get("model", "")
@@ -212,13 +252,7 @@ def retrieve(
         finally:
             conn.close()
 
-        profile_file = d / "profile.md"
-        profile = (
-            profile_file.read_text(encoding="utf-8")
-            if pack_type == "style" and profile_file.is_file()
-            else None
-        )
-        block_kind, text = build_block(pack_name, pack_type, rows, profile=profile)
+        block_kind, text = build_block(pack_name, pack_type, rows)
         emit(
             "CONTEXT_BLOCK_BUILT", pack_name=pack_name, pack_type=pack_type,
             block_kind=block_kind, chunk_count=len(rows),
