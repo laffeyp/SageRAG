@@ -75,6 +75,22 @@ def split_sentences(text: str) -> list[str]:
     return [s for s in _SENT_SPLIT_RE.split(text.strip()) if s.strip()]
 
 
+def cap_sentences(reranker, query: str, text: str, k: int) -> str:
+    """Keep the `k` sentences of `text` most relevant to `query`, by the reranker,
+    in their original order. This is a length cap, not an answer filter: it ranks
+    sentences by relevance and keeps the top k, so it works on any text, prose
+    included. A text of k or fewer sentences, or k <= 0, is returned unchanged.
+    """
+    if k <= 0:
+        return text
+    sentences = split_sentences(text)
+    if len(sentences) <= k:
+        return text
+    scores = reranker(query, sentences)
+    top = sorted(range(len(sentences)), key=lambda i: scores[i], reverse=True)[:k]
+    return " ".join(sentences[i] for i in sorted(top))
+
+
 def prune_text(reranker, query: str, text: str, min_score: float, *, min_keep: int = 1) -> str:
     """Prune `text` to the sentences scoring >= min_score against `query`.
 

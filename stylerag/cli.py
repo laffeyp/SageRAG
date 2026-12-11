@@ -265,6 +265,7 @@ def _cmd_query(args) -> int:
     except Exception as exc:  # noqa: BLE001
         print(f"stylerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
     compress = getattr(args, "compress", None)
+    sentences = getattr(args, "sentences", None)
     compressor = None
     if compress is not None:
         try:
@@ -280,7 +281,7 @@ def _cmd_query(args) -> int:
 
     def run(question: str) -> None:
         res = retrieve([pack_dir], question, emit=em.emit, embedder=embedder,
-                       reranker=reranker, compressor=compressor,
+                       reranker=reranker, compressor=compressor, max_sentences=sentences,
                        compress_min_score=compress, trace_path=Path("last_trace.json"))
         print("\n\n".join(res.blocks) or "(no relevant passage found in this pack)")
 
@@ -336,6 +337,7 @@ def _cmd_repl(args) -> int:
 
     top_m = args.top if getattr(args, "top", None) else 8
     compress = getattr(args, "compress", None)
+    max_sentences = args.sentences if getattr(args, "sentences", None) else None
     compressor = None
 
     def load_compressor():
@@ -353,7 +355,7 @@ def _cmd_repl(args) -> int:
     print("StyleRAG REPL: type a line to search the active pack and read the passages it returns.", file=sys.stderr)
     print("No model answers; it is search over your own text. ':help' shows the commands.", file=sys.stderr)
     print(f"packs: {', '.join(built)}", file=sys.stderr)
-    print("query a line; commands: :name  :top N  :compress FLOOR|off (0-1, higher keeps fewer)  :packs  :q",
+    print("query a line; commands: :name  :top N  :sentences N  :compress FLOOR|off (0-1, higher keeps fewer)  :packs  :q",
           file=sys.stderr)
     while True:
         try:
@@ -377,6 +379,7 @@ def _cmd_repl(args) -> int:
                 print("  A pack is a searchable database of your documents. Type a line to query it.")
                 print("  :name   switch to another pack")
                 print("  :top N  how many passages come back")
+                print("  :sentences N|off   cap each passage to its N most relevant sentences (2 for a couple, ~6 for a paragraph)")
                 print("  :compress FLOOR|off   trim passages to the sentences scoring >= FLOOR (0-1, higher keeps fewer)")
                 print("  :packs  list the built packs")
                 print("  :q      quit (Ctrl-D also quits)")
@@ -400,6 +403,15 @@ def _cmd_repl(args) -> int:
                         print(f"  compression on, floor {floor}")
                     except Exception as exc:  # noqa: BLE001
                         print(f"  compression unavailable ({exc}); install 'stylerag[compress]'")
+            elif cmd == "sentences":
+                if arg1 is None or arg1 in ("off", "none", "0"):
+                    max_sentences = None
+                    print("  sentence cap off")
+                elif arg1.isdigit():
+                    max_sentences = int(arg1)
+                    print(f"  each passage capped to {max_sentences} sentence(s)")
+                else:
+                    print("  usage: :sentences N or :sentences off")
             elif cmd in built:
                 active = cmd
             else:
@@ -407,7 +419,8 @@ def _cmd_repl(args) -> int:
             continue
         res = retrieve([built_dir(active)], q, emit=em.emit, embedder=embedder, reranker=reranker,
                        compressor=(compressor if compress is not None else None),
-                       compress_min_score=compress, trace_path=Path("last_trace.json"), top_m=top_m)
+                       compress_min_score=compress, max_sentences=max_sentences,
+                       trace_path=Path("last_trace.json"), top_m=top_m)
         print("\n\n".join(res.blocks) or "(no relevant passage found)")
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
@@ -477,6 +490,8 @@ def main(argv=None) -> int:
     p_query.add_argument("question", nargs="?", help="omit to open a read loop over the pack")
     p_query.add_argument("--compress", type=float, metavar="FLOOR",
                          help="prune knowledge chunks to sentences scoring >= FLOOR (0-1, try 0.3-0.5); off if unset")
+    p_query.add_argument("--sentences", type=int, metavar="N",
+                         help="cap each passage to its N most relevant sentences")
     p_query.add_argument("--signals-out", metavar="PATH")
     p_query.set_defaults(func=_cmd_query)
 
@@ -485,6 +500,8 @@ def main(argv=None) -> int:
     p_repl.add_argument("--top", type=int, metavar="N", help="results per query (default 8; change with :top)")
     p_repl.add_argument("--compress", type=float, metavar="FLOOR",
                         help="compress knowledge results at this floor, 0-1 (toggle with :compress)")
+    p_repl.add_argument("--sentences", type=int, metavar="N",
+                        help="cap each passage to its N most relevant sentences (toggle with :sentences)")
     p_repl.add_argument("--signals-out", metavar="PATH")
     p_repl.set_defaults(func=_cmd_repl)
 

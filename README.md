@@ -63,7 +63,7 @@ To keep querying by hand, run the loop:
 .venv/bin/stylerag repl
 ```
 
-Type a question and read the passages that come back. `:name` switches pack, `:top N` sets how many results, `:compress FLOOR` turns on compression (FLOOR is 0 to 1; higher keeps fewer sentences), `:packs` lists them, `:q` quits. The models load once, so each query after the first is quick.
+Type a question and read the passages that come back. `:name` switches pack, `:top N` sets how many passages, `:sentences N` caps each passage to its N most relevant sentences (2 for a couple, about 6 for a paragraph), `:compress FLOOR` trims by a relevance floor (0 to 1; higher keeps fewer), `:packs` lists them, `:q` quits. The models load once, so each query after the first is quick.
 
 ## Serve to a model
 

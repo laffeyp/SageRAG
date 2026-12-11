@@ -26,6 +26,7 @@ from pathlib import Path
 import sqlite_vec
 
 from stylerag.blocks import build_block
+from stylerag.compression import cap_sentences
 from stylerag.embedding import OllamaEmbedder, SentenceTransformerEmbedder
 from stylerag.schema import connect
 
@@ -159,7 +160,7 @@ def _built(pack_dir: Path) -> bool:
 
 def retrieve(
     pack_dirs, query, *, emit, embedder=None, reranker=None, compressor=None,
-    trace_path="last_trace.json",
+    max_sentences=None, trace_path="last_trace.json",
     dense_k=30, keyword_k=30, rrf_k=60, rerank_k=30, rerank_min_score=None,
     compress_min_score=None, top_m=8,
 ) -> RetrieveResult:
@@ -261,6 +262,14 @@ def retrieve(
         if compress_min_score is not None and compressor is not None:
             rows = [
                 {**r, "text": compressor.prune(query, r["text"], compress_min_score)}
+                for r in rows
+            ]
+
+        # A plain length cap: keep each passage's N most relevant sentences. Works
+        # on any text, prose included, since it ranks by relevance, not answer-support.
+        if max_sentences is not None and reranker is not None:
+            rows = [
+                {**r, "text": cap_sentences(reranker, query, r["text"], max_sentences)}
                 for r in rows
             ]
 
