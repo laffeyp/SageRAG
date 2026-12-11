@@ -4,6 +4,10 @@
 
 ---
 
+## The type is a view, not a property of the texts
+
+A collection of documents is raw material. Knowledge and style are two extractions over it, not two kinds of corpus. The knowledge build pulls cited fact; the style build pulls the voice. The same folder builds as either, or both — `packs/<name>.knowledge/` and `packs/<name>.style/` from one source dir. The only seam today is that `stylerag add` records one type per name, so building both views means two registry entries over the same directory. Nothing in the texts decides the type; the build mode does.
+
 ## What StyleRAG does now, and what it skips
 
 `retrieve` fetches chunks, reranks them, and `blocks.py` pastes them verbatim into one block with a one-line instruction and citations. `server.py` joins every pack's block into one string. There is no step between retrieval and the prompt. The retrieved material is used in exactly one shape — raw chunks — whatever it is and whatever it is for.
@@ -20,6 +24,16 @@ The field's effort sits in that missing step, called post-retrieval processing: 
 **2. The result is routed, not flattened.** `retrieve` returns one labeled part per pack — `knowledge` or `style` — instead of one joined string, so a consuming client places knowledge in its grounding section and style in its system/voice section. The role and its how-to-use line ride on each part. The server labels and separates; the host does the placement.
 
 **3. A pack is queryable on its own.** `stylerag query <pack> "<question>"` runs the served path and prints the cited result; `stylerag query <pack>` with no question opens a short read loop over the pack. The runtime calls no model — it returns the pack's own passages, cited. The only generation is the build-time voice analysis in (1), which never runs at query time, so the spec's "the server never generates" holds. Retrieval exposed as a tool, including over MCP, is the current default ([Microsoft](https://learn.microsoft.com/azure/architecture/ai-ml/guide/rag/rag-agentic); [DZone](https://dzone.com/articles/agentic-rag-mcp)); this adds the direct, standalone path beside it.
+
+## Three ways a host uses a pack
+
+StyleRAG is the back end; the host decides how a pack's parts reach a model. Three patterns run over the same `retrieve` and `query` paths.
+
+1. **Context hook on input.** The host intercepts the user's input, sends it to StyleRAG, collates the returned parts, and passes them to the model alongside the input. The model never decides to retrieve — retrieval runs every turn. This is traditional RAG.
+2. **Retrieval tool.** The host gives the model a `retrieve` tool and the model calls it when it judges it needs context. This is the MCP server's current surface.
+3. **Direct query.** A person, or a model handed it as a tool, queries a pack on its own — `stylerag query <pack> "<question>"` — and reads the cited passages back, with no generation in the loop. Useful standalone, and exposable to a model as a second tool beside `retrieve`.
+
+The routed parts serve all three: in the hook the host places each part, as a tool the model receives them labeled, in a direct query a person reads them. Knowledge goes to grounding, style to the voice instruction, in every mode.
 
 ## Build order
 

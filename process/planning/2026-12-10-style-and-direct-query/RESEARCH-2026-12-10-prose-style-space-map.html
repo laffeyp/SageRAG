@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.10.1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Prose style space map</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      white-space: pre-wrap;
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #1a1a1a;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+</head>
+<body>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#charting-prose-style-as-navigable-coordinates"
+id="toc-charting-prose-style-as-navigable-coordinates">Charting prose
+style as navigable coordinates</a>
+<ul>
+<li><a href="#the-axes-three-families-that-turn-out-to-overlap"
+id="toc-the-axes-three-families-that-turn-out-to-overlap">The axes:
+three families that turn out to overlap</a></li>
+<li><a href="#which-axes-reduce-to-counts-and-the-two-that-refuse"
+id="toc-which-axes-reduce-to-counts-and-the-two-that-refuse">Which axes
+reduce to counts, and the two that refuse</a></li>
+<li><a href="#seven-writers-placed-with-the-evidence-that-places-them"
+id="toc-seven-writers-placed-with-the-evidence-that-places-them">Seven
+writers placed, with the evidence that places them</a></li>
+<li><a
+href="#the-connection-map-two-clusters-three-oppositions-and-what-separates-the-writers"
+id="toc-the-connection-map-two-clusters-three-oppositions-and-what-separates-the-writers">The
+connection map: two clusters, three oppositions, and what separates the
+writers</a></li>
+<li><a href="#conclusion" id="toc-conclusion">Conclusion</a></li>
+</ul></li>
+</ul>
+</nav>
+<h1 id="charting-prose-style-as-navigable-coordinates">Charting prose
+style as navigable coordinates</h1>
+<p>English prose style resolves into roughly a dozen named axes that
+fall into three families — classic stylometric counts, Biber’s register
+dimensions, and classical/rhetorical contrasts — but the three families
+are not independent, and the practical dimensionality of the space is
+far lower than the feature count suggests. The strongest single
+discriminator of authorial voice is the frequency profile of function
+words / most-frequent words (the Mosteller–Wallace lineage, confirmed by
+Argamon &amp; Levitan 2005 and carried by Burrows’s Delta over the top
+150–1000 words) (<a
+href="https://hcmc.uvic.ca/eol/ach.allc.2005/text.xq%3Fid=162">Argamon
+&amp; Levitan 2005</a>; <a
+href="https://dh-abstracts.library.virginia.edu/works/389">Delta
+literature synthesis</a>). Type/token ratio, mean word length, noun
+rate, preposition rate, and lexical density all load on Biber’s
+Dimension 1 (<a
+href="https://www.uni-bamberg.de/fileadmin/eng-ling/fs/Chapter_21/23DimensionsofEnglish.html">Bamberg
+2.3</a>). Two things follow, and both cut against merging them. That
+loading comes from a factor analysis across 23 registers, from
+conversation to academic prose, so it describes how registers differ,
+not how two prose authors differ — the style-pack task. And naming the
+pole “nominal density” and then observing these features define it is
+close to circular, since the factor is extracted from their shared
+variance. So the loading is no reason to treat the features as one
+coordinate for telling authors apart; within prose they can still move
+apart, and whether they are redundant there is unmeasured. Most
+qualitative axes reduce cleanly to counts — parataxis/hypotaxis maps
+almost linearly onto subordinator frequency and mean sentence length —
+but two resist: periodic-versus-loose needs the <em>position of the main
+clause</em> (a parse-based measure, not a bag of features), and
+stance/voice only partly reduces to pronoun and hedge counts, with the
+felt “character” exceeding them (<a
+href="https://en.wikipedia.org/wiki/Parataxis">Wikipedia, Parataxis</a>;
+<a
+href="https://www.michbar.org/file/generalinfo/plainenglish/pdfs/92_feb.pdf">Michigan
+Bar Journal, Williams excerpt</a>). Placed on this map, the seven
+writers form two tight clusters (a plain-concrete cluster of Orwell,
+Strunk, White, King, plus Hobsbawm and Murakami nearby) and one far
+outlier (Faulkner), with the sharpest oppositions running along sentence
+architecture, figuration, and the relation between surface and content —
+not along the “long versus short sentence” axis a naive reading would
+reach for first.</p>
+<h2 id="the-axes-three-families-that-turn-out-to-overlap">The axes:
+three families that turn out to overlap</h2>
+<p>The coordinate system draws on three scholarly traditions, and the
+first useful finding is that they measure overlapping things rather than
+three orthogonal frames.</p>
+<p>The <strong>stylometric family</strong> supplies the features that a
+century of authorship work keeps returning to: sentence-length mean and
+its spread or “burstiness,” function-word / most-frequent-word
+frequencies, lexical density (content-word proportion),
+vocabulary-richness indices built to defeat text-length bias, mean word
+length, and punctuation/clause counts (<a
+href="https://Wikipedia.com/wiki/Stylometry">Wikipedia: Stylometry</a>).
+Sentence length as a style marker goes back to Yule (1939) and Williams
+(1940) in <em>Biometrika</em>; the standard refinement is that an author
+who alternates long and short sentences can share a mean with an author
+of uniform mid-length sentences, so the standard deviation must be
+reported alongside the mean (<a
+href="https://Wikipedia.com/wiki/Stylometry">Wikipedia: Stylometry</a>).
+“Burstiness” is not standardized — some papers define it as the variance
+or standard deviation of sentence lengths (human writing shows high
+burstiness; autoregressive model output tends to be more uniform),
+others as the coefficient of variation σ/μ of a word-frequency vector
+(<a href="https://arxiv.org/pdf/2507.10475">arXiv 2507.10475</a>; <a
+href="https://arxiv.org/pdf/1503.00339">arXiv 1503.00339</a>). Function
+words are the workhorse because they are high-frequency,
+grammaticalized, and largely topic-independent: Mosteller &amp; Wallace
+(1963, <em>JASA</em>) used rates of articles, prepositions and
+conjunctions to conclude Madison wrote all twelve disputed
+<em>Federalist</em> papers, in what is often called the first Bayesian
+case study (<a
+href="https://Www.Gwern.net/doc/statistics/bayes/1963-mosteller.pdf">Mosteller
+&amp; Wallace 1963, gwern mirror</a>). Burrows’s Delta (2002)
+operationalizes the idea as a distance: each of the <em>n</em> most
+frequent words is z-scored across a corpus, and Delta is the mean
+absolute difference of those z-scores — an L1/Manhattan distance over
+standardized frequency profiles, treated as the field’s “gold standard”
+baseline (<a
+href="https://dh-abstracts.library.virginia.edu/works/639">Mathematical
+Explanation of Burrows’s Delta</a>; <a
+href="https://researchr.org/publication/Argamon08/bibtex">Argamon 2008
+synthesis</a>). The richness indices — Guiraud’s root TTR (t/√w),
+Carroll’s corrected TTR, Herdan’s C (log t / log w), Yule’s K, and the
+modern MTLD and HD-D/vocd-D — all exist because plain type/token ratio
+falls systematically with sample length and so is not comparable across
+texts of different size (<a
+href="https://lexicalrichness.readthedocs.io/en/latest/details.html">LexicalRichness
+details</a>; <a
+href="https://journals.lub.lu.se/LWPL/article/download/2273/1848">Lund
+LWPL</a>). A note of caution on genre of evidence: the exact algebraic
+forms of Yule’s K, Herdan’s C, Maas and MTLD could not be transcribed
+from the documentation pages, because every formula there is an SVG
+image rather than text, and should be checked against Tweedie &amp;
+Baayen (1998) before use.</p>
+<p>The <strong>register family</strong> is Biber’s 1988 multidimensional
+analysis: a factor analysis of 67 features over ~481 texts in 23
+registers, yielding a small number of functionally interpreted
+dimensions (<a
+href="https://www.degruyterbrill.com/document/doi/10.1075/scl.60.005bib/pdf">De
+Gruyter chapter</a>). Sources disagree on the count — most say six
+interpreted dimensions; the Bamberg teaching pages present seven, the
+seventh (“academic hedge”) weakly loaded and often not counted — so six
+is canonical and Dimension 7 the disputed extra (<a
+href="https://www.uni-bamberg.de/fileadmin/eng-ling/fs/Chapter_21/23DimensionsofEnglish.html">Bamberg
+2.3</a>). Five dimensions matter for prose. <strong>Dimension 1
+(involved vs informational)</strong> opposes private verbs,
+contractions, present tense and first/second person (involved pole)
+against nouns (−.80), word length (−.58), prepositions (−.54) and
+type/token ratio (−.54) (informational pole); conversation sits high,
+academic prose and press reportage at roughly −15 (<a
+href="https://www.uni-bamberg.de/fileadmin/eng-ling/fs/Chapter_21/23DimensionsofEnglish.html">Bamberg
+2.3</a>). <strong>Dimension 2 (narrative vs non-narrative)</strong>
+loads on past-tense verbs (.90) and third-person pronouns (.73): all
+fiction scores high, academic prose and official documents low (<a
+href="https://www.uni-bamberg.de/fileadmin/eng-ling/fs/Chapter_21/23DimensionsofEnglish.html">Bamberg
+2.3</a>). <strong>Dimension 3 (explicit/elaborated vs
+situation-dependent reference)</strong> loads on WH relative clauses,
+pied-piping and nominalizations; official documents and academic prose
+score highest. <strong>Dimension 4 (overt persuasion)</strong> loads on
+infinitives, prediction and necessity modals, and suasive verbs.
+<strong>Dimension 5 (abstract/impersonal)</strong> loads on agentless
+and BY-passives and past-participial clauses, and marks academic prose
+and official documents (<a
+href="https://www.uni-bamberg.de/fileadmin/eng-ling/fs/Chapter_21/23DimensionsofEnglish.html">Bamberg
+2.3</a>). Several D1 features — TTR, word length, noun rate, preposition
+rate — are the quantities stylometry counts, so D1 is a factor over
+those same counts rather than a separate frame. That is why the counts
+move together across Biber’s 23 registers; it is not evidence that they
+merge into one coordinate for telling prose authors apart (<a
+href="https://www.uni-bamberg.de/fileadmin/eng-ling/fs/Chapter_21/23DimensionsofEnglish.html">Bamberg
+2.3</a>). The Bamberg transcription flags its own loading table as
+“garbled in places,” so the exact loadings should be cross-checked
+against Biber 1988 Appendix before being quoted as precise; the numeric
+per-register factor scores (beyond the ~−15 D1 figure) were not
+recovered.</p>
+<p>The <strong>rhetorical family</strong> supplies the qualitative
+contrasts. The Roman <em>genera dicendi</em> give a <strong>plain↔︎grand
+elevation axis</strong> with the middle style as neutral midpoint, each
+level tied to an aim (the plain teaches, the middle pleases, the grand
+moves), first set out in the <em>Rhetorica ad Herennium</em> and
+followed by Cicero (<a
+href="https://rhetoric.byu.edu/Canons/Style/Style-Levels.htm">BYU Silva
+Rhetoricae</a>). Demetrius’s <em>On Style</em> adds a fourth type,
+<em>deinos</em> or “forceful,” which the notes read as a separate
+<strong>force/intensity axis</strong> rather than another rung —
+justified by Demetrius’s own rule that plain and grand are the only
+mutually exclusive pair (hence the two ends of one axis) while forceful
+combines freely with all (<a
+href="https://attalus.org/old/demetr2.html">attalus.org, Demetrius</a>).
+Sentence architecture gives three correlated-but-distinct axes, with
+Lanham’s <em>Analyzing Prose</em> as the reference terminology:
+<strong>parataxis↔︎hypotaxis</strong> (coordinated/juxtaposed vs
+subordinated clauses), <strong>loose/running↔︎periodic</strong> (main
+clause stated first vs withheld to the end), and
+<strong>non-cumulative↔︎cumulative</strong> (Christensen’s 1963
+right-branching sentence — a base clause trailed by stacked free
+modifiers) (<a
+href="https://genreacrossborders.uwaterloo.ca/pt/node/1257">Genre Across
+Borders, Analyzing Prose</a>; <a
+href="https://pages.mtu.edu/~rlstrick/rsvtxt/faigley3.htm">Faigley,
+<em>Fragments of Rationality</em></a>). These are related but not
+identical: a sentence can be hypotactic yet loose, which is precisely
+the cumulative case. Diction gives two near-parallel but separable axes
+— <strong>etymological register</strong> (Latinate/Romance ↔︎
+Anglo-Saxon/Germanic) and <strong>concreteness</strong> (abstract ↔︎
+concrete) — which correlate (Latinate words tend to be longer and more
+abstract) but diverge, since “fate” and “doom” are short yet abstract
+and “tentacle” is Latinate yet concrete (<a
+href="https://sites.utexas.edu/legalwriting/2019/03/05/saxon-romance-words/">UT
+Austin Legal Writing</a>; <a
+href="https://open-exam-prep.com/study-guides/clep-analyzing-interpreting-literature/prose-fiction-craft/style-prose">open-exam-prep</a>).
+The prescriptive tradition — the Fowlers’ <em>King’s English</em>,
+Strunk &amp; White (“Anglo-Saxon is a livelier tongue than Latin”),
+Orwell’s six rules — all point toward the Saxon/concrete pole, while
+Kidder &amp; Todd and Language Log caution that good prose
+<em>blends</em> the two, so the interesting position is often mid-axis,
+not the extreme (<a
+href="https://arjunpanickssery.substack.com/p/germanic-vs-latinate-words-in-writing">Arjun
+Panickssery</a>; <a
+href="https://languagelog.ldc.upenn.edu/nll/?p=14074">Language Log, “The
+Latinometer”</a>). Two final axes name the affective surface:
+<strong>figuration/ornament</strong> (restrained ↔︎ lush) and
+<strong>stance/voice</strong> (impersonal/detached ↔︎ personal/intimate),
+the latter anchored in Lanham’s At/Through distinction and Lucas’s
+“character as the root of style” (<a
+href="https://genreacrossborders.uwaterloo.ca/pt/node/1257">Genre Across
+Borders</a>; <a
+href="https://en.wikipedia.org/wiki/Style_(book)">Wikipedia, Style
+(book)</a>). Related to both is <strong>noun-style↔︎verb-style</strong>
+(Lanham/Williams): verb-style puts actions in verbs and agents in
+subjects; noun-style packs meaning into abstract nouns and
+nominalizations — the diction/concreteness axis realized at the clause
+level (<a
+href="https://www.michbar.org/file/generalinfo/plainenglish/pdfs/92_feb.pdf">Michigan
+Bar Journal</a>).</p>
+<h2 id="which-axes-reduce-to-counts-and-the-two-that-refuse">Which axes
+reduce to counts, and the two that refuse</h2>
+<p>The practical value of the map depends on knowing which qualitative
+labels a machine can measure directly and which need something more than
+standard stylometrics.</p>
+<p>The clean reductions are these. <strong>Parataxis↔︎hypotaxis</strong>
+has the tightest qualitative-to-quantitative map of all: hypotaxis is
+signaled by subordinating markers (“when,” “although,” “after”), so the
+axis maps near-linearly onto subordinator/conjunction frequency,
+clause-embedding depth, and — because subordination lengthens sentences
+— onto mean sentence length (<a
+href="https://en.wikipedia.org/wiki/Parataxis">Wikipedia, Parataxis</a>;
+<a
+href="https://www.masterclass.com/articles/parataxis-vs-hypotaxis-in-literature">MasterClass</a>).
+<strong>Etymological register and concreteness</strong> map onto mean
+word length / syllables-per-word and (inversely) onto psycholinguistic
+concreteness norms; Language Log’s “Latinometer” operationalizes exactly
+this as a measurable ratio, and the <em>divergence</em> of the two
+sub-axes (short-but-abstract, long-but-concrete) is itself an
+informative coordinate (<a
+href="https://languagelog.ldc.upenn.edu/nll/?p=14074">Language Log, “The
+Latinometer”</a>). <strong>Noun-style/nominalization</strong> is
+detectable as nominalization-suffix frequency (-tion, -ment, -ness,
+-ity) and a high noun-to-verb ratio — Williams’s diagnostic for weak
+abstract prose (<a
+href="https://www.michbar.org/file/generalinfo/plainenglish/pdfs/92_feb.pdf">Michigan
+Bar Journal</a>). <strong>Cumulative/right-branching</strong> is
+measurable as the share of sentences carrying trailing free modifiers,
+though it skews toward coordinate and appositive modifiers rather than
+subordinate clauses, so sentence length alone conflates it with both
+hypotaxis and periodicity. <strong>Plain↔︎grand</strong> has no single
+metric; it is a weighted bundle — low word length plus high concreteness
+plus short simple sentences plus sparse figuration at the plain pole,
+the inverse at the grand.</p>
+<p>Two axes do <em>not</em> reduce to the standard set, and the report
+flags both as the task requires. <strong>Loose/running versus
+periodic</strong> is only weakly captured by standard counts: sentence
+length does not distinguish the two poles, because both can be long. The
+distinguishing feature is the <em>position of the main clause</em> —
+stated first (loose) or withheld to the end (periodic) — which needs a
+parse-based measure such as main-clause offset or the share of pre-head
+material, not bag-of-features stylometry (<a
+href="https://en.wikipedia.org/wiki/Periodic_sentence">Wikipedia,
+Periodic sentence</a>). This is the clearest case where a qualitative
+axis diverges from the usual measurable set.
+<strong>Stance/voice</strong> reduces only partly: first- and
+second-person pronoun rate, question frequency, and
+modal/hedge/intensifier counts capture the involved end, but the felt
+“character” that Lucas treats as the root of style exceeds those counts,
+so the axis is semi-measurable at best (<a
+href="https://en.wikipedia.org/wiki/Style_(book)">Wikipedia, Style
+(book)</a>). Worth noting too that no retrieved source supplies
+empirical correlation coefficients between these qualitative labels and
+the stylometric features — the mappings are principled inferences from
+the definitions, not measured correlations, and a hard-numbers version
+is an open research item in corpus stylistics.</p>
+<h2 id="seven-writers-placed-with-the-evidence-that-places-them">Seven
+writers placed, with the evidence that places them</h2>
+<p>The notes position each writer against the axes with quoted textual
+evidence. The table gives the skeleton; the prose below carries the
+evidence.</p>
+<table style="width:100%;">
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+</colgroup>
+<thead>
+<tr>
+<th>Writer / text type</th>
+<th>Sentence architecture</th>
+<th>Diction</th>
+<th>Register (Biber)</th>
+<th>Figuration &amp; stance</th>
+<th>Surface↔︎content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Faulkner</strong> — literary fiction</td>
+<td>Hypotactic extreme; periodic <em>and</em> cumulative</td>
+<td>Latinate-abstract fused with concrete Saxon</td>
+<td>Maximally involved, narrative-interior</td>
+<td>Ornate, lush; intimate-to-oppressive</td>
+<td>Style <em>enacts</em> content (mimetic)</td>
+</tr>
+<tr>
+<td><strong>Murakami</strong> — literary fiction</td>
+<td>Additive/paratactic in feel; declarative</td>
+<td>Concrete-everyday; neither grand nor punchy</td>
+<td>Involved first-person but affectless</td>
+<td>Plain/restrained, deadpan</td>
+<td>Style <em>contrasts with</em> content</td>
+</tr>
+<tr>
+<td><strong>King</strong> — popular fiction</td>
+<td>Paratactic; short running; dialogue-forward</td>
+<td>Anglo-Saxon/concrete by doctrine</td>
+<td>Involved, colloquial, storyteller</td>
+<td>Restrained by stated principle</td>
+<td>Style <em>serves/clears for</em> content</td>
+</tr>
+<tr>
+<td><strong>Orwell</strong> — personal essay / polemic</td>
+<td>Hypotactic (long, subordinated running)</td>
+<td>Anglo-Saxon/concrete</td>
+<td>Narrative <em>and</em> argumentative</td>
+<td>Rationed figures, polemical/moral edge; personal</td>
+<td>Concrete image carries the argument</td>
+</tr>
+<tr>
+<td><strong>Strunk</strong> — prescriptive craft</td>
+<td>Paratactic; short, clipped, low variance</td>
+<td>Concrete, short</td>
+<td>Purely informational, non-narrative</td>
+<td>~Nil figuration; impersonal imperative</td>
+<td>Form enacts the rule it states</td>
+</tr>
+<tr>
+<td><strong>White</strong> — personal essay / craft</td>
+<td>Moderate length, deliberate variance</td>
+<td>Anglo-Saxon/concrete</td>
+<td>Narrative, involved</td>
+<td>Restrained but warm, rhythmic; strongly personal</td>
+<td>Mortal warmth under plain surface</td>
+</tr>
+<tr>
+<td><strong>Hobsbawm</strong> — history</td>
+<td>Short-to-moderate, <em>high</em> variance; running,
+front-loaded</td>
+<td>Abstract-Latinate subjects, plain Saxon verbs</td>
+<td>Strongly informational, non-narrative</td>
+<td>Rationed metaphor; magisterial stance</td>
+<td>Compression enacts command</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Faulkner</strong> sits at the far hypotactic pole, his
+sentences both periodic and cumulative. The 1983 <em>Guinness Book of
+World Records</em> listed a 1,288-word sentence from <em>Absalom,
+Absalom!</em> (Chapter 6, 1951 Random House edition) as the longest in
+literature (<a
+href="https://www.openculture.com/2019/03/when-william-faulkner-set-the-world-record-for-writing-the-longest-sentence-in-literature.html">Open
+Culture</a>). One verbatim fragment is confirmed: <em>“Just exactly like
+Father if Father had known as much about it the night before I went out
+there as he did the day after I came back”</em> (<a
+href="https://www.openculture.com/2019/03/when-william-faulkner-set-the-world-record-for-writing-the-longest-sentence-in-literature.html">Open
+Culture</a>). The <em>Absalom</em> opening welds Latinate abstraction
+(“latticed,” abstractions of memory and time) to concrete Saxon nouns
+(blinds, dust motes, paint), with the scene details corroborated by
+study guides (<a
+href="https://www.litcharts.com/lit/absalom-absalom/chapter-1">LitCharts</a>;
+<a
+href="https://www.sparknotes.com/lit/absalom/section1/">SparkNotes</a>).
+His length is built through “colons, semicolons, dashes, and
+parentheses” with adjectives “piled up” — accretive rather than periodic
+in logic, layering associations so the reader is unsure where to pause
+(<a
+href="https://dbu.edu/mitchell/american-literature-resources/faulkner1.html">Dallas
+Baptist University</a>). Faulkner himself (1957) said the long sentence
+tries to hold a character’s past and future “into the instant of
+action,” “to say it all in one sentence” (<a
+href="https://www.shmoop.com/study-guides/go-down-moses/writing-style.html">Shmoop</a>).
+Contemporaries split: Conrad Aiken called the style “all too frequently
+downright bad” (<a
+href="https://core.ac.uk/download/80294722.pdf">core.ac.uk</a>).</p>
+<p><strong>Murakami</strong> presents a flat, affectless, declarative
+surface over surreal content; the distinguishing move is that the
+plainness holds against the strangeness. The <em>Wind-Up Bird
+Chronicle</em> opening renders a spaghetti lunch and Rossini on the
+radio in “steady and relaxed” narration where “everything recounted is
+peculiar” (<a href="https://threemonkeysonline.com/?p=215">Three Monkeys
+Online</a>). The prose reads as “humble, unadorned, prosaic,” with
+“absolutely nothing lively” about it — “plain vanilla. Rich, creamy, and
+fragrant, but plain” (<a
+href="https://www.yoshabunko.com/yoshabunko/translations/Murakamis_lost_voice.html">Yosha
+Bunko</a>). On the axes he sits near King on plainness and parataxis,
+cooler and flatter, and the deadpan held against uncanny events is what
+makes the surreal legible.</p>
+<p><strong>King</strong> is the deliberate anti-Faulkner: plain,
+paratactic, concrete, dialogue-driven, with an explicit craft doctrine
+in <em>On Writing</em> (2000) confirmed verbatim via a secondary
+reproduction — <em>“The adverb is not your friend,”</em> <em>“I believe
+the road to hell is paved with adverbs,”</em> and the dandelion figure
+for how adverbs spread (<a
+href="https://www.themarginalian.org/2013/03/13/stephen-king-on-adverbs/">The
+Marginalian</a>). The caveat the notes carry: the “sparingly”
+qualification is routinely overlooked and King himself uses many
+adverbs, mostly in dialogue attribution, so the doctrine is sharper than
+his practice (<a
+href="https://sites.utexas.edu/legalwriting/2021/05/11/clearly-you-should-really-avoid-adverbs/">legal-writing
+synthesis</a>). The notes could not retrieve a verbatim sample of King’s
+<em>fiction</em> prose this session, so his narrative plainness is
+inferred from the craft statements plus genre, not exhibited
+directly.</p>
+<p><strong>Orwell, Strunk and White</strong> form the plain-style
+cluster, and the key correction is that “plain” does not mean “short.”
+Orwell’s six rules are verbatim from “Politics and the English Language”
+(1946), including “Never use a long word where a short one will do” and
+“Break any of these rules sooner than say anything outright barbarous,”
+and his Ecclesiastes rewrite dramatizes the
+Latinate-abstraction-versus-Saxon-concreteness axis himself (<a
+href="https://en.wikipedia.org/wiki/Politics_and_the_English_Language">Wikipedia:
+Politics and the English Language</a>). But his essay prose runs long
+and subordinated — “A Hanging” opens “It was in Burma, a sodden morning
+of the rains. A sickly light, like yellow tinfoil, was slanting over the
+high walls into the jail yard,” one rationed simile doing load-bearing
+work — so on the parataxis/hypotaxis axis Orwell sits toward
+<em>hypotaxis</em> despite the plain label; the plainness is in diction
+and image, not clause count (<a
+href="https://www.orwellfoundation.com/the-orwell-foundation/orwell/essays-and-other-works/a-hanging/">The
+Orwell Foundation: A Hanging</a>; <a
+href="https://www.orwellfoundation.com/the-orwell-foundation/orwell/essays-and-other-works/shooting-an-elephant/">Shooting
+an Elephant</a>). Strunk is the opposite end of the same cluster: bare
+imperative, maximally terse, impersonal, essentially one figure in the
+whole register (the drawing/machine analogy under “Omit needless
+words”), verified against the 1918 Gutenberg text (<a
+href="https://www.gutenberg.org/files/37134/37134-h/37134-h.htm">Project
+Gutenberg</a>). White occupies the warm pole — Anglo-Saxon concreteness
+plus rhythm and a mortal undertow: <em>Charlotte’s Web</em> opens
+“‘Where’s Papa going with that ax?’” and “Once More to the Lake” closes
+“As he buckled the swollen belt suddenly my groin felt the chill of
+death,” with his <em>Elements of Style</em> introduction a loving
+first-person portrait of Strunk (“Omit needless words! Omit needless
+words! Omit needless words!”) in a register the rulebook would never use
+(<a
+href="https://archive.org/stream/CharlottesWeb/E_B_White_-_Charlotte_39_s_web_djvu.txt">archive.org</a>;
+<a
+href="https://www.neh.gov/humanities/2016/summer/feature/e-b-white%E2%80%99s-song-summer">NEH</a>;
+<a
+href="https://orwell.ru/library/others/style/english/e_fore">orwell.ru</a>).
+Geoffrey Pullum’s 2009 critique is the needed counterweight — he calls
+the book’s advice a range “from limp platitudes to inconsistent
+nonsense” and the authors “a pair of idiosyncratic bumblers who can’t
+even tell when they’ve broken their own misbegotten rules,” charging
+that three of four example pairs under the active-voice advice are not
+actually passives (<a
+href="https://www.thegospelcoalition.org/blogs/justin-taylor/50-years-of-stupid-grammar-advice/">via
+The Gospel Coalition</a>; <a
+href="https://languagelog.ldc.upenn.edu/nll/?p=1318">Language Log</a>).
+Pullum’s attack targets the <em>grammar</em> prescriptions, not the
+plain-style aesthetic, and the lesson for a pack is direct: model the
+observed prose, not the stated rules, because the exemplars violate
+their own rules (<a
+href="https://www.wilsonquarterly.com/quarterly/_/grammarians-have-no-clothes/">Wilson
+Quarterly</a>).</p>
+<p><strong>Hobsbawm</strong> is where the task’s premise was wrong, and
+the correction is the single most important finding in the history note.
+The working premise held that he writes long, controlled, subordinated
+analytic sentences. The sources point the other way: his prose was
+“dominated by short sentences and a staccato rhythm,” showing “absolute
+clarity,” his style “a speech act of mastery, of command” (<a
+href="https://www.historynewsnetwork.org/article/186103">History News
+Network</a>); Asa Briggs praised his “crisp and economical style, with a
+suggestion of immense reserve power”; a theory other writers spread over
+hundreds of pages, Hobsbawm “handled in four sentences” (<a
+href="https://www.historynewsnetwork.org/article/186103">History News
+Network</a>). Perry Anderson named the signature — “the sudden bolt of
+metaphoric electricity across the even surface of cool, pungent
+argument” — and quotes the verbatim metaphors “Fascism dissolved like a
+clump of earth thrown into a river” and “the introduction of liberalism
+on the land was like some sort of silent bombardment” (<a
+href="https://www.lrb.co.uk/v24/n20/perry-anderson/confronting-defeat">Anderson,
+LRB</a>). Representative short declaratives, sourced via the quote
+aggregator quotepark (a weak source — wording not fully settled against
+the primary text; one 2026 essay drops an “often”), include “The paradox
+of communism in power was that it was conservative” and “Nationalism
+requires too much belief in what is patently not so” (<a
+href="https://quotepark.com/authors/eric-hobsbawm/">quotepark</a>; <a
+href="https://cosmonautmag.com/2026/04/whither-history-eric-hobsbawm-and-the-once-and-future-left/">Cosmonaut</a>).
+So his placement is short-to-moderate mean sentence length with
+<em>high</em> variance, running and front-loaded (the verdict lands
+first, then is unpacked — the opposite of periodic suspension), diction
+split by function (abstract Latinate <em>subjects</em> carrying the
+thesis, plain Saxon <em>verbs</em> carrying motion), strongly
+informational and non-narrative, with figuration rationed as punctuation
+and a magisterial stance. No stylometric measurement of his sentence
+length was found; the “short/staccato” characterization is critical
+opinion, not a count.</p>
+<h2
+id="the-connection-map-two-clusters-three-oppositions-and-what-separates-the-writers">The
+connection map: two clusters, three oppositions, and what separates the
+writers</h2>
+<p>Positioning the seven together yields clusters, sharp oppositions,
+cases where surface diverges from content, and a clear verdict on which
+axes do the separating and which are redundant.</p>
+<p><strong>The clusters.</strong> Orwell, Strunk, White, King, Murakami
+and Hobsbawm share the Anglo-Saxon/concrete diction pole and restrained
+figuration; Faulkner stands alone at the Latinate-grand, ornate,
+hypotactic extreme. Within the plain cluster there is further structure.
+The prescriptive trio — Orwell, Strunk, White — are near-identical on
+diction (Anglo-Saxon/concrete) and figuration (restrained) and separate
+cleanly on register and stance: Strunk anchors
+impersonal/informational/short-paratactic, White anchors
+personal/narrative/warm, Orwell anchors personal/argumentative with
+<em>hypotactic</em> sentence length and polemical affect. King and
+Murakami join the plain cluster on diction and parataxis but diverge on
+affect — King is a warm colloquial storyteller, Murakami is cool and
+flat. Hobsbawm sits near the plain cluster on diction and clarity but
+apart on register: he is the only strongly <em>informational,
+non-narrative</em> voice among writers who are otherwise narrative or
+involved.</p>
+<p><strong>The sharp oppositions.</strong> The named Faulkner/King
+opposition is the cleanest:
+hypotactic/periodic+cumulative/Latinate-grand/ornate against
+paratactic/short-running/Anglo-Saxon/restrained, the second stated as
+explicit craft law. Faulkner versus Hobsbawm is the second opposition,
+and the notes refine it away from the task’s framing: the contrast is
+<em>compression versus expansion</em>, not two kinds of long sentence.
+Hobsbawm trends short and resolves fast; Faulkner extends and withholds.
+Where both run long, Hobsbawm’s subordination is <em>logic</em> —
+clauses marking cause, concession, qualification, driving to a verdict
+(hypotaxis-as-conclusion) — while Faulkner’s is <em>accretion</em> —
+appositives thickening a perception and suspending the point
+(hypotaxis-as-suspension). “Fascism dissolved like a clump of earth
+thrown into a river” does in one clause what Faulkner would spread
+across a half-page (<a
+href="https://www.lrb.co.uk/v24/n20/perry-anderson/confronting-defeat">Anderson,
+LRB</a>; <a
+href="https://dbu.edu/mitchell/american-literature-resources/faulkner1.html">Dallas
+Baptist University</a>). Orwell versus Strunk is the third: same
+cluster, opposite ends of the stance and sentence-length axes, the
+living proof that “plain” spans a long-hypotactic personal pole and a
+short-clipped impersonal one.</p>
+<p><strong>Surface diverging from content.</strong> One axis separates
+the three fiction writers more sharply than any count: the relation
+between surface and content. Faulkner’s style <em>enacts</em> content —
+the syntactic density mimes trapped memory, so the sentence refuses to
+close. King’s style <em>serves</em> content — a transparent pane,
+surface cleared so plot can foreground. Murakami’s style <em>contrasts
+with</em> content — a flat deadpan held in productive tension with
+surreal events, which is what makes the uncanny legible. This
+surface/content axis may be the single most discriminating feature for a
+fiction pack, and it is not reducible to any stylometric count. Hobsbawm
+supplies a fourth variant — compression <em>enacts</em> command, the
+confidence living in what is left out. And the register-level correction
+from Biber &amp; Gray reframes the whole informational pole: modern
+dense expository prose achieves its complexity through <em>phrasal</em>
+noun-phrase compression, not clausal subordination — the phrasal style
+“is a recent innovation, and not attested in any register in the 18th
+and early 19th centuries,” with nominalizations only 10–15% of all nouns
+(<a
+href="https://www.cambridge.org/core/books/grammatical-complexity-in-academic-english/loss-of-explicitness-in-academic-research-writing/54AB8FAE6EA978DFD68C639536519FD0">Biber
+&amp; Gray, Cambridge</a>). The folk equation “serious history = long
+subordinated sentences” is therefore partly a myth, and it fits Hobsbawm
+precisely: concept-dense subjects, syntactically plain frames.</p>
+<p><strong>Which axes separate, which are redundant.</strong> The
+strongest discriminator of individual authorial voice is the
+function-word / most-frequent-word frequency profile — the finding
+converges from two directions, Biber’s factor analysis and the
+Delta/attribution literature, both saying the real dimensionality of
+style is far below the raw feature count because features cluster (<a
+href="https://hcmc.uvic.ca/eol/ach.allc.2005/text.xq%3Fid=162">Argamon
+&amp; Levitan 2005</a>; <a
+href="https://dh-abstracts.library.virginia.edu/works/389">Delta
+synthesis</a>). Type/token ratio (−.54), word length (−.58), noun rate
+(−.80) and preposition rate (−.54), with lexical density, all load on
+Biber’s D1 informational pole (<a
+href="https://www.uni-bamberg.de/fileadmin/eng-ling/fs/Chapter_21/23DimensionsofEnglish.html">Bamberg
+2.3</a>). That covariance is measured across registers, not across prose
+authors, so it does not show the features are redundant for the
+style-pack task; whether they are has to be measured on a corpus of
+prose authors. A counter-position deserves naming: Grieve (2005) argues
+the best attribution uses as many measurements as possible, so
+correlated features can still add marginal accuracy even when redundant,
+and Argamon &amp; Levitan note that which feature “wins” shifts with
+dataset scale — “function words win” rests on their specific tasks plus
+the Delta literature, not a universal benchmark (<a
+href="https://hcmc.uvic.ca/eol/ach.allc.2005/text.xq%3Fid=162">Argamon
+&amp; Levitan 2005</a>). Among the seven writers, the axes that do the
+most separating are sentence architecture (parataxis/hypotaxis and
+periodicity), figuration (rationed vs saturating), the surface/content
+relation, and register (informational-argumentative vs
+involved-narrative) — not the single “sentence length” dimension, which
+conflates the cumulative, periodic and hypotactic phenomena and which
+fails outright on the plain cluster.</p>
+<h2 id="conclusion">Conclusion</h2>
+<p>A usable coordinate system keeps the measurable features as their own
+counts until a corpus of prose authors shows any of them redundant —
+type/token ratio, word length, noun and preposition rate, and lexical
+density stay separate, and Biber’s cross-register D1 is not a reason to
+fold them together for telling authors apart. Keep the
+<strong>function-word frequency profile</strong> as the fine-grained
+voice-fingerprint; add <strong>sentence-length mean and
+variance</strong> as two coordinates, not one, since variance is where
+Hobsbawm and Faulkner separate from the uniform-length middle; and carry
+the sentence-architecture axes — <strong>parataxis/hypotaxis</strong>,
+<strong>loose/periodic</strong>, <strong>cumulative</strong> — as
+distinct dimensions, remembering that only the first reduces to counts
+while periodicity needs a main-clause-position parse. Diction splits
+into <strong>etymological register</strong> and
+<strong>concreteness</strong>, whose <em>divergence</em> (Hobsbawm’s
+abstract-subject/plain-verb split, Faulkner’s Latinate-and-concrete
+fusion) is itself a coordinate. The two axes that resist measurement —
+periodicity and stance — are not noise to discard but exactly where the
+most expressive distinctions live, so a pack that positions only on the
+countable axes will under-describe its own exemplars.</p>
+<p>The seven writers demonstrate that the map’s value is discrimination,
+not ranking. The corrections matter most as design constraints: a
+Hobsbawm pack keyed to “long subordinated sentences” would learn the
+opposite of his actual staccato compression; an Orwell pack keyed to
+“short sentences” would miss that his plainness lives in diction while
+his syntax runs long and hypotactic; and any pack built from the
+plain-style prescriptivists’ stated rules will misfire, because — as
+Pullum shows — the exemplars break their own rules. The operational rule
+for building style packs is therefore to model the observed prose on
+these axes, and treat the surface/content relation (enacts / serves /
+contrasts) as a first-class coordinate even though no stylometer will
+ever count it.</p>
+</body>
+</html>

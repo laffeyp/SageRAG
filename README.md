@@ -36,6 +36,16 @@ stylerag serve
 
 `stylerag serve` runs an MCP server over stdio with one tool, `retrieve(query, packs)`. It returns one labeled part per pack — a `KNOWLEDGE_CONTEXT` part to use as grounding fact, a `STYLE_CONTEXT` part to use as a voice instruction — so a client places each where it belongs rather than pasting one blob. Point an MCP client at that command.
 
+## Any folder, two views
+
+A pack's type is how you build it, not what the texts are. Build a folder as `knowledge` to pull cited fact, as `style` to pull the voice, or both — the same documents under `name.knowledge` and `name.style`.
+
+## Three ways to use a pack
+
+- **Context hook.** A host sends the user's input to StyleRAG and passes the returned passages to the model with it — retrieval every turn, automatic. Traditional RAG.
+- **Retrieval tool.** The model calls `retrieve` when it decides it needs context. This is what `stylerag serve` exposes over MCP.
+- **Direct query.** `stylerag query` returns the cited passages to a person, or to a model given it as a tool — no generation in the loop.
+
 ## Repository
 
 `RUNBOOK-2026-12-10-project-r1.md` at the root builds, tests, serves, and recovers the project.
