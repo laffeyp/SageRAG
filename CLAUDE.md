@@ -1,9 +1,19 @@
 # CLAUDE.md — StyleRAG
 
-This project runs under Signal-Driven Development, sdd-kit-3.
+This project runs under Signal-Driven Development — the method, in `sdd-kit-3/`. The file layout follows the document-organization guide, not the kit's example layout.
 
-**Read `sdd-kit-3/AGENTS.md` in full at session start.** It is the load-bearing working agreement. Then read `BLACKBOARD.md` (project root), then `signals/0.1.json` and `WORKING_AGREEMENT.md`, then the current sprint card under `sprints/`.
+**Read `sdd-kit-3/AGENTS.md` in full at session start.** It is the load-bearing working agreement (the method). Where it names the kit's layout — `BLACKBOARD.md`, `sprints/` — this project's files are laid out differently; the map is below.
 
-The founding document is `stylerag-spec-round-2.md` at project root (it supersedes `stylerag-spec.md`, kept as the audit trail). The live locked vocabulary is `signals/0.5.json` (earlier versions kept on disk). `stylerag-spec.html` is round 1's pandoc render. The productionization planning documents — the plan, its design and review, and the observation plan — live under `sprints/` with the sprint cards they planned.
+Then read, in order: `LOG.md` (the decision log; `tail -n 60 LOG.md` for the recent record, newest last), `WORKING_AGREEMENT.md`, `signals/0.5.json` (the live locked vocabulary), `process/planning/README.md` with the folders it marks open, and the current task cards under `process/tasks/`.
 
-The kit folder `sdd-kit-3/` is read-only (hard rule 1). Project state lives in `BLACKBOARD.md`, `WORKING_AGREEMENT.md`, `KIT_DIARY.md`, `signals/`, and `sprints/`. No deletions (hard rule 12): restructures land in new files or round-N versions.
+Layout:
+
+- `LOG.md` — the decision log (was `BLACKBOARD.md`); append-only, newest entry last.
+- `LESSONS.md` — lessons about the method (was `KIT_DIARY.md`); newest last.
+- `process/planning/<YYYY-MM-DD-subject>/` — a piece of work's plan, design, review, research; `superseded/` holds old rounds. `process/planning/README.md` is the index.
+- `process/planning/2026-12-04-founding-spec/stylerag-spec-round-2.md` — the founding specification (round 1 in its `superseded/`).
+- `process/tasks/sprint-NNN-slug.md` — the task cards (the sprints).
+- `signals/` — the locked signal vocabulary; the code reads it, so it stays here.
+- `RUNBOOK-YYYY-MM-DD-project-rN.md` at the repository root — build, test, serve, recover.
+
+The kit folder `sdd-kit-3/` is read-only (hard rule 1). No deletions (hard rule 12): restructures land in new files or round-N versions.

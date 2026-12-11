@@ -1,3 +1,4 @@
+README.md
 pyproject.toml
 stylerag/__init__.py
 stylerag/__main__.py
@@ -8,6 +9,7 @@ stylerag/chunking.py
 stylerag/cli.py
 stylerag/corpus.py
 stylerag/embedding.py
+stylerag/evalharness.py
 stylerag/extraction.py
 stylerag/reranking.py
 stylerag/retrieval.py
@@ -28,13 +30,17 @@ tests/test_build_e2e.py
 tests/test_captioning.py
 tests/test_chunking.py
 tests/test_cli_e2e.py
+tests/test_content_profiles.py
 tests/test_corpus.py
 tests/test_embedding.py
+tests/test_evalharness.py
 tests/test_extraction.py
 tests/test_incremental_build.py
 tests/test_packaging.py
 tests/test_provenance.py
+tests/test_remove.py
 tests/test_retrieval.py
 tests/test_schema.py
+tests/test_served_real.py
 tests/test_server.py
 tests/test_signals.py
