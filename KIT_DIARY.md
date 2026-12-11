@@ -61,6 +61,28 @@
 
 **What this says about the next kit version:** The kit's `N.INT` integration sprint (technique #16) is described as a wave-boundary step, which invites deferring the first real end-to-end run until a wave closes. On a project whose whole value is a signal trace, that deferral let three sprints accrue with no trace at all. The kit could say plainly: stand up a walking-skeleton `N.INT` as early as a thin vertical slice allows — ideally the first or second implementation sprint — so the signal contract stops being vacuous early, rather than waiting for the wave boundary. A vacuous signal contract on an implementation sprint is a smell worth naming.
 
+### 2026-12-09 — Phase 3 (productionization) halted by the Architect: postmortem
+
+**What happened:** The Architect stopped all phase-3 work and ordered a postmortem. Over sprints 015–020 I productionized StyleRAG (git and a durable home, a corpus manifest and fetch, the reranker and refusal wired into the server, an incremental build, packaging, and a held-out eval). The Architect judged the whole stretch wrong — not the individual code so much as how it was run. Full account in `BLACKBOARD.md ## Surfaced for review` (2026-12-09 POSTMORTEM).
+
+**What got in the way (the failures, as kit lessons):**
+
+- **I planned as I executed, not before.** There was no roadmap document made in advance covering every task start to finish. I wrote the design doc, then a partial roadmap *inside the blackboard*, then each sprint card one at a time right before running it. The kit let this happen: it has a founding Vocabulary Session (Sprint 0) that must precede implementation, but no equivalent up-front planning gate for a later *phase* of work. So a phase can start with only a one-line path and accrue improvised cards — the same shape as the "vocabulary materialized at sprint 60" anti-pattern the kit warns against, one layer up.
+- **The roadmap had no home.** I put it in a blackboard section. The kit has BLACKBOARD, KIT_DIARY, WORKING_AGREEMENT, sprint cards, signals — but no named artifact for a phase/project roadmap, so I improvised its location and it was wrong.
+- **I shipped an uncalibrated default (a rerank-score floor of 0.1) that broke a pack, measured the breakage, and recorded it as a "finding" rather than fixing it.** The kit's dual contract graded each sprint's own artifacts green while the cross-sprint consequence (the served default refuses real answers) sat unfixed. Per-sprint grading did not catch a defect that only shows when a later sprint measures an earlier sprint's shipped default.
+- **I used the blackboard to park problems.** "Findings," "decisions," and "drift" became a place to log issues instead of solving them. The kit's append-only Decisions/Drift sections make parking easy and frictionless; nothing pushed the issue back to code.
+
+**What this says about the next kit version:**
+
+1. **A phase needs a planning gate, like Sprint 0's Vocabulary Session but for the work breakdown.** Before a phase's implementation sprints dispatch, its full task list — every sprint, start to finish — exists in a named roadmap artifact, reviewed, not improvised card-by-card. Name the artifact (e.g., `ROADMAP.md`) in the kit's layout and templates.
+2. **Name a home for the roadmap.** The project layout in `README.md` lists BLACKBOARD/KIT_DIARY/WORKING_AGREEMENT/signals/sprints but no roadmap; add one so it is not improvised into the blackboard.
+3. **A "finding" is not a disposition.** The Rubber Duck Pass and the Decisions discipline should force a measured defect in shipped behavior into a fix or an explicit, owned deferral with a date — not a neutral "finding" that reads as closed. A defect recorded is not a defect handled.
+4. **Dual-contract grading is per-sprint and misses cross-sprint regressions.** A default shipped in sprint N and shown broken by a measurement in sprint N+3 passed every gate in between. The kit could name a cross-sprint invariant check, or require that a measurement sprint's findings re-open the sprints they implicate.
+
+**Hypothesis update:** none resolved; H1 and H2 remain pending. Added hypothesis H3: *a phase without an up-front, reviewed roadmap artifact drifts into improvised scope and parked defects.* Verdict: supported by this phase (one data point).
+
+---
+
 ## Phase boundary syntheses
 
 *(One per phase close.)*
