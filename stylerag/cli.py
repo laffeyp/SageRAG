@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -302,6 +303,11 @@ def _cmd_serve(args) -> int:
 
     from stylerag.server import serve  # lazy: `mcp` is needed only to serve
 
+    # The server reads registry.json and packs/ from the working directory. A
+    # client that launches it (an MCP registration) may start it anywhere, so
+    # --dir names the project directory explicitly instead of relying on cwd.
+    if getattr(args, "dir", None):
+        os.chdir(args.dir)
     asyncio.run(serve(args.signals_out, compress_min_score=getattr(args, "compress", None)))
     return 0
 
@@ -359,6 +365,8 @@ def main(argv=None) -> int:
     p_query.set_defaults(func=_cmd_query)
 
     p_serve = sub.add_parser("serve", help="run the MCP stdio server (stdout is the protocol)")
+    p_serve.add_argument("--dir", metavar="PATH",
+                         help="run in this directory, where registry.json and packs/ live (default: current directory)")
     p_serve.add_argument("--compress", type=float, metavar="FLOOR",
                          help="prune knowledge chunks to sentences scoring >= FLOOR (0-1, try 0.3-0.5); off if unset")
     p_serve.add_argument("--signals-out", metavar="PATH")
