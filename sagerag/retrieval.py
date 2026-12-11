@@ -3,7 +3,7 @@
 For each pack dir: embed the query with the pack's own model, dense KNN over
 `vec_chunks`, bm25 keyword search over `fts_chunks`, Reciprocal Rank Fusion of
 the two ranked lists, fetch the kept chunks, assemble one context block per
-pack (stylerag/blocks.py), and overwrite `last_trace.json`.
+pack (sagerag/blocks.py), and overwrite `last_trace.json`.
 
 Verified query forms (WORKING_AGREEMENT.md): dense is `WHERE embedding MATCH ?
 ORDER BY distance LIMIT ?`; keyword is `WHERE fts_chunks MATCH ? ORDER BY
@@ -25,10 +25,10 @@ from pathlib import Path
 
 import sqlite_vec
 
-from stylerag.blocks import build_block
-from stylerag.compression import cap_sentences
-from stylerag.embedding import OllamaEmbedder, SentenceTransformerEmbedder
-from stylerag.schema import connect
+from sagerag.blocks import build_block
+from sagerag.compression import cap_sentences
+from sagerag.embedding import OllamaEmbedder, SentenceTransformerEmbedder
+from sagerag.schema import connect
 
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 

@@ -6,8 +6,8 @@ budget, proving the injected tokenizer -- not a hard-coded cl100k -- drives the
 chunk boundaries. The default path (no tokenizer) is covered for non-regression
 by test_chunking.py, which calls chunk_document without a tokenizer.
 """
-from stylerag.build import DEFAULT_PROFILE, PROFILES
-from stylerag.chunking import chunk_document
+from sagerag.build import DEFAULT_PROFILE, PROFILES
+from sagerag.chunking import chunk_document
 
 
 class CharTokenizer:

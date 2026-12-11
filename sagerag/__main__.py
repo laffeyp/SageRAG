@@ -1,6 +1,6 @@
 import sys
 
-from stylerag.cli import main
+from sagerag.cli import main
 
 if __name__ == "__main__":
     sys.exit(main())

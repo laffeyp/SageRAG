@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from stylerag.signals import (
+from sagerag.signals import (
     assert_no_signal,
     assert_signal,
     dump_jsonl,
@@ -51,7 +51,7 @@ def test_extra_field_raises_strict():
 def test_optional_payload_field_is_allowed():
     # The locked 0.1 vocabulary declares no optional_payload on any tag, so the
     # allowance is exercised on the strict class directly with a one-tag schema.
-    from stylerag.signals import StrictSignalVocabulary
+    from sagerag.signals import StrictSignalVocabulary
 
     vocab = StrictSignalVocabulary(
         {"T": {"category": "c", "payload": ["a"], "optional_payload": ["b"]}}

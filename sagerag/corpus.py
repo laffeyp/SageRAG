@@ -1,4 +1,4 @@
-"""corpus.py -- the corpus manifest and `stylerag fetch` (spec: productionization §1.1-1.2).
+"""corpus.py -- the corpus manifest and `sagerag fetch` (spec: productionization §1.1-1.2).
 
 `corpus.json` at the project root is the source of truth for every pack's
 documents. `corpora/` is git-ignored and rebuilt from the manifest by
@@ -22,7 +22,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-_USER_AGENT = "stylerag-corpus-fetch"  # generic; never carries the user's identity
+_USER_AGENT = "sagerag-corpus-fetch"  # generic; never carries the user's identity
 _CHUNK = 1 << 16
 
 

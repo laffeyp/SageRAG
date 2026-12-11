@@ -8,9 +8,9 @@ topic-independent); and the style path neither embeds the query nor fuses.
 import hashlib
 import random
 
-from stylerag.build import build_pack
-from stylerag.retrieval import retrieve
-from stylerag.signals import assert_no_signal, assert_signal, new_emitter
+from sagerag.build import build_pack
+from sagerag.retrieval import retrieve
+from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 
 DIM = 768
 

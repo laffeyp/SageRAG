@@ -12,14 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from stylerag.build import build_pack
-from stylerag.embedding import (
+from sagerag.build import build_pack
+from sagerag.embedding import (
     OllamaEmbedder,
     SentenceTransformerEmbedder,
     default_embedder,
 )
-from stylerag.schema import connect
-from stylerag.signals import assert_signal, new_emitter
+from sagerag.schema import connect
+from sagerag.signals import assert_signal, new_emitter
 
 OLLAMA_URL = "http://localhost:11434"
 INSTALLED_MODEL = "embeddinggemma-2:latest"

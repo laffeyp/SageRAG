@@ -1,7 +1,7 @@
 """server.py -- the MCP stdio server (spec section 7, v1 scope).
 
 One tool, `retrieve`. `tools/list` returns it; `tools/call` resolves the named
-packs to directories through `registry.json`, runs `stylerag.retrieval.retrieve`,
+packs to directories through `registry.json`, runs `sagerag.retrieval.retrieve`,
 and returns the context blocks as one text content. No prompts, no session
 state, no resources: the client names packs in the call's `packs` argument.
 
@@ -13,7 +13,7 @@ TOOLS_LISTED per tools/list, TOOL_CALLED per tools/call of `retrieve` (followed
 by retrieve's own QUERY_RECEIVED with the same packs), SERVER_STOPPED once
 after the stream closes. The retrieve_run tags come from retrieval.py.
 
-Run: `python -m stylerag.server --signals-out PATH` (or `stylerag serve`).
+Run: `python -m sagerag.server --signals-out PATH` (or `sagerag serve`).
 """
 from __future__ import annotations
 
@@ -28,9 +28,9 @@ from mcp import types
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 
-from stylerag.build import VOCAB_VERSION
-from stylerag.retrieval import retrieve
-from stylerag.signals import dump_jsonl, new_emitter
+from sagerag.build import VOCAB_VERSION
+from sagerag.retrieval import retrieve
+from sagerag.signals import dump_jsonl, new_emitter
 
 REGISTRY_FILE = "registry.json"
 TOOL_NAME = "retrieve"
@@ -118,7 +118,7 @@ def handle_call_tool(state: ServerState, name: str, arguments: dict | None) -> l
 
 
 def build_server(state: ServerState) -> Server:
-    server = Server("stylerag")
+    server = Server("sagerag")
 
     @server.list_tools()
     async def _list_tools() -> list[types.Tool]:
@@ -148,22 +148,22 @@ async def serve(signals_out: str | None = None, registry_path=REGISTRY_FILE, emb
     em = new_emitter(max_buffer=500)  # long-lived process: bound the buffer
     if reranker is None:
         try:
-            from stylerag.reranking import default_reranker
+            from sagerag.reranking import default_reranker
             reranker = default_reranker()
         except Exception as exc:
             sys.stderr.write(
-                "stylerag: reranker unavailable, serving the un-reranked order "
+                "sagerag: reranker unavailable, serving the un-reranked order "
                 f"({type(exc).__name__}: {exc})\n"
             )
     compressor = None
     if compress_min_score is not None:
         try:
-            from stylerag.compression import default_compressor
+            from sagerag.compression import default_compressor
             compressor = default_compressor()
         except Exception as exc:
             sys.stderr.write(
-                "stylerag: compression unavailable, serving uncompressed; install "
-                "'stylerag[compress]' and run 'python -m spacy download xx_sent_ud_sm' "
+                "sagerag: compression unavailable, serving uncompressed; install "
+                "'sagerag[compress]' and run 'python -m spacy download xx_sent_ud_sm' "
                 f"({type(exc).__name__}: {exc})\n"
             )
     state = ServerState(em.emit, registry_path, embedder, reranker=reranker,
@@ -185,7 +185,7 @@ async def serve(signals_out: str | None = None, registry_path=REGISTRY_FILE, emb
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="stylerag.server")
+    parser = argparse.ArgumentParser(prog="sagerag.server")
     parser.add_argument("--signals-out", metavar="PATH")
     args = parser.parse_args(argv)
     asyncio.run(serve(args.signals_out))

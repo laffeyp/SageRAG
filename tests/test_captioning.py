@@ -17,14 +17,14 @@ from pathlib import Path
 
 import pytest
 
-from stylerag import captioning
-from stylerag.build import build_pack
-from stylerag.captioning import OllamaVLMCaptioner, StubCaptioner, default_captioner
-from stylerag.extraction import (
+from sagerag import captioning
+from sagerag.build import build_pack
+from sagerag.captioning import OllamaVLMCaptioner, StubCaptioner, default_captioner
+from sagerag.extraction import (
     DECORATIVE_CLASSES, DecorativeFigure, DoclingExtractor, ExtractResult, FigureData,
 )
-from stylerag.schema import connect
-from stylerag.signals import assert_no_signal, assert_signal, new_emitter
+from sagerag.schema import connect
+from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 
 ROOT = Path(__file__).resolve().parent.parent
 PDFS = sorted(ROOT.glob("Martin-Kleppmann*.pdf"))
@@ -117,7 +117,7 @@ def test_default_captioner_is_ollama_vlm():
 
 
 def test_module_imports_without_vision_backend():
-    src = (ROOT / "stylerag" / "captioning.py").read_text()
+    src = (ROOT / "sagerag" / "captioning.py").read_text()
     top = [l for l in src.splitlines() if l.startswith(("import ", "from "))]
     assert not any(("torch" in l or "PIL" in l or "docling" in l or "ollama" in l) for l in top)
 
@@ -221,7 +221,7 @@ def test_no_captioner_or_failing_captioner_keeps_figure_uncaptioned(tmp_path, mo
         conn.close()
 
     # captioner=None falls back to default_captioner(); patch it to None to model "none configured".
-    monkeypatch.setattr("stylerag.build.default_captioner", lambda: None)
+    monkeypatch.setattr("sagerag.build.default_captioner", lambda: None)
     em2, _, _ = _build(tmp_path / "n", FigureExtractor(), None)
     assert_signal(em2, "FIGURE_UNCAPTIONED", reason="no_captioner")
 
@@ -347,7 +347,7 @@ def test_kleppmann_figures_captioned_by_real_vlm(tmp_path):
         pytest.skip(f"Ollama unreachable or {EMBED_MODEL} not installed")
     if VLM not in models:
         pytest.skip(f"vision model {VLM} not installed (ollama pull {VLM})")
-    from stylerag.embedding import OllamaEmbedder
+    from sagerag.embedding import OllamaEmbedder
 
     src = tmp_path / "src"
     src.mkdir()

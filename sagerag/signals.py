@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any, Iterable, Union
 
-from stylerag.vendor.sdd import Signal, SignalEmitter, SignalVocabulary
+from sagerag.vendor.sdd import Signal, SignalEmitter, SignalVocabulary
 
 DEFAULT_VOCABULARY_PATH = "signals/0.5.json"
 
@@ -51,7 +51,7 @@ def _resolve(path: Union[str, Path]) -> Path:
         return root
     # Installed outside the repo: load the locked vocabulary shipped as package data.
     from importlib.resources import files
-    return Path(str(files("stylerag.vocab") / Path(path).name))
+    return Path(str(files("sagerag.vocab") / Path(path).name))
 
 
 def load_vocabulary(path: Union[str, Path] = DEFAULT_VOCABULARY_PATH) -> StrictSignalVocabulary:

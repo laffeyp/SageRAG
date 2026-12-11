@@ -6,10 +6,10 @@ compression floor prunes the returned chunk to its query-relevant sentences.
 import hashlib
 import random
 
-from stylerag.build import build_pack
-from stylerag.compression import prune_text, split_sentences
-from stylerag.retrieval import retrieve
-from stylerag.signals import new_emitter
+from sagerag.build import build_pack
+from sagerag.compression import prune_text, split_sentences
+from sagerag.retrieval import retrieve
+from sagerag.signals import new_emitter
 
 DIM = 768
 

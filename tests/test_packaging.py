@@ -8,13 +8,13 @@ the repo root holds the vocabulary (the installed-command case). The real
 import tomllib
 from pathlib import Path
 
-from stylerag import signals
+from sagerag import signals
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_packaged_vocab_matches_root():
-    assert (ROOT / "stylerag" / "vocab" / "0.5.json").read_bytes() == \
+    assert (ROOT / "sagerag" / "vocab" / "0.5.json").read_bytes() == \
            (ROOT / "signals" / "0.5.json").read_bytes()
 
 
@@ -36,6 +36,6 @@ def test_resolve_falls_back_to_packaged(tmp_path, monkeypatch):
 
 def test_pyproject_declares_the_command():
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert data["project"]["name"] == "stylerag"
-    assert data["project"]["scripts"]["stylerag"] == "stylerag.cli:main"
+    assert data["project"]["name"] == "sagerag"
+    assert data["project"]["scripts"]["sagerag"] == "sagerag.cli:main"
     assert "mcp>=1,<2" in data["project"]["dependencies"]

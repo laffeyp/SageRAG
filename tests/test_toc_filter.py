@@ -9,9 +9,9 @@ real TOC text and spares prose, and a built pack excludes the TOC page.
 import hashlib
 import random
 
-from stylerag.build import build_pack, is_toc_like
-from stylerag.schema import connect
-from stylerag.signals import new_emitter
+from sagerag.build import build_pack, is_toc_like
+from sagerag.schema import connect
+from sagerag.signals import new_emitter
 
 DIM = 768
 

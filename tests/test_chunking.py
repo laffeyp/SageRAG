@@ -1,9 +1,9 @@
-"""Tests for stylerag.chunking (sprint 003): observation contract over returned chunks."""
+"""Tests for sagerag.chunking (sprint 003): observation contract over returned chunks."""
 from __future__ import annotations
 
 import tiktoken
 
-from stylerag.chunking import Chunk, chunk_document
+from sagerag.chunking import Chunk, chunk_document
 
 ENC = tiktoken.get_encoding("cl100k_base")
 

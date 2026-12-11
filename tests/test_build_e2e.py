@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from stylerag.build import build_pack
-from stylerag.schema import connect
-from stylerag.signals import (
+from sagerag.build import build_pack
+from sagerag.schema import connect
+from sagerag.signals import (
     assert_no_signal,
     assert_signal,
     dump_jsonl,

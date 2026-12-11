@@ -60,10 +60,10 @@ def generate(model: str, prompt: str, num_predict: int = 160) -> str:
 
 
 def main() -> int:
-    from stylerag.build import build_pack
-    from stylerag.embedding import default_embedder
-    from stylerag.retrieval import retrieve
-    from stylerag.signals import new_emitter
+    from sagerag.build import build_pack
+    from sagerag.embedding import default_embedder
+    from sagerag.retrieval import retrieve
+    from sagerag.signals import new_emitter
 
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)

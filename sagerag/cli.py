@@ -1,4 +1,4 @@
-"""cli.py -- the build CLI: `stylerag add` and `stylerag build` (spec section 2).
+"""cli.py -- the build CLI: `sagerag add` and `sagerag build` (spec section 2).
 
 `add` records a source dir in `registry.json` (current directory) and emits
 SOURCE_REGISTERED; it builds nothing. `build` reads the registry, resolves an
@@ -23,14 +23,14 @@ import shutil
 import sys
 from pathlib import Path
 
-from stylerag.build import DEFAULT_PROFILE, PROFILES, build_pack, remove_source
-from stylerag.corpus import fetch_corpus, load_manifest
-from stylerag.embedding import (
+from sagerag.build import DEFAULT_PROFILE, PROFILES, build_pack, remove_source
+from sagerag.corpus import fetch_corpus, load_manifest
+from sagerag.embedding import (
     OllamaEmbedder,
     SentenceTransformerEmbedder,
     default_embedder,
 )
-from stylerag.signals import dump_jsonl, new_emitter
+from sagerag.signals import dump_jsonl, new_emitter
 
 REGISTRY_FILE = "registry.json"
 PACK_TYPES = ("knowledge", "style")
@@ -260,22 +260,22 @@ def _cmd_query(args) -> int:
         return 1
     reranker = None
     try:
-        from stylerag.reranking import default_reranker
+        from sagerag.reranking import default_reranker
         reranker = default_reranker()
     except Exception as exc:  # noqa: BLE001
-        print(f"stylerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
+        print(f"sagerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
     compress = getattr(args, "compress", None)
     sentences = getattr(args, "sentences", None)
     compressor = None
     if compress is not None:
         try:
-            from stylerag.compression import default_compressor
+            from sagerag.compression import default_compressor
             compressor = default_compressor()
         except Exception as exc:  # noqa: BLE001
-            print(f"stylerag: compression unavailable, serving uncompressed; install "
-                  f"'stylerag[compress]' and run 'python -m spacy download xx_sent_ud_sm' ({exc})",
+            print(f"sagerag: compression unavailable, serving uncompressed; install "
+                  f"'sagerag[compress]' and run 'python -m spacy download xx_sent_ud_sm' ({exc})",
                   file=sys.stderr)
-    from stylerag.retrieval import retrieve
+    from sagerag.retrieval import retrieve
 
     em = new_emitter()
 
@@ -321,7 +321,7 @@ def _cmd_repl(args) -> int:
 
     built = [n for n in registry if built_dir(n)]
     if not built:
-        print("no built packs; run `stylerag add` and `stylerag build` first", file=sys.stderr)
+        print("no built packs; run `sagerag add` and `sagerag build` first", file=sys.stderr)
         return 1
     active = args.pack if args.pack in built else built[0]
     if args.pack and args.pack not in built:
@@ -333,11 +333,11 @@ def _cmd_repl(args) -> int:
         return 1
     reranker = None
     try:
-        from stylerag.reranking import default_reranker
+        from sagerag.reranking import default_reranker
         reranker = default_reranker()
     except Exception as exc:  # noqa: BLE001
-        print(f"stylerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
-    from stylerag.retrieval import retrieve
+        print(f"sagerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
+    from sagerag.retrieval import retrieve
 
     top_m = args.top if getattr(args, "top", None) else 8
     compress = getattr(args, "compress", None)
@@ -345,14 +345,14 @@ def _cmd_repl(args) -> int:
     compressor = None
 
     def load_compressor():
-        from stylerag.compression import default_compressor
+        from sagerag.compression import default_compressor
         return default_compressor()
 
     if compress is not None:
         try:
             compressor = load_compressor()
         except Exception as exc:  # noqa: BLE001
-            print(f"stylerag: compression unavailable ({exc}); install 'stylerag[compress]'", file=sys.stderr)
+            print(f"sagerag: compression unavailable ({exc}); install 'sagerag[compress]'", file=sys.stderr)
             compress = None
 
     em = new_emitter()
@@ -406,7 +406,7 @@ def _cmd_repl(args) -> int:
                         compress = floor
                         print(f"  compression on, floor {floor}")
                     except Exception as exc:  # noqa: BLE001
-                        print(f"  compression unavailable ({exc}); install 'stylerag[compress]'")
+                        print(f"  compression unavailable ({exc}); install 'sagerag[compress]'")
             elif cmd == "sentences":
                 if arg1 is None or arg1 in ("off", "none", "0"):
                     max_sentences = None
@@ -434,7 +434,7 @@ def _cmd_repl(args) -> int:
 def _cmd_serve(args) -> int:
     import asyncio
 
-    from stylerag.server import serve  # lazy: `mcp` is needed only to serve
+    from sagerag.server import serve  # lazy: `mcp` is needed only to serve
 
     # The server reads registry.json and packs/ from the working directory. A
     # client that launches it (an MCP registration) may start it anywhere, so
@@ -446,7 +446,7 @@ def _cmd_serve(args) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="stylerag")
+    parser = argparse.ArgumentParser(prog="sagerag")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_add = sub.add_parser("add", help="register a source dir (no build)")

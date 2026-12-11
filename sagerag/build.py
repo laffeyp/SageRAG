@@ -1,9 +1,9 @@
 """build.py -- the build pipeline: one pack, end to end (spec sections 1-4).
 
 `build_pack` walks a source dir, reads and hashes each file, extracts it to Markdown through an
-injected `Extractor` (stylerag/extraction.py; a file with no extractor or a failing
+injected `Extractor` (sagerag/extraction.py; a file with no extractor or a failing
 extractor is skipped), chunks the result, embeds every chunk through an injected
-`Embedder` (stylerag/embedding.py), writes pack.db and pack.json, and emits the build_run signal
+`Embedder` (sagerag/embedding.py), writes pack.db and pack.json, and emits the build_run signal
 trace through an injected `emit` (the strict emitter's `.emit`).
 
 Both collaborators are injected. This module imports no embedding backend and
@@ -30,11 +30,11 @@ from pathlib import Path
 
 import sqlite_vec
 
-from stylerag.captioning import Captioner, default_captioner
-from stylerag.chunking import chunk_document
-from stylerag.embedding import Embedder
-from stylerag.extraction import Extractor, NoExtractor, default_extractor, page_at
-from stylerag.schema import connect, create_schema
+from sagerag.captioning import Captioner, default_captioner
+from sagerag.chunking import chunk_document
+from sagerag.embedding import Embedder
+from sagerag.extraction import Extractor, NoExtractor, default_extractor, page_at
+from sagerag.schema import connect, create_schema
 
 VOCAB_VERSION = "0.5"
 SCHEMA_VERSION = "2"  # UNIQUE(rel_path) + written meta; pre-018 packs lack the marker and rebuild fresh

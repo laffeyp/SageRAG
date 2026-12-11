@@ -20,8 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from stylerag.evalharness import score  # noqa: E402
-from stylerag.embedding import SentenceTransformerEmbedder  # noqa: E402
+from sagerag.evalharness import score  # noqa: E402
+from sagerag.embedding import SentenceTransformerEmbedder  # noqa: E402
 
 DEPTH = 200
 emb = SentenceTransformerEmbedder()

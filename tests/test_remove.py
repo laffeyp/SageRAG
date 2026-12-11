@@ -1,4 +1,4 @@
-"""test_remove.py (sprint 028): `stylerag remove` drops one document from a
+"""test_remove.py (sprint 028): `sagerag remove` drops one document from a
 built pack and `add` works at document grain. Deterministic: a stub embedder
 builds a two-document pack, no backend.
 """
@@ -8,10 +8,10 @@ import json
 import random
 from pathlib import Path
 
-from stylerag import cli
-from stylerag.build import build_pack
-from stylerag.schema import connect
-from stylerag.signals import new_emitter
+from sagerag import cli
+from sagerag.build import build_pack
+from sagerag.schema import connect
+from sagerag.signals import new_emitter
 
 DIM = 768
 
@@ -113,7 +113,7 @@ def test_query_prints_cited_block(tmp_path, monkeypatch, capsys):
     _registry(tmp_path, src)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "default_embedder", lambda: StubEmbedder())
-    import stylerag.reranking as rr
+    import sagerag.reranking as rr
     monkeypatch.setattr(rr, "default_reranker", lambda: (_ for _ in ()).throw(ImportError("no torch")))
     code = cli._cmd_query(argparse.Namespace(pack="demo", question="replication", signals_out=None))
     out = capsys.readouterr().out

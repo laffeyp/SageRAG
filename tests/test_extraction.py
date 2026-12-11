@@ -1,4 +1,4 @@
-"""Tests for stylerag/extraction.py. Unit tests never import docling; the
+"""Tests for sagerag/extraction.py. Unit tests never import docling; the
 integration test ingests the real Kleppmann PDF and skips if docling or
 Ollama is absent."""
 import json
@@ -8,17 +8,17 @@ from pathlib import Path
 
 import pytest
 
-from stylerag.build import build_pack
-from stylerag.captioning import StubCaptioner
-from stylerag.extraction import (
+from sagerag.build import build_pack
+from sagerag.captioning import StubCaptioner
+from sagerag.extraction import (
     DoclingExtractor,
     ExtractResult,
     NoExtractor,
     TextExtractor,
     default_extractor,
 )
-from stylerag.schema import connect
-from stylerag.signals import assert_no_signal, assert_signal, new_emitter
+from sagerag.schema import connect
+from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 
 ROOT = Path(__file__).resolve().parent.parent
 PDFS = sorted(ROOT.glob("Martin-Kleppmann*.pdf"))
@@ -27,7 +27,7 @@ MODEL = "embeddinggemma-2:latest"
 
 def test_module_imports_without_docling():
     # No top-level docling import in extraction.py (the import is inside extract()).
-    src = (ROOT / "stylerag" / "extraction.py").read_text()
+    src = (ROOT / "sagerag" / "extraction.py").read_text()
     top_level = [l for l in src.splitlines() if l.startswith(("import docling", "from docling"))]
     assert top_level == []
 
@@ -87,7 +87,7 @@ def test_kleppmann_pdf_ingests_through_docling(tmp_path):
         pytest.skip("Kleppmann PDF not present at repo root")
     if not _ollama_up():
         pytest.skip(f"Ollama unreachable or {MODEL} not installed")
-    from stylerag.embedding import OllamaEmbedder
+    from sagerag.embedding import OllamaEmbedder
 
     src = tmp_path / "src"
     src.mkdir()

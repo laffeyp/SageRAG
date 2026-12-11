@@ -25,19 +25,19 @@ PACKS = ROOT / "packs"
 SW = PACKS / "sw-arch.knowledge"
 
 if not (SW / "pack.db").is_file():
-    pytest.skip("sw-arch pack not built; run `stylerag fetch` and `stylerag build`", allow_module_level=True)
+    pytest.skip("sw-arch pack not built; run `sagerag fetch` and `sagerag build`", allow_module_level=True)
 
 
 @pytest.fixture(scope="module")
 def backends():
-    from stylerag.embedding import SentenceTransformerEmbedder
-    from stylerag.reranking import default_reranker
+    from sagerag.embedding import SentenceTransformerEmbedder
+    from sagerag.reranking import default_reranker
     return SentenceTransformerEmbedder(), default_reranker()
 
 
 def _rows(pack_dir, query, embedder, reranker, *, top_m=5, floor=None):
-    from stylerag.retrieval import retrieve
-    from stylerag.signals import new_emitter
+    from sagerag.retrieval import retrieve
+    from sagerag.signals import new_emitter
     res = retrieve(
         [pack_dir], query, emit=new_emitter().emit, embedder=embedder, reranker=reranker,
         trace_path=PACKS / "last_trace.json", top_m=top_m, rerank_min_score=floor,
@@ -126,9 +126,9 @@ def test_style_pack_serves_voice_on_real_backend(backends, tmp_path):
     # it: the STYLE_CONTEXT block carries the author's voice note and real
     # exemplars, and the sample does not change with the query (voice is topic-
     # independent). No style pack had ever been built before this test.
-    from stylerag.build import build_pack
-    from stylerag.retrieval import retrieve
-    from stylerag.signals import new_emitter
+    from sagerag.build import build_pack
+    from sagerag.retrieval import retrieve
+    from sagerag.signals import new_emitter
 
     emb, _ = backends
     src = tmp_path / "voice"
@@ -167,9 +167,9 @@ _COMPRESS_Q = "Which stability pattern stops calling a service after it keeps fa
 
 
 def _compress_rows(backends, query, floor):
-    from stylerag.compression import default_compressor
-    from stylerag.retrieval import retrieve
-    from stylerag.signals import new_emitter
+    from sagerag.compression import default_compressor
+    from sagerag.retrieval import retrieve
+    from sagerag.signals import new_emitter
     emb, rr = backends
     comp = default_compressor()  # the trained XProvence keep/drop head
     full = retrieve([SW], query, emit=new_emitter().emit, embedder=emb, reranker=rr,
@@ -202,8 +202,8 @@ def test_real_build_trace_is_whole(backends, tmp_path):
     # so the JSONL witness begins with BUILD_STARTED and ends with BUILD_COMPLETE
     # on a real Qwen3 build, not a stub.
     import json
-    from stylerag.build import build_pack
-    from stylerag.signals import new_emitter
+    from sagerag.build import build_pack
+    from sagerag.signals import new_emitter
 
     emb, _ = backends
     src = tmp_path / "src"
@@ -216,7 +216,7 @@ def test_real_build_trace_is_whole(backends, tmp_path):
         pack_path=tmp_path / "packs" / "t.knowledge" / "pack.db",
         emit=em.emit, embedder=emb, profile="prose",
     )
-    from stylerag.signals import dump_jsonl
+    from sagerag.signals import dump_jsonl
     dump_jsonl(em, sink)
     tags = [json.loads(line)["tag"] for line in sink.read_text().splitlines()]
     assert code == 0

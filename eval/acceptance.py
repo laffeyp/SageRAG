@@ -45,7 +45,7 @@ for pk in CANONICAL:
             "chunk_count": meta.get("chunk_count")})
 
 # 2. CLI surface
-help_text = subprocess.run([sys.executable, "-m", "stylerag", "--help"],
+help_text = subprocess.run([sys.executable, "-m", "sagerag", "--help"],
                            cwd=ROOT, capture_output=True, text=True).stdout
 cmds = ["add", "remove", "build", "packs", "fetch", "inspect", "serve"]
 record("cli_surface", all(c in help_text for c in cmds), {"found": [c for c in cmds if c in help_text]})
@@ -58,7 +58,7 @@ for pk, d in metrics["packs"].items():
     record(f"doc_recall@5>=0.85:{pk}", dr >= 0.85, {"document_recall@5": dr})
     record(f"readme_states_recall:{pk}", f"{round(dr, 2):.2f}" in readme, {"rounded": f"{round(dr, 2):.2f}"})
 
-readme_cmds = ["pip install", "stylerag add", "stylerag build", "stylerag remove", "stylerag serve"]
+readme_cmds = ["pip install", "sagerag add", "sagerag build", "sagerag remove", "sagerag serve"]
 record("readme_install_to_serve", all(c in readme for c in readme_cmds),
        {"missing": [c for c in readme_cmds if c not in readme]})
 
@@ -68,10 +68,10 @@ rt = subprocess.run([sys.executable, "-m", "pytest", "-m", "through_real", "-q"]
 record("real_backend_tests_green", rt.returncode == 0, {"returncode": rt.returncode, "tail": rt.stdout.strip().splitlines()[-1:] if rt.stdout else []})
 
 # 6. per-query served latency within budget
-from stylerag.embedding import SentenceTransformerEmbedder  # noqa: E402
-from stylerag.reranking import default_reranker  # noqa: E402
-from stylerag.retrieval import retrieve  # noqa: E402
-from stylerag.signals import new_emitter  # noqa: E402
+from sagerag.embedding import SentenceTransformerEmbedder  # noqa: E402
+from sagerag.reranking import default_reranker  # noqa: E402
+from sagerag.retrieval import retrieve  # noqa: E402
+from sagerag.signals import new_emitter  # noqa: E402
 
 pack = ROOT / "packs" / "sw-arch.knowledge"
 emb, rr = SentenceTransformerEmbedder(), default_reranker()

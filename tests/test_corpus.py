@@ -1,4 +1,4 @@
-"""test_corpus.py -- the corpus manifest and `stylerag fetch`.
+"""test_corpus.py -- the corpus manifest and `sagerag fetch`.
 
 Offline by default: the fetch-logic tests monkeypatch `corpus._download`, so the
 fast suite needs no network. One test actually fetches a Project Gutenberg text;
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from stylerag import corpus
+from sagerag import corpus
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -28,7 +28,7 @@ def _write_manifest(tmp_path: Path, packs: dict) -> Path:
 def test_project_manifest_matches_disk():
     """corpus.json is faithful to the files in corpora/: every document present
     with a matching sha256. Skipped where corpora/ is not populated (a fresh
-    clone before `stylerag fetch`)."""
+    clone before `sagerag fetch`)."""
     corpora = ROOT / "corpora"
     if not corpora.exists():
         pytest.skip("corpora/ not populated in this checkout")

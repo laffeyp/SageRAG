@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "stylerag"
+name = "sagerag"
 version = "0.1.0"
 description = "Local-first document packs served over MCP: build searchable knowledge packs from your own documents and retrieve cited context."
 license = {file = "LICENSE"}
@@ -18,16 +18,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Knowledge compression (stylerag query/serve --compress) via Provence's trained
-# head. After `pip install 'stylerag[compress]'`, also run
+# Knowledge compression (sagerag query/serve --compress) via Provence's trained
+# head. After `pip install 'sagerag[compress]'`, also run
 # `python -m spacy download xx_sent_ud_sm`; the model downloads on first use.
 compress = ["spacy>=3,<4"]
 
 [project.scripts]
-stylerag = "stylerag.cli:main"
+sagerag = "sagerag.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["stylerag*"]
+include = ["sagerag*"]
 
 [tool.setuptools.package-data]
-"stylerag.vocab" = ["*.json"]
+"sagerag.vocab" = ["*.json"]

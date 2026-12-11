@@ -20,7 +20,7 @@ The trained head keeps the answer on that same query.
 The model is CC BY-NC-ND (compatible: StyleRAG is PolyForm Noncommercial).
 Loading it runs the model repo's own code (`trust_remote_code=True`) and needs
 spacy plus the `xx_sent_ud_sm` sentence model -- the `compress` install extra
-(`pip install 'stylerag[compress]'` then `python -m spacy download xx_sent_ud_sm`).
+(`pip install 'sagerag[compress]'` then `python -m spacy download xx_sent_ud_sm`).
 """
 from __future__ import annotations
 

@@ -3,7 +3,7 @@
 Deterministic tests build a StubEmbedder knowledge pack and call the handlers
 that `build_server` registered on the low-level Server (looked up in
 `server.request_handlers`), so the decorator wiring is exercised, not just the
-helper functions. The integration test spawns `python -m stylerag.server` and
+helper functions. The integration test spawns `python -m sagerag.server` and
 drives it with the SDK's ClientSession over stdio against a tiny real-Ollama pack.
 """
 import asyncio
@@ -19,9 +19,9 @@ pytest.importorskip("mcp")
 
 from mcp import types  # noqa: E402
 
-from stylerag.embedding import OllamaEmbedder  # noqa: E402
-from stylerag.server import NO_PACK_TEXT, ServerState, build_server  # noqa: E402
-from stylerag.signals import assert_no_signal, assert_signal, new_emitter  # noqa: E402
+from sagerag.embedding import OllamaEmbedder  # noqa: E402
+from sagerag.server import NO_PACK_TEXT, ServerState, build_server  # noqa: E402
+from sagerag.signals import assert_no_signal, assert_signal, new_emitter  # noqa: E402
 from test_retrieval import KNOWLEDGE_FILES, QUERY, StubEmbedder, _build  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -193,7 +193,7 @@ def test_unknown_tool_is_an_error_and_emits_no_tool_called(kn):
 
 
 def test_server_module_emits_only_serve_tags():
-    src = (PROJECT_ROOT / "stylerag" / "server.py").read_text(encoding="utf-8")
+    src = (PROJECT_ROOT / "sagerag" / "server.py").read_text(encoding="utf-8")
     emitted = {t for t in ("SERVER_STARTED", "TOOLS_LISTED", "TOOL_CALLED", "SERVER_STOPPED") if f'"{t}"' in src}
     assert emitted == {"SERVER_STARTED", "TOOLS_LISTED", "TOOL_CALLED", "SERVER_STOPPED"}
     assert "print(" not in src
@@ -256,7 +256,7 @@ def test_real_client_session_over_stdio_through_real_server(tmp_path):
     sink = tmp_path / "signals.jsonl"
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "stylerag.server", "--signals-out", str(sink)],
+        args=["-m", "sagerag.server", "--signals-out", str(sink)],
         env={**os.environ, "PYTHONPATH": str(PROJECT_ROOT)},
         cwd=str(tmp_path),
     )

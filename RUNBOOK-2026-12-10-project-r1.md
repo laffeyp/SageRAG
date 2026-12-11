@@ -1,6 +1,6 @@
-# RUNBOOK — stylerag
+# RUNBOOK — sagerag
 
-*2026-12-10, round 1. The first runbook; no earlier round. Scope: this repository (`stylerag`). It does not override the working agreement or the method in `sdd-kit-3/`; where they differ, they win and this file is wrong, and the fix is a new round.*
+*2026-12-10, round 1. The first runbook; no earlier round. Scope: this repository (`sagerag`). It does not override the working agreement or the method in `sdd-kit-3/`; where they differ, they win and this file is wrong, and the fix is a new round.*
 
 | Owner | laffeyp |
 | --- | --- |
@@ -26,7 +26,7 @@ Read the whole of each file named here, unless a line says otherwise.
   tail -n 60 LESSONS.md                                                      # lessons about the method
   ```
 - **The current direction:** `process/planning/README.md` (the planning index) and the folders it marks open; the task cards under `process/tasks/`.
-- **The code:** `stylerag/` (the package): `cli.py`, `build.py`, `retrieval.py`, `server.py`, `extraction.py`, `chunking.py`, `embedding.py`, `reranking.py`, `schema.py`, `signals.py`, `vocab/`, `vendor/`.
+- **The code:** `sagerag/` (the package): `cli.py`, `build.py`, `retrieval.py`, `server.py`, `extraction.py`, `chunking.py`, `embedding.py`, `reranking.py`, `schema.py`, `signals.py`, `vocab/`, `vendor/`.
 - **The evaluation:** `eval/` — `run.py`, `acceptance.py`, `build_questions.py`, `check_questions.py`, `sweep.py`, `depth.py`, and the question sets and `metrics.json`.
 - **The vocabulary:** `signals/` — the locked signal tags; the live version is `signals/0.5.json`.
 
@@ -36,10 +36,10 @@ Read the whole of each file named here, unless a line says otherwise.
 
 | Surface | Path |
 | --- | --- |
-| Package | `stylerag/` |
+| Package | `sagerag/` |
 | Pack registry | `registry.json` (git-ignored, per directory) |
 | Built packs | `packs/<name>.<type>/` (git-ignored): `pack.db`, `pack.json` |
-| Source documents | `corpora/<name>/` (git-ignored; restored by `stylerag fetch`) |
+| Source documents | `corpora/<name>/` (git-ignored; restored by `sagerag fetch`) |
 | Corpus manifest | `corpus.json` |
 | Last retrieve trace | `last_trace.json` (git-ignored) |
 | Eval numbers | `eval/metrics.json`, `eval/acceptance.json` |
@@ -78,19 +78,19 @@ From the repository root, in the virtual environment. No outside service is cont
 | # | Command | Exit | Notes |
 | --- | --- | --- | --- |
 | 1 | `python -m venv .venv` | 0 | Homebrew Python 3.11+. |
-| 2 | `.venv/bin/pip install .` | 0 | Installs the `stylerag` console script and the pinned deps (`mcp<2`, `sentence-transformers`, `docling`, `pypdfium2`, `sqlite-vec`, `tiktoken`). Pulls torch. |
-| 3 | `.venv/bin/stylerag --help` | 0 | Prints `usage: stylerag [-h] {add,remove,build,packs,fetch,inspect,query,serve}`. |
-| 4 | `.venv/bin/stylerag fetch` | 0 | Restores `corpora/` from `corpus.json` and verifies each sha256. |
-| 5 | `.venv/bin/stylerag add knowledge corpora/<name> --name <name> --profile <prose\|technical\|code>` | 0 | Registers the pack in `registry.json`. |
-| 6 | `.venv/bin/stylerag build <name>` | 0 | Builds `packs/<name>.knowledge/`; exit 2 only if the pack ends empty. |
-| 7 | `.venv/bin/stylerag packs` | 0 | Lists built packs with chunk counts and build times. |
+| 2 | `.venv/bin/pip install .` | 0 | Installs the `sagerag` console script and the pinned deps (`mcp<2`, `sentence-transformers`, `docling`, `pypdfium2`, `sqlite-vec`, `tiktoken`). Pulls torch. |
+| 3 | `.venv/bin/sagerag --help` | 0 | Prints `usage: sagerag [-h] {add,remove,build,packs,fetch,inspect,query,serve}`. |
+| 4 | `.venv/bin/sagerag fetch` | 0 | Restores `corpora/` from `corpus.json` and verifies each sha256. |
+| 5 | `.venv/bin/sagerag add knowledge corpora/<name> --name <name> --profile <prose\|technical\|code>` | 0 | Registers the pack in `registry.json`. |
+| 6 | `.venv/bin/sagerag build <name>` | 0 | Builds `packs/<name>.knowledge/`; exit 2 only if the pack ends empty. |
+| 7 | `.venv/bin/sagerag packs` | 0 | Lists built packs with chunk counts and build times. |
 
-**Style packs, direct query, compression.** A style pack builds the same way with `add style <dir> --name <name> --description "<voice note>"`; retrieval serves a representative sample of its exemplars plus the note as the voice, not query-ranked. `.venv/bin/stylerag query <pack> [question]` runs the served path and prints the cited block (omit the question for a read loop); no model generates. Knowledge compression is off by default; `.venv/bin/stylerag query ... --compress FLOOR` or `serve --compress FLOOR` (0–1, try 0.3–0.5) prunes each chunk to the answer with Provence's trained head, which needs the extra: `.venv/bin/pip install 'stylerag[compress]'` then `.venv/bin/python -m spacy download xx_sent_ud_sm`.
+**Style packs, direct query, compression.** A style pack builds the same way with `add style <dir> --name <name> --description "<voice note>"`; retrieval serves a representative sample of its exemplars plus the note as the voice, not query-ranked. `.venv/bin/sagerag query <pack> [question]` runs the served path and prints the cited block (omit the question for a read loop); no model generates. Knowledge compression is off by default; `.venv/bin/sagerag query ... --compress FLOOR` or `serve --compress FLOOR` (0–1, try 0.3–0.5) prunes each chunk to the answer with Provence's trained head, which needs the extra: `.venv/bin/pip install 'sagerag[compress]'` then `.venv/bin/python -m spacy download xx_sent_ud_sm`.
 
-**Verification.** `stylerag packs` lists the pack with a non-zero chunk count. For a built pack, `chunks` equals `vec_chunks` in its `pack.db`. A single retrieve returns cited passages:
+**Verification.** `sagerag packs` lists the pack with a non-zero chunk count. For a built pack, `chunks` equals `vec_chunks` in its `pack.db`. A single retrieve returns cited passages:
 
 ```
-.venv/bin/stylerag serve &    # or drive retrieve() in-process; see Tests only
+.venv/bin/sagerag serve &    # or drive retrieve() in-process; see Tests only
 ```
 
 **Rollback.** A pack is derived output: delete `packs/<name>.knowledge/` and rebuild. The source documents stay in `corpora/`.
@@ -101,20 +101,20 @@ From the repository root, in the virtual environment. No outside service is cont
 
 ## Packaging
 
-StyleRAG is a Python package, not a signed or notarized application; there is no release-signing step. To build a distributable wheel:
+SageRAG is a Python package, not a signed or notarized application; there is no release-signing step. To build a distributable wheel:
 
 ```
 .venv/bin/pip install build
-.venv/bin/python -m build        # writes dist/stylerag-0.1.0-*.whl and .tar.gz
+.venv/bin/python -m build        # writes dist/sagerag-0.1.0-*.whl and .tar.gz
 ```
 
-`pyproject.toml` pins the dependencies and declares the `stylerag` console script. The locked vocabulary ships as package data (`stylerag/vocab/`), so an installed command finds it with no `PYTHONPATH`. What is verified: `pip install .` into a clean venv, then `stylerag --help`, `packs`, and `fetch --help` run from a non-repository directory (2026-12-09, sprint 019). The `python -m build` wheel path above is the standard command; it has not been run in this project yet, so run it before relying on it. **Rollback:** none needed; a wheel is an artifact, not an install.
+`pyproject.toml` pins the dependencies and declares the `sagerag` console script. The locked vocabulary ships as package data (`sagerag/vocab/`), so an installed command finds it with no `PYTHONPATH`. What is verified: `pip install .` into a clean venv, then `sagerag --help`, `packs`, and `fetch --help` run from a non-repository directory (2026-12-09, sprint 019). The `python -m build` wheel path above is the standard command; it has not been run in this project yet, so run it before relying on it. **Rollback:** none needed; a wheel is an artifact, not an install.
 
 ---
 
 ## Day-to-day development
 
-Run from source with `.venv/bin/python -m stylerag <command>`. Edit the package under `stylerag/`: the pipeline in `build.py`/`retrieval.py`, the adapters in `embedding.py`/`reranking.py`/`extraction.py`/`captioning.py`, the server in `server.py`, the CLI in `cli.py`. A code change needs no rebuild of a pack unless it changes chunking, embedding, or extraction, which the build detects (a profile or model change forces a fresh rebuild).
+Run from source with `.venv/bin/python -m sagerag <command>`. Edit the package under `sagerag/`: the pipeline in `build.py`/`retrieval.py`, the adapters in `embedding.py`/`reranking.py`/`extraction.py`/`captioning.py`, the server in `server.py`, the CLI in `cli.py`. A code change needs no rebuild of a pack unless it changes chunking, embedding, or extraction, which the build detects (a profile or model change forces a fresh rebuild).
 
 ---
 
@@ -142,7 +142,7 @@ Requests are recorded as task cards under `process/tasks/` before work starts, a
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `sqlite3.OperationalError: ... enable_load_extension` | Interpreter cannot load extensions (stock Python) | Use a Homebrew Python 3.11+ venv |
-| `stylerag build`: `FIGURE_UNCAPTIONED ... caption_failed` | Ollama down or the VLM model absent | Start Ollama and `ollama pull qwen2.5vl:7b`; the build continues, figures kept uncaptioned |
+| `sagerag build`: `FIGURE_UNCAPTIONED ... caption_failed` | Ollama down or the VLM model absent | Start Ollama and `ollama pull qwen2.5vl:7b`; the build continues, figures kept uncaptioned |
 | `Warning: You are sending unauthenticated requests to the HF Hub` | No `HF_TOKEN` | Harmless; set `HF_TOKEN` to raise the download rate limit |
 | A retrieve returns the fused order, not reranked, with a stderr line | torch or `sentence-transformers` absent | Install the deps; the server degrades loudly rather than crash |
 
@@ -152,16 +152,16 @@ Requests are recorded as task cards under `process/tasks/` before work starts, a
 
 ## Rollback across chapters
 
-- **A pack:** delete `packs/<name>.knowledge/` and `stylerag build <name>`; the source stays in `corpora/`.
-- **A document in a pack:** `stylerag remove <pack> <doc>`.
+- **A pack:** delete `packs/<name>.knowledge/` and `sagerag build <name>`; the source stays in `corpora/`.
+- **A document in a pack:** `sagerag remove <pack> <doc>`.
 - **Code:** `git revert <commit>`; the history is one commit per piece of work.
-- **The install:** `pip uninstall stylerag`.
+- **The install:** `pip uninstall sagerag`.
 
 ---
 
 ## Escalation
 
-Questions only the owner answers, from the method's closed list: product intent the documents do not contain; anything that spends money or needs a secret; outward-facing or irreversible acts (publishing, pushing); risk only the owner can accept. A newly found defect is recorded the same day in `LOG.md` (a `drift` or an agent-resolved entry). On a bad retrieve, read `last_trace.json` (`stylerag inspect last`) first.
+Questions only the owner answers, from the method's closed list: product intent the documents do not contain; anything that spends money or needs a secret; outward-facing or irreversible acts (publishing, pushing); risk only the owner can accept. A newly found defect is recorded the same day in `LOG.md` (a `drift` or an agent-resolved entry). On a bad retrieve, read `last_trace.json` (`sagerag inspect last`) first.
 
 ---
 

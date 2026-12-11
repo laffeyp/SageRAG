@@ -10,13 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from stylerag.blocks import build_block
-from stylerag.build import build_pack
-from stylerag.captioning import StubCaptioner
-from stylerag.extraction import ExtractResult, FigureData, TextExtractor, page_at
-from stylerag.retrieval import retrieve
-from stylerag.schema import connect
-from stylerag.signals import assert_signal, new_emitter
+from sagerag.blocks import build_block
+from sagerag.build import build_pack
+from sagerag.captioning import StubCaptioner
+from sagerag.extraction import ExtractResult, FigureData, TextExtractor, page_at
+from sagerag.retrieval import retrieve
+from sagerag.schema import connect
+from sagerag.signals import assert_signal, new_emitter
 
 ROOT = Path(__file__).resolve().parent.parent
 PDFS = sorted(ROOT.glob("Martin-Kleppmann*.pdf"))
@@ -139,7 +139,7 @@ def test_kleppmann_pages_through_real_docling(tmp_path):
     pytest.importorskip("docling")
     if not PDFS:
         pytest.skip("Kleppmann PDF not present at repo root")
-    from stylerag.extraction import DoclingExtractor
+    from sagerag.extraction import DoclingExtractor
 
     src = tmp_path / "src"
     src.mkdir()

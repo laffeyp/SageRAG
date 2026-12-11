@@ -1,4 +1,4 @@
-"""End-to-end test of the real CLI (`python -m stylerag`) by subprocess.
+"""End-to-end test of the real CLI (`python -m sagerag`) by subprocess.
 
 The build test needs a live Ollama with embeddinggemma-2:latest; it skips otherwise.
 """
@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from stylerag.cli import resolve_embedder
-from stylerag.embedding import OllamaEmbedder, SentenceTransformerEmbedder
+from sagerag.cli import resolve_embedder
+from sagerag.embedding import OllamaEmbedder, SentenceTransformerEmbedder
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures" / "knowledge"
@@ -25,7 +25,7 @@ def _cli(cwd, *args):
     env = dict(os.environ)
     env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
     return subprocess.run(
-        [sys.executable, "-m", "stylerag", *args],
+        [sys.executable, "-m", "sagerag", *args],
         cwd=cwd, env=env, capture_output=True, text=True, timeout=600,
     )
 
@@ -71,7 +71,7 @@ def test_embed_parser_ollama_splits_on_first_colon():
 
 
 def test_embed_parser_st_returns_sentence_transformer(monkeypatch):
-    import stylerag.cli as cli
+    import sagerag.cli as cli
 
     seen = {}
 
@@ -153,7 +153,7 @@ def _tags(path):
 
 
 def _built_workspace(tmp_path, monkeypatch, names=("alpha", "beta")):
-    import stylerag.cli as cli
+    import sagerag.cli as cli
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "resolve_embedder", lambda spec: _StubEmbedder())
@@ -188,7 +188,7 @@ def test_packs_lists_built_and_excludes_unbuilt(tmp_path, monkeypatch, capsys):
 
 
 def test_packs_empty_registry(tmp_path, monkeypatch, capsys):
-    import stylerag.cli as cli
+    import sagerag.cli as cli
 
     monkeypatch.chdir(tmp_path)
     sink = tmp_path / "packs.jsonl"
@@ -209,8 +209,8 @@ def test_inspect_last_absent_then_present(tmp_path, monkeypatch, capsys):
     assert [l["tag"] for l in lines] == ["TRACE_READ"]
     assert lines[0]["found"] is False
 
-    from stylerag.retrieval import retrieve
-    from stylerag.signals import new_emitter
+    from sagerag.retrieval import retrieve
+    from sagerag.signals import new_emitter
 
     em = new_emitter()
     retrieve(

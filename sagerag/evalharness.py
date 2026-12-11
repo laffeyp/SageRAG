@@ -14,8 +14,8 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from stylerag.retrieval import retrieve
-from stylerag.signals import new_emitter
+from sagerag.retrieval import retrieve
+from sagerag.signals import new_emitter
 
 
 def _phrase_rank(rows, phrase: str):

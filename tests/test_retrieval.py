@@ -25,10 +25,10 @@ import urllib.request
 
 import pytest
 
-from stylerag.build import build_pack
-from stylerag.embedding import OllamaEmbedder
-from stylerag.retrieval import fts_query, retrieve
-from stylerag.signals import assert_no_signal, assert_signal, new_emitter
+from sagerag.build import build_pack
+from sagerag.embedding import OllamaEmbedder
+from sagerag.retrieval import fts_query, retrieve
+from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 
 QUERY = "storage beta"
 MARKERS = {"alpha": [1, 0, 0, 0], "beta": [0, 1, 0, 0], "gamma": [0, 0, 1, 0], "delta": [0, 0, 0, 1]}

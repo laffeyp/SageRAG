@@ -2,7 +2,7 @@
 import pytest
 from sqlite_vec import serialize_float32
 
-from stylerag.schema import connect, create_schema
+from sagerag.schema import connect, create_schema
 
 DIM = 768
 

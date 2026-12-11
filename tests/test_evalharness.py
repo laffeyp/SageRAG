@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from stylerag.build import build_pack
-from stylerag.evalharness import score
-from stylerag.signals import new_emitter
+from sagerag.build import build_pack
+from sagerag.evalharness import score
+from sagerag.signals import new_emitter
 
 
 class StubEmbedder:
@@ -64,8 +64,8 @@ def test_metric_arithmetic_is_correct(tmp_path):
 def test_real_eval_on_writing_pack():
     import json
 
-    from stylerag.embedding import SentenceTransformerEmbedder
-    from stylerag.reranking import default_reranker
+    from sagerag.embedding import SentenceTransformerEmbedder
+    from sagerag.reranking import default_reranker
 
     root = Path(__file__).resolve().parent.parent
     pack = root / "packs" / "writing-focus.knowledge"

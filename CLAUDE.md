@@ -1,4 +1,4 @@
-# CLAUDE.md — StyleRAG
+# CLAUDE.md — SageRAG
 
 This project runs under Signal-Driven Development — the method, in `sdd-kit-3/`. The file layout follows the document-organization guide, not the kit's example layout.
 

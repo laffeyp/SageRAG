@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from stylerag.build import build_pack
-from stylerag.schema import connect
-from stylerag.signals import assert_no_signal, assert_signal, new_emitter
+from sagerag.build import build_pack
+from sagerag.schema import connect
+from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 
 
 class StubEmbedder:
@@ -148,7 +148,7 @@ def test_fresh_build_writes_meta_marker(tmp_path):
 def test_incremental_with_real_qwen3_embedder(tmp_path):
     """Real backend: a no-change rebuild embeds zero and adding one document
     embeds only that document, through the real Qwen3 embedder."""
-    from stylerag.embedding import SentenceTransformerEmbedder
+    from sagerag.embedding import SentenceTransformerEmbedder
 
     emb = SentenceTransformerEmbedder()
     src = tmp_path / "src"
