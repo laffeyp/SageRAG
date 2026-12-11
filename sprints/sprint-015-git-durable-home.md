@@ -19,7 +19,7 @@ pass_kind: architecture
 
 Put the project under git and move its source documents out of the job scratch directory, so nothing the project depends on dies when the Claude Code job is deleted. This is step 1 of `stylerag-productionization-design.md` §3 and the foundation the rest of phase 3 builds on (§1.1: source documents and built packs are permanent artifacts, never ephemeral).
 
-One concept: version control plus a durable, git-ignored home for the heavy artifacts. `git init` at the project root; a `.gitignore` that keeps the ~500 MB `.venv`, the corpora (~120 MB of PDFs and text), the built packs (SQLite vector indexes), and the machine-local state out of history; the source documents copied from `/Users/peterlaffey/.claude/jobs/61da5de4/tmp/corpus*` into a durable `corpora/`, grouped by the pack that used them; and a first commit of the code, docs, signals, sprints, and tests. No behavior-code change: `stylerag/` is committed, not edited.
+One concept: version control plus a durable, git-ignored home for the heavy artifacts. `git init` at the project root; a `.gitignore` that keeps the ~500 MB `.venv`, the corpora (~120 MB of PDFs and text), the built packs (SQLite vector indexes), and the machine-local state out of history; the source documents copied from `~/.claude/jobs/61da5de4/tmp/corpus*` into a durable `corpora/`, grouped by the pack that used them; and a first commit of the code, docs, signals, sprints, and tests. No behavior-code change: `stylerag/` is committed, not edited.
 
 Done when `git status` is clean, `.gitignore` excludes the four heavy classes, every source document lives under `corpora/` (not only under `.claude/jobs/`), and the first commit contains the code and docs but none of the ignored bytes.
 
@@ -28,7 +28,7 @@ Done when `git status` is clean, `.gitignore` excludes the four heavy classes, e
 ## prerequisites
 
 - Sprints 0, 001–014; vocabulary v0.4 locked. Phase 2 closed. Style shelved.
-- The source documents currently exist under `/Users/peterlaffey/.claude/jobs/61da5de4/tmp/corpus*` (verified 2026-12-09): `corpus/` (3 SWE PDFs), `corpus-git/progit.pdf`, `corpus-writing/elements-of-style.txt`, `corpus-writing3/` (3 writing texts), `corpus-sw10/` (10 architecture PDFs, 90 MB).
+- The source documents currently exist under `~/.claude/jobs/61da5de4/tmp/corpus*` (verified 2026-12-09): `corpus/` (3 SWE PDFs), `corpus-git/progit.pdf`, `corpus-writing/elements-of-style.txt`, `corpus-writing3/` (3 writing texts), `corpus-sw10/` (10 architecture PDFs, 90 MB).
 
 ---
 
@@ -38,7 +38,7 @@ Done when `git status` is clean, `.gitignore` excludes the four heavy classes, e
 - `stylerag-productionization-design.md` §1.1 (persistence: nothing ephemeral; corpora and packs durable but git-ignored, only the manifest committed) and §3 step 1 (the done condition for this sprint).
 - `BLACKBOARD.md ## Phase 3 roadmap` (sprint 015 line) and the `## Productionization log` entry "Changes on disk (no git repo …)".
 - The source locations listed under prerequisites.
-- `CLAUDE.md` (project) and `/Users/peterlaffey/.claude/CLAUDE.md` (global): commit messages carry no Claude attribution, no co-author trailer, no "generated with" footer, and no author-distinction phrasing.
+- `CLAUDE.md` (project) and `~/.claude/CLAUDE.md` (global): commit messages carry no Claude attribution, no co-author trailer, no "generated with" footer, and no author-distinction phrasing.
 
 ---
 

@@ -92,7 +92,7 @@ The layout is a plan drawn from the spec, not a commitment; a sprint that needs 
 
 *Per the dual contract: the Agent runs these at sprint close and reports exit codes; a failure is diagnosed, not blindly retried.*
 
-*Interpreter: `/Users/peterlaffey/stylerag/.venv/bin/python` (Homebrew Python 3.12). The python.org 3.13 build cannot load SQLite extensions; see the interpreter Decision in `BLACKBOARD.md` and the `sqlite-vec` bridge mapping.*
+*Interpreter: `~/stylerag/.venv/bin/python` (Homebrew Python 3.12). The python.org 3.13 build cannot load SQLite extensions; see the interpreter Decision in `BLACKBOARD.md` and the `sqlite-vec` bridge mapping.*
 
 - **Primary test:** `.venv/bin/python -m pytest` — expected exit 0
 - **Vocabulary parse check:** `.venv/bin/python -c "import json; json.load(open('signals/0.1.json'))"` — expected exit 0
