@@ -139,6 +139,33 @@ def test_call_retrieve_with_unbuilt_pack_is_unanswered(kn):
     assert_signal(em, "QUERY_UNANSWERED")
 
 
+class BoomEmbedder:
+    """Raises on every embed, like a backend that is down."""
+
+    model = "boom"
+    adapter = "stub"
+
+    def __call__(self, texts):
+        raise ConnectionError("embedding backend unreachable")
+
+    def embed_query(self, text):
+        raise ConnectionError("embedding backend unreachable")
+
+
+def test_call_retrieve_survives_embed_failure(kn):
+    # A query-embed failure is a clean, traced response, not a crash: the pack is
+    # skipped with QUERY_EMBED_FAILED and the run still terminates.
+    em = new_emitter()
+    state = ServerState(em.emit, kn / "registry.json", embedder=BoomEmbedder())
+    server = build_server(state)
+    res = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
+    assert not res.isError
+    assert res.content and res.content[0].type == "text"
+    assert_signal(em, "QUERY_EMBED_FAILED", pack_name="kn")
+    tags = [s.tag for s in em.snapshot()]
+    assert "RETRIEVE_COMPLETE" in tags or "QUERY_UNANSWERED" in tags
+
+
 def test_unknown_tool_is_an_error_and_emits_no_tool_called(kn):
     em, state, server = _server(kn)
     res = _call(server, "inspect", {"query": "x"})
