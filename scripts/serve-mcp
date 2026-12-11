@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Launch the StyleRAG MCP server from the repo root, whatever the caller's cwd,
+# so it finds registry.json and packs/. Registered with Claude Code via `claude mcp add`.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$here" && exec "$here/.venv/bin/stylerag" serve "$@"
