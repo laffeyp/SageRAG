@@ -1,0 +1,192 @@
+{
+  "_note": "Held-out set for the writing-focus pack (Strunk, Fowler, Quiller-Couch). Each in-corpus phrase is a verbatim span of its book's extracted text, confirmed present before any retrieval; the question is a paraphrase that does not contain the phrase. Out-of-corpus questions calibrate refusal.",
+  "pack": "writing-focus",
+  "questions": [
+    {
+      "question": "How can I make my prose more concise?",
+      "answer_doc": "elements-of-style.txt",
+      "answer_phrase": "omit needless words",
+      "in_corpus": true
+    },
+    {
+      "question": "Which voice makes writing more direct and vigorous?",
+      "answer_doc": "elements-of-style.txt",
+      "answer_phrase": "use the active voice",
+      "in_corpus": true
+    },
+    {
+      "question": "Should I say what a thing is rather than what it is not?",
+      "answer_doc": "elements-of-style.txt",
+      "answer_phrase": "put statements in positive form",
+      "in_corpus": true
+    },
+    {
+      "question": "What sort of language is most vivid: the vague and general, or the particular?",
+      "answer_doc": "elements-of-style.txt",
+      "answer_phrase": "definite, specific, concrete",
+      "in_corpus": true
+    },
+    {
+      "question": "How do I form the possessive of a name that ends in s, like Charles?",
+      "answer_doc": "elements-of-style.txt",
+      "answer_phrase": "possessive singular",
+      "in_corpus": true
+    },
+    {
+      "question": "How should ideas of equal grammatical weight be written?",
+      "answer_doc": "elements-of-style.txt",
+      "answer_phrase": "Express co-ordinate ideas in similar form",
+      "in_corpus": true
+    },
+    {
+      "question": "What fault comes from stringing clause after clause joined by 'and' or 'which'?",
+      "answer_doc": "elements-of-style.txt",
+      "answer_phrase": "Avoid a succession of loose sentences",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Strunk say about brevity and force in a sentence?",
+      "answer_doc": "elements-of-style.txt",
+      "answer_phrase": "Vigorous writing is concise",
+      "in_corpus": true
+    },
+    {
+      "question": "What should replace tame, colorless, non-committal language?",
+      "answer_doc": "elements-of-style.txt",
+      "answer_phrase": "Make definite assertions",
+      "in_corpus": true
+    },
+    {
+      "question": "When choosing vocabulary, should a writer reach for an everyday word or an exotic one?",
+      "answer_doc": "kings-english.txt",
+      "answer_phrase": "Prefer the familiar word to the far-fetched",
+      "in_corpus": true
+    },
+    {
+      "question": "Is one plain word better than a roundabout phrase?",
+      "answer_doc": "kings-english.txt",
+      "answer_phrase": "Prefer the single word",
+      "in_corpus": true
+    },
+    {
+      "question": "Between a word of Latin descent and one of Anglo-Saxon descent, which does Fowler recommend?",
+      "answer_doc": "kings-english.txt",
+      "answer_phrase": "Prefer the Saxon word to the Romance",
+      "in_corpus": true
+    },
+    {
+      "question": "Should a writer favor abstract expressions or concrete ones?",
+      "answer_doc": "kings-english.txt",
+      "answer_phrase": "Prefer the concrete word",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Fowler name the clumsy habit of swapping synonyms only to avoid repeating a word?",
+      "answer_doc": "kings-english.txt",
+      "answer_phrase": "elegant variation",
+      "in_corpus": true
+    },
+    {
+      "question": "What is Fowler's verdict on placing an adverb between 'to' and its verb?",
+      "answer_doc": "kings-english.txt",
+      "answer_phrase": "The split infinitive is an ugly thing",
+      "in_corpus": true
+    },
+    {
+      "question": "What term describes a sentence that leads the reader into the wrong reading before correcting itself?",
+      "answer_doc": "kings-english.txt",
+      "answer_phrase": "false scent",
+      "in_corpus": true
+    },
+    {
+      "question": "What does The King's English call words used mistakenly in place of similar-sounding ones?",
+      "answer_doc": "kings-english.txt",
+      "answer_phrase": "possible malaprops",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Quiller-Couch tell a writer to do with a cherished passage that does not serve the work?",
+      "answer_doc": "on-the-art-of-writing.txt",
+      "answer_phrase": "Murder your darlings",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Quiller-Couch call the touchstone of a masculine style?",
+      "answer_doc": "on-the-art-of-writing.txt",
+      "answer_phrase": "the active verb and the concrete noun",
+      "in_corpus": true
+    },
+    {
+      "question": "What phrase does Quiller-Couch use to bind a writer's character to their prose?",
+      "answer_doc": "on-the-art-of-writing.txt",
+      "answer_phrase": "the Style is the Man",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Quiller-Couch say your use of empty, abstract language reveals about your mind?",
+      "answer_doc": "on-the-art-of-writing.txt",
+      "answer_phrase": "If your language be Jargon",
+      "in_corpus": true
+    },
+    {
+      "question": "If a sentence opens with an -ing phrase, what must that phrase describe?",
+      "answer_doc": "elements-of-style.txt",
+      "answer_phrase": "7. A participial phrase at the beginning of a sentence must",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Quiller-Couch say speech must do before all else?",
+      "answer_doc": "on-the-art-of-writing.txt",
+      "answer_phrase": "first aim of speech is to be understood. The more clearly you write the",
+      "in_corpus": true
+    },
+    {
+      "question": "How should a writer arrange words that belong to one another in a sentence?",
+      "answer_doc": "elements-of-style.txt",
+      "answer_phrase": "16. Keep related words together                                  28",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Quiller-Couch promise to examine in prose writing?",
+      "answer_doc": "on-the-art-of-writing.txt",
+      "answer_phrase": "VI    ON THE CAPITAL DIFFICULTY OF PROSE",
+      "in_corpus": true
+    },
+    {
+      "question": "How does a B-tree store data on disk?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    },
+    {
+      "question": "What is a Kubernetes pod and how is it scheduled?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    },
+    {
+      "question": "How do I bake sourdough bread with a ripe starter?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    },
+    {
+      "question": "What is the circuit breaker pattern in distributed systems?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    },
+    {
+      "question": "How do I change the oil in a car engine?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    },
+    {
+      "question": "What were the main causes of the French Revolution?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    }
+  ]
+}

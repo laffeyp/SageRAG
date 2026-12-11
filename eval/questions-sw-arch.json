@@ -1,0 +1,1098 @@
+{
+  "_note": "Held-out set for the sw-arch pack (ten architecture and design books). Each in-corpus phrase is a verbatim span of its book's extracted text, confirmed present before any retrieval; the question is a paraphrase that does not contain the phrase. Out-of-corpus questions calibrate refusal.",
+  "pack": "sw-arch",
+  "questions": [
+    {
+      "question": "Which SOLID principle does Clean Architecture tie to separating code by the actors it serves?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "separation of actors based on the Single Responsibility Principle",
+      "in_corpus": true
+    },
+    {
+      "question": "Who originated the principle that software should be open for extension but closed for modification, and when?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "The Open-Closed Principle (OCP) was coined in 1988 by Bertrand Meyer",
+      "in_corpus": true
+    },
+    {
+      "question": "Which principle governs when one type may stand in for another without breaking a program?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "Barbara Liskov's famous definition of subtypes",
+      "in_corpus": true
+    },
+    {
+      "question": "Which principle warns against forcing a client to depend on methods it does not use?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "The Interface Segregation Principle (ISP)",
+      "in_corpus": true
+    },
+    {
+      "question": "Which principle says high-level policy and low-level detail should both depend on abstractions?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "the direction of the dependencies following the Dependency Inversion Principle",
+      "in_corpus": true
+    },
+    {
+      "question": "In the clean-architecture circles, which way must all source-code dependencies point?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "dependency that violates the Dependency Rule",
+      "in_corpus": true
+    },
+    {
+      "question": "Which component principle says you should depend in the direction of greater stability?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "Stable Dependencies Principle",
+      "in_corpus": true
+    },
+    {
+      "question": "Which principle ties how stable a component is to how abstract it ought to be?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "The Stable Abstractions Principle (SAP) sets up a relationship between stability and abstractness",
+      "in_corpus": true
+    },
+    {
+      "question": "Which component-cohesion principle gathers classes that change for the same reasons?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "it becomes the Common Closure Principle",
+      "in_corpus": true
+    },
+    {
+      "question": "Which component principle warns against depending on a component when you need only part of it?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "the Common Reuse Principle",
+      "in_corpus": true
+    },
+    {
+      "question": "Which principle forbids cycles in the component dependency graph?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "the Acyclic Dependencies Principle (ADP)",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern separates hard-to-test behavior from easy-to-test behavior at a boundary?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "the testable behaviors that were stripped out of the humble object",
+      "in_corpus": true
+    },
+    {
+      "question": "In Clean Architecture, how does Uncle Bob classify the choice of database relative to the architecture?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "the database is a detail",
+      "in_corpus": true
+    },
+    {
+      "question": "How does Clean Architecture regard the fact that an application reaches users through a browser?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "delivered over the web is a detail",
+      "in_corpus": true
+    },
+    {
+      "question": "What is the first principle of reusable design the Gang of Four state about coding against types?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "Program to an interface, not an implementation",
+      "in_corpus": true
+    },
+    {
+      "question": "What do the Gang of Four say to prefer over subclassing for reuse?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "Favor object composition over class inheritance",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern lets client code treat a single object and a group of objects the same way?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "Composite lets clients treat individual objects and compositions of objects uniformly",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern wraps a family of interchangeable algorithms behind one interface?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "defines a family of algorithms, encapsulates each one, and makes them interchangeable",
+      "in_corpus": true
+    },
+    {
+      "question": "Which creational pattern lets subclasses decide which concrete class to create?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "Factory Method lets a class defer instantiation to subclasses",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern provides a stand-in that controls access to another object?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "a proxy acts as a convenient surrogate or placeholder for another object",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern adds an operation over a set of objects without changing their classes?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "Represent an operation to be performed on the elements of an object structure",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern turns a request into an object so it can be queued, logged, or undone?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "Encapsulate a request as an object",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern makes an existing class work through an interface it was not built for?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "Convert the interface of a class into another interface clients expect",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern centralizes how a set of objects interact so they need not refer to each other?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "a mediator encapsulates protocols",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern captures an object's internal state so it can be restored later?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "creates and returns a memento",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call the explicit boundary within which one model applies?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "model integrity within a single BOUNDED CONTEXT",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call the translation layer that shields your model from a foreign system's model?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "CONFORMIST or ANTICORRUPTION LAYER",
+      "in_corpus": true
+    },
+    {
+      "question": "Which DDD pattern clusters objects under a single root with one consistency boundary?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "The AGGREGATE imposes an ownership",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call the document that shows how bounded contexts relate?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "always to draw the CONTEXT MAP",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call a shared subset of the model two teams agree to keep in step?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "SHARED KERNEL is difficult",
+      "in_corpus": true
+    },
+    {
+      "question": "What term does Evans use for a design that is easy to change and reason about?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "a supple design contributes to the refinement of the model",
+      "in_corpus": true
+    },
+    {
+      "question": "Which DDD pattern packages a business rule as an object you can test candidates against?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "A SPECIFICATION states a constraint on the state of another object",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call operations that return a result without changing any state?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "SIDE-EFFECT-FREE FUNCTIONS",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call the natural divisions in a domain that a supple design follows?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "The CONCEPTUAL CONTOURS emerge as the code is adapted",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call the part of the model that carries the most business value?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "no different than the CORE DOMAIN",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call a downstream team that adopts the upstream model wholesale?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "your model is a CONFORMIST",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Evans say should guide how a model is carved into packages?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "Choose MODULES that tell the story of the system",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call the choice to drop integration between two contexts entirely?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "Taking SEPARATE WAYS",
+      "in_corpus": true
+    },
+    {
+      "question": "In messaging, where does a system send a message it cannot deliver or that has expired?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "channel where expired messages are routed",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern routes a message to a destination chosen from the message's own content?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "the Content-Based Router pattern",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern converts a message from one data format to another between systems?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "a special case of the Message Translator",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern makes sure a message survives a crash and is delivered even if a party fails?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "reliable by using Guaranteed Delivery",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern cuts coupling among many applications by defining one shared data format?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "use the same Canonical Data Model",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern lets a receiver safely process the same message more than once?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "an Idempotent Receiver that correctly detects and handles duplicate messages",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern breaks one message holding many items into separate messages?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "the messages that the Splitter created",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern collects related messages and combines them into one?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "uses an Aggregator to collect the responses",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern lets several consumers share a channel so each message goes to exactly one?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "The processors act as Competing Consumers",
+      "in_corpus": true
+    },
+    {
+      "question": "What does a request message carry so the replier knows where to send its answer?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "contain a Return Address that indicates where to send the reply",
+      "in_corpus": true
+    },
+    {
+      "question": "Which router sends a message to a computed set of recipients?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "all destinations in the recipient list",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern attaches a list of steps to a message so it visits each in turn?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "The Routing Slip is most useful",
+      "in_corpus": true
+    },
+    {
+      "question": "What does a reply carry so the requestor can match it to its original request?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "store the correlation identifiers",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern discards messages that fail a criterion and passes the rest?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "a Message Filter inside the messaging infrastructure",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern is a shared backbone letting many applications talk through a common interface?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "A Message Bus requires that all of the applications",
+      "in_corpus": true
+    },
+    {
+      "question": "Which messaging pattern pairs a request message with a reply on a return channel?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "collaboration by the Request-Reply",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern ensures each object loads only once by keeping loaded objects in a map?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "found in the identity map",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern delays loading an object's data until it is actually needed?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "a problem with Lazy Load",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern moves data between objects and the database while keeping them ignorant of each other?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "locate the Data Mapper",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern gives one object that handles all the SQL for an entire table?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "pull the SQL away from the domain logic",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern defines an application's boundary with a set of coarse operations?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "Service Layer abstractions to group related operations",
+      "in_corpus": true
+    },
+    {
+      "question": "Which concurrency pattern detects a conflict only at commit time by checking a version?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "implementing Optimistic Offline Lock",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern is an object model of the domain holding both data and behavior?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "coupling from the Domain Model to other layers",
+      "in_corpus": true
+    },
+    {
+      "question": "Which web pattern funnels all requests through a single handler object?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "The Front Controller is a more complicated design",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern is a well-known object others use to find common objects and services?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "the best bet is a Registry",
+      "in_corpus": true
+    },
+    {
+      "question": "Which view pattern processes domain data element by element to produce HTML?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "Transform View in any language",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern defines an interface apart from its implementation to control dependencies?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "use Separated Interface to define an interface in one package",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern locks a group of related objects with a single lock?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "using Coarse-Grained Locks",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern is a common superclass for all the types in one layer?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "a suitable Layer Supertype",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern supplies a subclass handling a special case so callers avoid extra checks?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "an override for the special cases",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring turns a fragment of code into a named method?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "Extract Method, which takes a clump of code and turns it into its own method",
+      "in_corpus": true
+    },
+    {
+      "question": "What smell describes a method more interested in another class's data than its own?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "cases of feature envy",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring moves each branch of a type-based conditional into an overriding method?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "use Replace Conditional with Polymorphism",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Fowler call the number-one smell to hunt down and remove?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "the path to damnation by way of duplicated code",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring gathers parameters that travel together into one object?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "a civilizing dose of Introduce Parameter Object",
+      "in_corpus": true
+    },
+    {
+      "question": "What practice does Fowler say every programmer would benefit from, though it is not the book's focus?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "writing self-testing code",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring replaces a local variable holding an expression with a method?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "eliminate temporary variables with Replace Temp with Query",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring relocates a function to the class that uses it most?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "use Move Method and Move Field",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring extracts the condition and branches of a complex if into methods?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "Decompose Conditional, which entails breaking a conditional into pieces",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring stops a client from navigating through one object to reach another?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "hide this fact with Hide Delegate",
+      "in_corpus": true
+    },
+    {
+      "question": "What smell is it when one change forces many small edits scattered across classes?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "a special case of shotgun surgery",
+      "in_corpus": true
+    },
+    {
+      "question": "What smell is it when a single class changes for many unrelated reasons?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "Divergent change occurs when one class is commonly changed in different ways",
+      "in_corpus": true
+    },
+    {
+      "question": "What smell describes the same few data items appearing together in many places?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "often involve data clumps",
+      "in_corpus": true
+    },
+    {
+      "question": "What smell is it when code is made flexible for a future that never arrives?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "Speculative generality can be spotted",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring splits one class doing two jobs into two classes?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "use Extract Class",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring replaces repeated null checks with an object that does nothing?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "use Introduce Null Object",
+      "in_corpus": true
+    },
+    {
+      "question": "What smell is it when a class does little but delegate its work to another?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "just a middle man",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring deletes a delegating class so clients talk to the real object?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "use Remove Middle Man",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring returns a read-only view of a collection and adds explicit add and remove methods?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "use Encapsulate Collection",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring moves an identical method from subclasses into their superclass?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "use Pull Up Method",
+      "in_corpus": true
+    },
+    {
+      "question": "Which stability pattern trips after repeated failures and stops calling a failing service for a time?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "the next call to the circuit breaker",
+      "in_corpus": true
+    },
+    {
+      "question": "Which stability pattern isolates parts of a system so one failure cannot sink the whole?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "The Bulkheads pattern partitions capacity to preserve partial functionality",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern says a system should run a long time without manual cleanup of logs or data?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "steady state helps avoid",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern checks resources up front and rejects a doomed request at once rather than blocking?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "be sure to apply Fail Fast",
+      "in_corpus": true
+    },
+    {
+      "question": "Which technique lets a server signal a client to back off when it is overloaded?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "do not perform Handshaking",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Release It say to build so you can simulate nasty network and integration failures?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "The test harness should act like a little hacker",
+      "in_corpus": true
+    },
+    {
+      "question": "What do you call a failure in one layer that brings down the layers depending on it?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "go down in a cascading failure",
+      "in_corpus": true
+    },
+    {
+      "question": "What antipattern occurs when all request-handling threads get stuck waiting on a resource?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "becoming Blocked Threads",
+      "in_corpus": true
+    },
+    {
+      "question": "Which antipattern is worse than an outright failure because it ties up the caller's resources?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "Slow responses tend to propagate upward",
+      "in_corpus": true
+    },
+    {
+      "question": "What antipattern comes from a query returning far more rows than expected?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "Unbounded result sets are a common cause of slow responses",
+      "in_corpus": true
+    },
+    {
+      "question": "What antipattern appears when something that worked for a few nodes breaks at many?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "scaling effects will bite you",
+      "in_corpus": true
+    },
+    {
+      "question": "What resource, used well, lifts capacity by reusing expensive database connections?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "connection pools, like all resource pools",
+      "in_corpus": true
+    },
+    {
+      "question": "What antipattern is it when one server's death adds load and kills its peers one by one?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "because of Chain Reactions",
+      "in_corpus": true
+    },
+    {
+      "question": "What approach assumes failures will happen and aims to restart components fast?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "recovery-oriented computing",
+      "in_corpus": true
+    },
+    {
+      "question": "Which principle does Head First state after the duck-simulator example about building behavior?",
+      "answer_doc": "Head First Design Patterns.pdf",
+      "answer_phrase": "favor composition over inheritance",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern does Head First teach with the weather-station example notifying many displays?",
+      "answer_doc": "Head First Design Patterns.pdf",
+      "answer_phrase": "The Observer Pattern defines a one-to-many relationship between a set of objects",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern does Head First teach with the coffee-and-condiments example that wraps objects?",
+      "answer_doc": "Head First Design Patterns.pdf",
+      "answer_phrase": "The Decorator Pattern involves a set of decorator classes that are used to wrap concrete components",
+      "in_corpus": true
+    },
+    {
+      "question": "Which OO principle does Head First state about separating the parts of code that change?",
+      "answer_doc": "Head First Design Patterns.pdf",
+      "answer_phrase": "Encapsulate what varies",
+      "in_corpus": true
+    },
+    {
+      "question": "How does Head First describe two objects that work together while barely knowing each other?",
+      "answer_doc": "Head First Design Patterns.pdf",
+      "answer_phrase": "When two objects are loosely coupled, they can interact, but have very little knowledge of each other",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern does Head First introduce first, with ducks whose fly and quack behaviors are swappable?",
+      "answer_doc": "Head First Design Patterns.pdf",
+      "answer_phrase": "take the Strategy Pattern just a little further",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern does Head First teach with the pizza-store example, letting subclasses pick the product?",
+      "answer_doc": "Head First Design Patterns.pdf",
+      "answer_phrase": "the Factory Method pattern, which is a creational design pattern",
+      "in_corpus": true
+    },
+    {
+      "question": "How does Sam Newman define microservices in one sentence?",
+      "answer_doc": "Building Microservices.pdf",
+      "answer_phrase": "Microservices are small, autonomous services that work together",
+      "in_corpus": true
+    },
+    {
+      "question": "What domain concept does Building Microservices say service boundaries should follow?",
+      "answer_doc": "Building Microservices.pdf",
+      "answer_phrase": "fashioned around bounded contexts",
+      "in_corpus": true
+    },
+    {
+      "question": "Which kind of test lets a consumer state its expectations of a service so breakage is caught early?",
+      "answer_doc": "Building Microservices.pdf",
+      "answer_phrase": "using consumer-driven contracts",
+      "in_corpus": true
+    },
+    {
+      "question": "Which migration pattern gradually replaces a legacy system by intercepting its calls?",
+      "answer_doc": "Building Microservices.pdf",
+      "answer_phrase": "with a strangler you capture and intercept calls to the old system",
+      "in_corpus": true
+    },
+    {
+      "question": "Which two properties does Newman say shared-database integration destroys?",
+      "answer_doc": "Building Microservices.pdf",
+      "answer_phrase": "Strong cohesion and loose coupling",
+      "in_corpus": true
+    },
+    {
+      "question": "Which style of service interaction does Newman set against request-response orchestration?",
+      "answer_doc": "Building Microservices.pdf",
+      "answer_phrase": "event-based collaboration",
+      "in_corpus": true
+    },
+    {
+      "question": "What quality does the layered pattern provide by giving each layer one responsibility?",
+      "answer_doc": "Software Architecture Patterns.pdf",
+      "answer_phrase": "clean separation of concerns",
+      "in_corpus": true
+    },
+    {
+      "question": "What concept in the layered pattern means a change in one layer does not ripple to others?",
+      "answer_doc": "Software Architecture Patterns.pdf",
+      "answer_phrase": "layers of isolation",
+      "in_corpus": true
+    },
+    {
+      "question": "Which architecture pattern comes in a mediator form and a broker form?",
+      "answer_doc": "Software Architecture Patterns.pdf",
+      "answer_phrase": "The event-driven architecture pattern consists of two main topologies, the mediator and the broker",
+      "in_corpus": true
+    },
+    {
+      "question": "What anti-pattern is it when requests pass through layers that only forward them?",
+      "answer_doc": "Software Architecture Patterns.pdf",
+      "answer_phrase": "the architecture sinkhole anti-pattern",
+      "in_corpus": true
+    },
+    {
+      "question": "In the microkernel pattern, how might a plug-in component reach the core system?",
+      "answer_doc": "Software Architecture Patterns.pdf",
+      "answer_phrase": "the plug-in is accessed through SOAP",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Evans call the shared, rigorous language developers and domain experts build together?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "Ubiquitous Language",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call an object defined only by its attributes, with no identity of its own?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "- Entities, value objects, services, and modules",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call a documented shared language used for integration between contexts?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "Published Language",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call an interface named so its effect is plain without reading the code?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "Intention-Revealing Interfaces",
+      "in_corpus": true
+    },
+    {
+      "question": "What DDD term describes an operation whose return type matches its argument type?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "Closure of Operations",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call a needed but non-core subdomain, such as money or time zones?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "Generic Subdomains",
+      "in_corpus": true
+    },
+    {
+      "question": "Which DDD refactoring pulls the most valuable model elements into their own module?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "Segregated Core",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call the relationship where a downstream team's needs enter an upstream team's plan?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "Customer/Supplier Development Teams",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call a style where you state what you want and the framework produces behavior?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "Declarative Design",
+      "in_corpus": true
+    },
+    {
+      "question": "Which DDD integration pattern publishes a context's functionality as a protocol for others?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "8. **Open Host Service**: This is a pattern where a bounded context provides a service to other bounded contexts. It helps to support multiple clients and free teams",
+      "in_corpus": true
+    },
+    {
+      "question": "Which DDD pattern gives a collection-like interface for fetching aggregates from storage?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "model diagram, or even the all-encompassing database repository of UML. It leads us toward simplified diagrams of",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern decouples an abstraction from its implementation so the two vary independently?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "for capturing different implementations of windows. The Bridge pattern lets us maintain and enhance our logical windowing",
+      "in_corpus": true
+    },
+    {
+      "question": "Which creational pattern makes new objects by cloning an existing instance?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "Object Creational We can use the Prototype pattern to reduce the number of classes even further. We have",
+      "in_corpus": true
+    },
+    {
+      "question": "Which creational pattern separates constructing a complex object from its representation?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "- Builder (97) Separate the construction of a complex object",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern provides sequential access to a collection without exposing its internals?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "- Iterator (257) Provide a way to access the elements of an",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern defines the skeleton of an algorithm and defers some steps to subclasses?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "- Template Method (325) Define the skeleton of an algorithm in an",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern gives an interface for creating families of related objects?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "- Abstract Factory (87) Provide an interface for creating families of",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern shares many fine-grained objects to save memory?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "- Flyweight (195) Use sharing to support large numbers of",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern offers a single simplified entry point to a complex subsystem?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "implementations of a subsystem. Then clients can communicate with the subsystem through the interface of the abstract Facade class. This abstract coupling keeps clients from",
+      "in_corpus": true
+    },
+    {
+      "question": "Which channel delivers a copy of each message to every interested receiver?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "activity diagram into an integration design, we use a Publish-Subscribe Channel to implement the fork action and an Aggregator to",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern keeps a single channel carrying only one type of message?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "that the receiver understands the data's structure. Datatype Channel is the principle that all of the data on a channel has to be of the same type. This is the main reason",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern restores the correct order of messages that arrived out of sequence?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "parallel, messages can (and will) get out of order (see Resequencer.",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern coordinates a multi-step message flow from a central point?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "Using a Process Manager results in a so-called hub-and-spoke pattern of message flow (see diagram). An incoming",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern copies every message on a channel to a second channel for inspection?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "by a single subscriber. However, we can insert a Wire Tap, a simple component that consumes a message off one",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern keeps a copy of message data for later reporting without disturbing the flow?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "in to new and validated orders and store them into a Message Store. We could then query the Message Store database for",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern provides a separate channel to monitor and manage a messaging system?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "channel that carries a copy of the message as part of the Control Bus. Sending a second message in a 'fire-and-forget' mode",
+      "in_corpus": true
+    },
+    {
+      "question": "Which channel ensures exactly one receiver consumes each message?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "- This channel is used for point-to-point communication. It is connected to the content-based router and",
+      "in_corpus": true
+    },
+    {
+      "question": "What does EIP call the code connecting an application to a messaging channel?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "Bridge for your enterprise yourself. The bridge is a specialized Message Endpoint application that is a client of both messaging",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern tracks objects changed in a transaction and coordinates writing them out?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "track of data coming in or out of the database. If you don't have a Unit of Work (184), the best bet is a Registry (480) that's tied",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern puts database methods on a domain object that wraps a single table row?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "Active Record",
+      "in_corpus": true
+    },
+    {
+      "question": "Which concurrency pattern prevents conflict by locking data for the whole transaction?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "to perform an optimistic check on an item after you acquire the Pessimistic Offline Lock. You should be very sure that you have the latest",
+      "in_corpus": true
+    },
+    {
+      "question": "Which web pattern uses one handler object per page or action?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "(ASP, PHP, JSP, etc.). Using a server page usually combines the Page Controller and a Template View (350) in the same file. This",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern is an in-memory representation of tabular data, like a query result?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "times you see multiple Table Modules operating on the same Record Set (508) (Figure 9.4 ).",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern is an object acting as a gateway to a single record in a data source?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "Row Data Gateway",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern centralizes screen navigation and the flow of an application?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "Application Controller",
+      "in_corpus": true
+    },
+    {
+      "question": "Which view pattern renders a page by embedding markers in the HTML itself?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "which will lead you to a Front Controller (344) and a Template View (350).",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern carries data across a remote boundary to cut the number of calls?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "with other meanings of the term Value Object (486)). The Data Transfer Object (401) appears on both sides of the wire, so it's",
+      "in_corpus": true
+    },
+    {
+      "question": "Which PoEAA pattern hides the database behind a collection-like interface for the domain?",
+      "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
+      "answer_phrase": "Take this far enough and you can form a Repository (322) that largely hides the database from view. Any",
+      "in_corpus": true
+    },
+    {
+      "question": "Which refactoring replaces a call with the method body when the body is as clear as its name?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "Another time to use Inline Method is when you have a group of methods that seem badly factored. You can inline them all",
+      "in_corpus": true
+    },
+    {
+      "question": "What smell is a long run of getThis().getThat().getOther() calls?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "You see message chains when a client asks one object for another object,",
+      "in_corpus": true
+    },
+    {
+      "question": "What smell is a routine so long it is hard to follow and reuse?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "You have a long method that uses local variables in such a way that you cannot apply Extract Method.",
+      "in_corpus": true
+    },
+    {
+      "question": "What smell is a method that takes too many arguments?",
+      "answer_doc": "Refactoring Improving The Design Of Existing Code.pdf",
+      "answer_phrase": "This is good because long parameter lists are hard to understand, because they become",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Release It call calls to other systems, a leading source of instability?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "Integration points are the number-one killer of systems. Every single",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Release It call the recurring patterns of failure that threaten uptime?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "for this problem to amplify that way. These are the stability antipatterns. Chapter 4, Stability Antipatterns, on page 44 deals",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern puts a time limit on every call to an integration point?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "and Fail Fast patterns both address latency problems. The Timeouts pattern is useful when you need to protect your system from",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern uses messaging to break the tight link between caller and callee?",
+      "answer_doc": "Release It! Design and Deploy Production-Ready Software.pdf",
+      "answer_phrase": "integration point failures are Circuit Breaker and Decoupling Middleware.",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern pairs a minimal core with plug-in modules?",
+      "answer_doc": "Software Architecture Patterns.pdf",
+      "answer_phrase": "The microkernel architecture pattern (sometimes referred to as the plug-in",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern builds an application from small, separately deployed services?",
+      "answer_doc": "Software Architecture Patterns.pdf",
+      "answer_phrase": "using this pattern. In this case, you can embed the microservices architecture pattern in another pattern you are using (e.g.,",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern removes the central-database bottleneck using replicated in-memory data grids?",
+      "answer_doc": "Software Architecture Patterns.pdf",
+      "answer_phrase": "The space-based architecture pattern is specifically designed to address and solve",
+      "in_corpus": true
+    },
+    {
+      "question": "What does Clean Architecture say a good directory structure should shout about a system?",
+      "answer_doc": "Clean Architecture A Craftsman Guide to Software Structure and Design.pdf",
+      "answer_phrase": "Chapter 21 Screaming Architecture Conclusion",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern passes a request along a line of handlers until one handles it?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "- Chain of Responsibility (223) Avoid coupling the sender of a request to its",
+      "in_corpus": true
+    },
+    {
+      "question": "Which pattern ensures a class has just one instance with a global point of access?",
+      "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
+      "answer_phrase": "it can provide a way to access the instance. This is the Singleton pattern.",
+      "in_corpus": true
+    },
+    {
+      "question": "What does DDD call a class with no dependencies, easiest to understand and test in isolation?",
+      "answer_doc": "Domain Driven Design.pdf",
+      "answer_phrase": "- Standalone classes",
+      "in_corpus": true
+    },
+    {
+      "question": "Where does a receiver put a message it cannot process because it is malformed?",
+      "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
+      "answer_phrase": "the customer. This channel is a typical example of an Invalid Message Channel. This is example highlights the fact that the meaning",
+      "in_corpus": true
+    },
+    {
+      "question": "In event-driven architecture, which topology chains events between processors with no central orchestrator?",
+      "answer_doc": "Software Architecture Patterns.pdf",
+      "answer_phrase": "an event through a central mediator, whereas the broker topology is used when you want to chain events together",
+      "in_corpus": true
+    },
+    {
+      "question": "In event-driven architecture, which topology uses a central component to orchestrate the steps of an event?",
+      "answer_doc": "Software Architecture Patterns.pdf",
+      "answer_phrase": "two main topologies, the mediator and the broker. The mediator topology is commonly used when you need to orchestrate",
+      "in_corpus": true
+    },
+    {
+      "question": "How do I poach an egg so the white stays together?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    },
+    {
+      "question": "What is the meter of a Shakespearean sonnet?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    },
+    {
+      "question": "What exercises build grip strength for rock climbing?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    },
+    {
+      "question": "How does photosynthesis convert light into chemical energy?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    },
+    {
+      "question": "What is the best way to prune an apple tree in winter?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    },
+    {
+      "question": "Who painted the ceiling of the Sistine Chapel?",
+      "answer_doc": null,
+      "answer_phrase": null,
+      "in_corpus": false
+    }
+  ]
+}
