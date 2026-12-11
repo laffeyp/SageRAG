@@ -5,7 +5,7 @@
 | Owner | laffeyp |
 | --- | --- |
 | Last updated | 2026-12-10 |
-| Last run end to end | 2026-12-10, acceptance pass 13/13 (`eval/acceptance.py`): five packs built, full CLI, document recall@5 0.98/0.96, real suite green, latency 2.4 s |
+| Last run end to end | 2026-12-11, clean-clone usability pass from the public repo: install on Homebrew Python, every CLI command, routed retrieval, and the style voice verified end to end (earlier, 2026-12-10 acceptance pass 13/13, `eval/acceptance.py`) |
 | Scope | this repository |
 | Depends on | Ollama (figure captioning only); otherwise self-contained |
 | Method | `sdd-kit-3/` (Signal-Driven Development) |
@@ -79,11 +79,13 @@ From the repository root, in the virtual environment. No outside service is cont
 | --- | --- | --- | --- |
 | 1 | `python -m venv .venv` | 0 | Homebrew Python 3.11+. |
 | 2 | `.venv/bin/pip install .` | 0 | Installs the `stylerag` console script and the pinned deps (`mcp<2`, `sentence-transformers`, `docling`, `pypdfium2`, `sqlite-vec`, `tiktoken`). Pulls torch. |
-| 3 | `.venv/bin/stylerag --help` | 0 | Prints `usage: stylerag [-h] {add,remove,build,packs,fetch,inspect,serve}`. |
+| 3 | `.venv/bin/stylerag --help` | 0 | Prints `usage: stylerag [-h] {add,remove,build,packs,fetch,inspect,query,serve}`. |
 | 4 | `.venv/bin/stylerag fetch` | 0 | Restores `corpora/` from `corpus.json` and verifies each sha256. |
 | 5 | `.venv/bin/stylerag add knowledge corpora/<name> --name <name> --profile <prose\|technical\|code>` | 0 | Registers the pack in `registry.json`. |
 | 6 | `.venv/bin/stylerag build <name>` | 0 | Builds `packs/<name>.knowledge/`; exit 2 only if the pack ends empty. |
 | 7 | `.venv/bin/stylerag packs` | 0 | Lists built packs with chunk counts and build times. |
+
+**Style packs, direct query, compression.** A style pack builds the same way with `add style <dir> --name <name> --description "<voice note>"`; retrieval serves a representative sample of its exemplars plus the note as the voice, not query-ranked. `.venv/bin/stylerag query <pack> [question]` runs the served path and prints the cited block (omit the question for a read loop); no model generates. Knowledge compression is off by default; `.venv/bin/stylerag query ... --compress FLOOR` or `serve --compress FLOOR` (0–1, try 0.3–0.5) prunes each chunk to the answer with Provence's trained head, which needs the extra: `.venv/bin/pip install 'stylerag[compress]'` then `.venv/bin/python -m spacy download xx_sent_ud_sm`.
 
 **Verification.** `stylerag packs` lists the pack with a non-zero chunk count. For a built pack, `chunks` equals `vec_chunks` in its `pack.db`. A single retrieve returns cited passages:
 
@@ -119,8 +121,8 @@ Run from source with `.venv/bin/python -m stylerag <command>`. Edit the package 
 ## Tests only
 
 ```
-.venv/bin/python -m pytest -q -k "not through_real and not real_ollama and not kleppmann"   # fast, stub-backed; 133 passed (2026-12-10)
-.venv/bin/python -m pytest -m through_real -q                                                # real backends; 12 passed in ~82 s (2026-12-10)
+.venv/bin/python -m pytest -q -k "not through_real and not real_ollama and not kleppmann"   # fast, stub-backed; 153 passed (2026-12-11)
+.venv/bin/python -m pytest -m through_real -q                                                # real backends; 11 passed in ~51 s (2026-12-11)
 .venv/bin/python eval/run.py                                                                  # score both packs; writes eval/metrics.json
 .venv/bin/python -m pytest tests/test_served_real.py::test_answer_present_in_served_block -v  # one real gate
 ```
@@ -144,7 +146,7 @@ Requests are recorded as task cards under `process/tasks/` before work starts, a
 | `Warning: You are sending unauthenticated requests to the HF Hub` | No `HF_TOKEN` | Harmless; set `HF_TOKEN` to raise the download rate limit |
 | A retrieve returns the fused order, not reranked, with a stderr line | torch or `sentence-transformers` absent | Install the deps; the server degrades loudly rather than crash |
 
-**Known failures on the current tree (checked 2026-12-10):** none. The fast suite is 133 passed, the real suite 12 passed, the acceptance pass 13/13.
+**Known failures on the current tree (checked 2026-12-11):** none. The fast suite is 153 passed, the real-backend suite 11 passed, the acceptance pass 13/13.
 
 ---
 
