@@ -35,3 +35,23 @@ Order: 031 sets the contract; 032 and 033 build the one presentation and its kno
 ## Open question for 031
 
 Whether `pack_type` becomes a free label or is dropped from the payloads entirely. Dropping it is cleaner but loses the record of what a pack was built for; a free label keeps a hint without switching behavior. Decided in the vocabulary sprint, on the grounds, and recorded.
+
+## Test packs: a well-rounded, cross-discipline pack
+
+The packs today are single-domain. To test the commentary mode and cross-discipline transfer, assemble a mixed one:
+
+- **white** — E.B. White's essays, one writer alone.
+- **a writing book that is not *The King's English*** — Quiller-Couch's *On the Art of Writing* or Strunk's *Elements of Style*, both already fetched. *The King's English* reads strangely and is set aside.
+- **a poetry book** — a public-domain volume.
+- **the top software-architecture books** — Designing Data-Intensive Applications, Clean Code, and one more (Clean Architecture or Designing Distributed Systems).
+- **mixed** — one pack of all of the above: a writer, a craft book, poetry, and the core software books.
+
+Sourcing, plainly: the public-domain pieces (Quiller-Couch, Strunk, a Gutenberg poetry book) go in `corpus.json` and `fetch` restores them. The copyrighted ones are local files, verified by sha256, never fetched — E.B. White died in 1985, so his essays have no redistributable source, and the software books are already `local` entries. The mixed pack builds once those local files are in place. These are fixtures for the reshape; build them after sprint 033 so the commentary template presents them.
+
+## Why a mixed pack is interesting — the theory
+
+Retrieval matches by meaning, and meaning crosses domains. A single-domain pack conditions generation within its field; a mixed pack lets a query pull the nearest passage from any field, so a software question can surface a line from White on clarity, or a poem on compression. The embedding space places "omit needless words" and "keep the design simple" near each other because they share an abstraction, not a vocabulary.
+
+That is the point, not a side effect. The value of commentary on a mixed pack is the apt, surprising juxtaposition — a gloss from a different shelf — which is analogical transfer: the structural echo between fields. The sw-arch pack already shows one unprompted, where the Circuit Breaker pattern is explained through the electrical fuse. A cross-discipline corpus makes those echoes retrievable on purpose.
+
+The honest limit: similarity also produces false transfers, a surface word-match that is not apt, and a mixed pack, with more unrelated candidates, produces more of them. So the mixed pack runs higher-variance — more real hits and more noise. The small commentary dose is what makes that bearable: you read a sentence or two, take the hit, drop the miss. The format and the mode carry as much weight as the corpus.
