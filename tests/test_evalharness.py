@@ -51,6 +51,9 @@ def test_metric_arithmetic_is_correct(tmp_path):
     assert m["questions_in_corpus"] == 2
     assert m["ranks"] == [1, 2]                      # q1 -> alpha first; q2 -> alpha second
     assert m["recall_at"] == {"1": 0.5, "3": 1.0, "5": 1.0}
+    # both answers are in alpha.md; q1 puts alpha first (doc_rank 1), q2 second (doc_rank 2)
+    assert m["doc_ranks"] == [1, 2]
+    assert m["document_recall_at"] == {"1": 0.5, "3": 1.0, "5": 1.0}
     assert m["mrr"] == 0.75                           # (1/1 + 1/2) / 2
     assert abs(m["ndcg"] - 0.815) < 0.002             # (1/log2 2 + 1/log2 3) / 2
     assert m["floor_separation"]["out_of_corpus"]["max"] == 0.9
@@ -68,11 +71,12 @@ def test_real_eval_on_writing_pack():
     pack = root / "packs" / "writing-focus.knowledge"
     if not (pack / "pack.db").is_file():
         pytest.skip("writing-focus pack not built")
-    q = json.loads((root / "eval" / "questions.json").read_text(encoding="utf-8"))
+    q = json.loads((root / "eval" / "questions-writing-focus.json").read_text(encoding="utf-8"))
     emb = SentenceTransformerEmbedder()
     reranked = score(pack, q["questions"], embedder=emb, reranker=default_reranker())
     baseline = score(pack, q["questions"], embedder=emb, reranker=None)
     assert 0.0 <= reranked["recall_at"]["5"] <= 1.0
     assert reranked["questions_in_corpus"] == sum(1 for x in q["questions"] if x["in_corpus"])
-    # the reranker moves the served result (here it lowers recall@1 on this pack)
-    assert reranked["recall_at"]["1"] != baseline["recall_at"]["1"]
+    # the reranker does real work: it moves the ranking, measured by MRR, which is
+    # continuous and does not tie by chance the way a recall@k bucket can.
+    assert reranked["mrr"] != baseline["mrr"]

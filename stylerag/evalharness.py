@@ -27,6 +27,22 @@ def _phrase_rank(rows, phrase: str):
     return None
 
 
+def _doc_rank(rows, answer_doc):
+    """1-based rank of the first retrieved chunk from the answer document, or None.
+
+    The looser, model-free view: did the served top-k reach the document that
+    holds the answer, even if the chunk is not the one carrying the exact phrase.
+    """
+    if not answer_doc:
+        return None
+    import os
+    want = os.path.basename(answer_doc)
+    for i, r in enumerate(rows, 1):
+        if os.path.basename(r.get("rel_path") or "") == want:
+            return i
+    return None
+
+
 def _summary(xs):
     if not xs:
         return None
@@ -56,11 +72,12 @@ def score(pack_dir, questions, *, embedder, reranker=None,
     in_corpus = [q for q in questions if q.get("in_corpus")]
     out_corpus = [q for q in questions if not q.get("in_corpus")]
 
-    ranks, in_scores = [], []
+    ranks, doc_ranks, in_scores = [], [], []
     for q in in_corpus:
         rows = _rows_for(pack_dir, q["question"], embedder, reranker, dense_k, keyword_k, rrf_k, rerank_k, top_m)
         rank = _phrase_rank(rows, q["answer_phrase"])
         ranks.append(rank)
+        doc_ranks.append(_doc_rank(rows, q.get("answer_doc")))
         if rank is not None:  # the score of the actual answer passage
             s = rows[rank - 1].get("rerank_score")
             if s is not None:
@@ -78,14 +95,19 @@ def score(pack_dir, questions, *, embedder, reranker=None,
     def recall_at(k):
         return round(sum(1 for r in ranks if r is not None and r <= k) / n, 3) if n else 0.0
 
+    def doc_recall_at(k):
+        return round(sum(1 for r in doc_ranks if r is not None and r <= k) / n, 3) if n else 0.0
+
     mrr = round(sum((1.0 / r) for r in ranks if r) / n, 3) if n else 0.0
     ndcg = round(sum((1.0 / math.log2(r + 1)) for r in ranks if r) / n, 3) if n else 0.0
 
     return {
         "questions_in_corpus": n,
         "recall_at": {"1": recall_at(1), "3": recall_at(3), "5": recall_at(5)},
+        "document_recall_at": {"1": doc_recall_at(1), "3": doc_recall_at(3), "5": doc_recall_at(5)},
         "mrr": mrr,
         "ndcg": ndcg,
         "ranks": ranks,
+        "doc_ranks": doc_ranks,
         "floor_separation": {"in_corpus": _summary(in_scores), "out_of_corpus": _summary(out_scores)},
     }
