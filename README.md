@@ -1,10 +1,10 @@
 # StyleRAG
 
-StyleRAG turns a folder of documents into a searchable pack and serves it to a tool-using model over MCP. A pack is built as one of two kinds: a **knowledge pack** returns cited passages to answer from, a **style pack** returns a voice to write in. Add documents, build the pack, run the server; a connected model retrieves from the library and gets back either grounding fact — with the source file, page, and section cited — or a voice to match.
+StyleRAG turns a folder of documents into a searchable pack and serves it to a tool-using model over MCP. A pack is one of two kinds: a knowledge pack returns cited passages — source file, page, and section — to answer from; a style pack returns example passages to imitate. Add documents, build the pack, run the server; a connected model retrieves from the library through the `retrieve` tool.
 
 It reads PDF, EPUB, DOCX, HTML, and plain text. Tables and figure captions are kept as their own passages. A pack is a SQLite database — dense vectors plus a keyword index — and a small manifest; retrieval runs dense and keyword search together and reranks the result with a cross-encoder.
 
-A style pack holds prose whose voice is the point — a writer's essays, or a house style. It does not answer the question; it returns a representative sample of those passages plus a short written description of the voice, the same whatever the query, for a model to write in that voice rather than quote it.
+A style pack is built from example prose. It returns a sample of its passages and a written description of the voice, the same for every query. A model uses them to write in that voice; it does not quote them as fact.
 
 ## Requirements
 
