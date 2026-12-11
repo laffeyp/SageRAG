@@ -14,8 +14,10 @@ A style pack is built from example prose. It returns a sample of its passages an
 
 ## Install
 
+Requires a Homebrew Python 3.11 or later (see Requirements); the stock macOS and python.org builds cannot load `sqlite-vec`.
+
 ```
-python -m venv .venv
+python3.12 -m venv .venv
 .venv/bin/pip install .
 ```
 
