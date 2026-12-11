@@ -57,4 +57,22 @@ Prompting the vision model for Mermaid instead of prose is possible — the capt
 - **The nudge mode.** Retrieve top-1 for the turn's input, keep the single best sentence (the sentence-scorer already does this), present it under "things to consider," cited, not as fact. ~30 lines on what exists.
 - **Style sources.** Prefer non-prescriptive prose for style packs; note it in the style-pack guidance.
 
-The pull path is real and usable now. The open work is fidelity (how much of a pack is the book) and the nudge (a small, honest ambient form) — not more retrieval machinery.
+The pull path is real and usable now. The open work is fidelity (how much of a pack is the book) and the commentary mode below — not more retrieval machinery.
+
+## 7. The commentary conception
+
+The clearest reading of what a pack is for, most of the time, is commentary. The marginal notes in a philosophy volume are the model: a few sentences from the source set beside the matter at hand, trusted because they are the source's own words — not an answer, not an argument. The everyday value of a pack is that: a little real text placed next to the work.
+
+This reframes the two usages, away from "knowledge versus style":
+
+- **Targeted pull.** You know the pack and draw from it — a real question, several cited passages, substantial. You are driving. Built: the `retrieve` tool and the repl.
+- **Commentary.** The default, minimal view — a few sentences from the collection, offered as a note. Not query-ranked grounding dressed as fact; a distillation of the shelf. A ten-sentence synthesis of twenty books is useful on its own, before any question.
+
+So the split that matters is dose and presentation, not pack type. The `knowledge` and `style` labels name how a result is used downstream; they do not name the everyday thing, which is "a little commentary from your own books." The labels may not be the right top-level cut. That is open, not renamed.
+
+Presentation carries this. The minimal mode must look like commentary — a soft heading (the word, or the book's name), the sentences, the source — not "KNOWLEDGE_CONTEXT … use as fact." The current block is a pull format; commentary needs its own, and the format is part of the meaning, not decoration.
+
+Two directions follow, beside those in section 6:
+
+- **A commentary format** for the minimal mode: heading, a few sentences, the source; never "as fact."
+- **A pack's standing distillation**: a small, query-independent view of the whole collection — the ten-sentences-from-twenty-books — as the pack's default commentary, read before any question.
