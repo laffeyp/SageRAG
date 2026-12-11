@@ -39,7 +39,7 @@ stylerag serve
 
 `stylerag serve` runs an MCP server over stdio with one tool, `retrieve(query, packs)`. It returns one part per pack: a `KNOWLEDGE_CONTEXT` part to ground an answer, a `STYLE_CONTEXT` part to set the voice. Point an MCP client at the command.
 
-`--compress FLOOR` (0 to 1) on `query` or `serve` prunes each knowledge chunk to the sentences that support the answer, using Provence's trained head (`naver/xprovence-reranker-bgem3-v2`). Off by default. It needs the extra: `pip install 'stylerag[compress]'`, then `python -m spacy download xx_sent_ud_sm`. The model runs its own code on load (`trust_remote_code`) and is CC BY-NC-ND.
+`--compress FLOOR` (0 to 1) on `query` or `serve` prunes each knowledge chunk to the sentences that support the answer, using Provence's trained head (`naver/xprovence-reranker-bgem3-v2`). Off by default. It needs the extra: `pip install 'stylerag[compress]'`, then `python -m spacy download xx_sent_ud_sm`. The model runs its own code on load (`trust_remote_code`).
 
 ## Repository
 
