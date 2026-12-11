@@ -166,6 +166,25 @@ def test_call_retrieve_survives_embed_failure(kn):
     assert "RETRIEVE_COMPLETE" in tags or "QUERY_UNANSWERED" in tags
 
 
+def test_retrieve_returns_one_part_per_pack(tmp_path):
+    # Routed retrieval: each pack is its own labeled content part, not one joined
+    # string, so a client places each where it belongs.
+    _build(tmp_path, "a", "knowledge", KNOWLEDGE_FILES, StubEmbedder())
+    _build(tmp_path, "b", "knowledge", KNOWLEDGE_FILES, StubEmbedder())
+    (tmp_path / "registry.json").write_text(json.dumps({
+        "a": {"type": "knowledge", "dir": str(tmp_path / "src-a")},
+        "b": {"type": "knowledge", "dir": str(tmp_path / "src-b")},
+    }), encoding="utf-8")
+    em = new_emitter()
+    state = ServerState(em.emit, tmp_path / "registry.json", embedder=StubEmbedder())
+    server = build_server(state)
+    res = _call(server, "retrieve", {"query": QUERY, "packs": ["a", "b"]})
+    assert not res.isError
+    assert len(res.content) == 2
+    assert res.content[0].text.startswith("KNOWLEDGE_CONTEXT (pack: a)")
+    assert res.content[1].text.startswith("KNOWLEDGE_CONTEXT (pack: b)")
+
+
 def test_unknown_tool_is_an_error_and_emits_no_tool_called(kn):
     em, state, server = _server(kn)
     res = _call(server, "inspect", {"query": "x"})

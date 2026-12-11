@@ -31,7 +31,7 @@ stylerag serve
 
 `--profile` sets the chunk size for the kind of text: `prose`, `technical`, or `code`.
 
-`stylerag serve` runs an MCP server over stdio with one tool, `retrieve(query, packs)`, which returns a block of cited passages. Point an MCP client at that command.
+`stylerag serve` runs an MCP server over stdio with one tool, `retrieve(query, packs)`. It returns one labeled part per pack — a `KNOWLEDGE_CONTEXT` part to use as grounding fact, a `STYLE_CONTEXT` part to use as a voice instruction — so a client places each where it belongs rather than pasting one blob. Point an MCP client at that command.
 
 ## Repository
 

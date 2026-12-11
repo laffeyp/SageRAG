@@ -105,8 +105,13 @@ def handle_call_tool(state: ServerState, name: str, arguments: dict | None) -> l
         embedder=state.embedder, reranker=state.reranker,
         rerank_min_score=state.rerank_min_score, trace_path=state.trace_path,
     )
-    text = "\n\n".join(result.blocks) or NO_PACK_TEXT
-    return [types.TextContent(type="text", text=text)]
+    # One content part per pack, not one joined string, so a client can place
+    # each part where it belongs: a KNOWLEDGE_CONTEXT part as grounding/reference,
+    # a STYLE_CONTEXT part as a system/voice instruction. Each part's header names
+    # its kind. Empty result keeps the single no-pack reply.
+    if result.blocks:
+        return [types.TextContent(type="text", text=b) for b in result.blocks]
+    return [types.TextContent(type="text", text=NO_PACK_TEXT)]
 
 
 def build_server(state: ServerState) -> Server:
