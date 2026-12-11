@@ -351,7 +351,7 @@ def _cmd_repl(args) -> int:
 
     em = new_emitter()
     print(f"packs: {', '.join(built)}", file=sys.stderr)
-    print("query a line; ':name' switch pack, ':top N' count, ':compress FLOOR|off', ':packs', ':q' quit",
+    print("query a line; commands: :name  :top N  :compress FLOOR|off (0-1, higher keeps fewer)  :packs  :q",
           file=sys.stderr)
     while True:
         try:
@@ -371,7 +371,7 @@ def _cmd_repl(args) -> int:
             if cmd in ("packs", "p", ""):
                 print("  " + "  ".join(built))
             elif cmd in ("help", "h", "?"):
-                print("  ':name' switch pack, ':top N' count, ':compress FLOOR|off', ':packs', ':q' quit")
+                print("  :name switch pack  |  :top N results  |  :compress FLOOR|off (0-1, higher keeps fewer)  |  :packs  |  :q quit")
             elif cmd == "top" and arg1 and arg1.isdigit():
                 top_m = int(arg1)
                 print(f"  top_m = {top_m}")
