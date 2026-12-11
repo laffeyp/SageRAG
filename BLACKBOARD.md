@@ -194,6 +194,8 @@
 
 *Agent appends one entry per sprint close. Append-only.*
 
+- **Housekeeping (2026-12-10).** Grouped the project's loose root papers under `docs/` (`spec/` with round 1 in `superseded/`, `productionization/` holding the plan, design, review, and observation plan); names unchanged, moved with `git mv`, map in `docs/README.md`; CLAUDE.md updated to the new spec paths. Untracked the setuptools `build/` output (git-ignored). Code, `signals/`, `sprints/`, tests, and configs stayed where programs and the kit read them.
+
 - **Sprint 030 (2026-12-10).** Acceptance pass (`eval/acceptance.py` -> `eval/acceptance.json`): PASS 13/13 — five packs built, full CLI, document recall@5 0.98/0.96 over the 0.85 bar, README numbers matching, real-backend suite green, latency 2.4s. Phase 3 closes on a passing bar. One over-strict page-provenance assertion (1/567 boundary disagreement at 700 tokens) loosened before the pass was declared.
 
 - **Sprint 029 (2026-12-10).** `README.md` (install to served query, measured recalls and latency, profiles, refusal-floor knob; no attribution) and a served error-path test (`QUERY_EMBED_FAILED` returns cleanly). Fast suite 133.
