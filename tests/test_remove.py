@@ -108,6 +108,25 @@ def test_remove_unknown_document_returns_1_and_changes_nothing(tmp_path, monkeyp
     assert after == before and after_vec == before_vec
 
 
+def test_query_prints_cited_block(tmp_path, monkeypatch, capsys):
+    src, pack_db = _build_two_doc(tmp_path)
+    _registry(tmp_path, src)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "default_embedder", lambda: StubEmbedder())
+    import stylerag.reranking as rr
+    monkeypatch.setattr(rr, "default_reranker", lambda: (_ for _ in ()).throw(ImportError("no torch")))
+    code = cli._cmd_query(argparse.Namespace(pack="demo", question="replication", signals_out=None))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "KNOWLEDGE_CONTEXT (pack: demo)" in out   # the pack answered, cited, no model
+
+
+def test_query_unknown_pack_returns_1(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "registry.json").write_text("{}", encoding="utf-8")
+    assert cli._cmd_query(argparse.Namespace(pack="nope", question="x", signals_out=None)) == 1
+
+
 def test_add_file_is_document_grain(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     doc = tmp_path / "essay.md"

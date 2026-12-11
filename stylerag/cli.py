@@ -230,6 +230,55 @@ def _cmd_inspect(args) -> int:
     return 0
 
 
+def _cmd_query(args) -> int:
+    """Query one built pack and print the cited result. Talks to the pack
+    directly: it runs the served path (embed, hybrid search, rerank) and prints
+    the block a person reads. The runtime calls no generation model. With no
+    question, it opens a read loop over the pack until a blank line or EOF.
+    """
+    registry = _read_registry()
+    if args.pack not in registry:
+        print(f"error: unknown pack name: {args.pack}", file=sys.stderr)
+        return 1
+    entry = registry[args.pack]
+    pack_dir = Path("packs") / f"{args.pack}.{entry['type']}"
+    if not (pack_dir / "pack.db").is_file():
+        print(f"error: pack not built: {args.pack}", file=sys.stderr)
+        return 1
+    try:
+        embedder = default_embedder()
+    except Exception as exc:  # noqa: BLE001 - surface a clean error, not a stack trace
+        print(f"error: embedder unavailable: {exc}", file=sys.stderr)
+        return 1
+    reranker = None
+    try:
+        from stylerag.reranking import default_reranker
+        reranker = default_reranker()
+    except Exception as exc:  # noqa: BLE001
+        print(f"stylerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
+    from stylerag.retrieval import retrieve
+
+    em = new_emitter()
+
+    def run(question: str) -> None:
+        res = retrieve([pack_dir], question, emit=em.emit, embedder=embedder,
+                       reranker=reranker, trace_path=Path("last_trace.json"))
+        print("\n\n".join(res.blocks) or "(no relevant passage found in this pack)")
+
+    if args.question is not None:
+        run(args.question)
+    else:
+        print(f"querying {args.pack}; a blank line or Ctrl-D quits", file=sys.stderr)
+        for line in sys.stdin:
+            q = line.strip()
+            if not q:
+                break
+            run(q)
+    if args.signals_out:
+        dump_jsonl(em, args.signals_out)
+    return 0
+
+
 def _cmd_serve(args) -> int:
     import asyncio
 
@@ -278,6 +327,12 @@ def main(argv=None) -> int:
     p_inspect.add_argument("--trace-path", default="last_trace.json", metavar="PATH")
     p_inspect.add_argument("--signals-out", metavar="PATH")
     p_inspect.set_defaults(func=_cmd_inspect)
+
+    p_query = sub.add_parser("query", help="query a built pack and print the cited result")
+    p_query.add_argument("pack")
+    p_query.add_argument("question", nargs="?", help="omit to open a read loop over the pack")
+    p_query.add_argument("--signals-out", metavar="PATH")
+    p_query.set_defaults(func=_cmd_query)
 
     p_serve = sub.add_parser("serve", help="run the MCP stdio server (stdout is the protocol)")
     p_serve.add_argument("--signals-out", metavar="PATH")

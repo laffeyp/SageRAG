@@ -26,8 +26,11 @@ stylerag add knowledge path/to/docs --name mydocs --profile technical
 stylerag build mydocs
 stylerag packs
 stylerag remove mydocs old.pdf
+stylerag query mydocs "your question"
 stylerag serve
 ```
+
+`stylerag query` talks to a pack directly: it retrieves and prints the cited passages, no model in the loop. With no question it opens a read loop over the pack.
 
 `--profile` sets the chunk size for the kind of text: `prose`, `technical`, or `code`.
 
