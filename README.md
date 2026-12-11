@@ -20,6 +20,13 @@ python3.12 -m venv .venv
 
 Run StyleRAG from the `stylerag` directory, where it keeps your packs.
 
+Knowledge compression (the `--compress` flag) needs two more installs:
+
+```
+.venv/bin/pip install '.[compress]'
+.venv/bin/python -m spacy download xx_sent_ud_sm
+```
+
 ## Use
 
 Point StyleRAG at a folder of documents — one file or a thousand, in PDF, EPUB, DOCX, HTML, or plain text — and name the pack:
@@ -74,12 +81,7 @@ claude mcp add stylerag -- /path/to/stylerag/.venv/bin/stylerag serve --dir /pat
 
 The model then calls `retrieve` against your packs by name.
 
-To trim each knowledge passage, pass `--compress FLOOR` (0 to 1) to `query` or `serve`. It scores every sentence of a passage against the question with a trained reranker and keeps the ones scoring above FLOOR. It needs one more install:
-
-```
-.venv/bin/pip install '.[compress]'
-.venv/bin/python -m spacy download xx_sent_ud_sm
-```
+To trim each knowledge passage, pass `--compress FLOOR` (0 to 1) to `query` or `serve`. It scores every sentence of a passage against the question with a trained reranker and keeps the ones scoring above FLOOR. It uses the compression extra from Install.
 
 ## License
 
