@@ -1,16 +1,16 @@
 # StyleRAG
 
-StyleRAG turns a folder of documents into a searchable pack and serves it to a tool-using model over MCP. A pack is one of two kinds: a knowledge pack returns cited passages — source file, page, and section — to answer from; a style pack returns example passages to imitate. Add documents, build the pack, run the server; a connected model retrieves from the library through the `retrieve` tool.
+StyleRAG turns a folder of documents into a searchable pack and serves it to a tool-using model over MCP. A pack is one of two kinds: a knowledge pack returns cited passages — source file, page, and section — to answer from; a style pack returns example passages to imitate.
 
-It reads PDF, EPUB, DOCX, HTML, and plain text. Tables and figure captions are kept as their own passages. A pack is a SQLite database — dense vectors plus a keyword index — and a small manifest; retrieval runs dense and keyword search together and reranks the result with a cross-encoder.
+It reads PDF, EPUB, DOCX, HTML, and plain text. Tables and figure captions become their own passages. A pack is a SQLite database — dense vectors and a keyword index — with a small manifest; retrieval runs dense and keyword search together and reranks the result with a cross-encoder.
 
-A style pack is built from example prose. It returns a sample of its passages and a written description of the voice, the same for every query. A model uses them to write in that voice; it does not quote them as fact.
+A style pack is built from example prose. It returns a sample of its passages and a written description of the voice, the same for every query, and a model writes in that voice instead of quoting it.
 
 ## Requirements
 
 - Python 3.11 or later from Homebrew. The stock macOS and python.org builds cannot load the `sqlite-vec` extension.
 - The embedder and reranker run in process through `sentence-transformers`, which pulls torch.
-- Ollama, only if you want figures in PDFs captioned.
+- Ollama, only to caption figures in PDFs.
 
 ## Install
 
@@ -19,51 +19,41 @@ python -m venv .venv
 .venv/bin/pip install .
 ```
 
-This installs the `stylerag` command. It operates on the directory you run it in.
+The `stylerag` command operates on the directory it runs in.
 
 ## Use
 
 ```
 stylerag add knowledge path/to/docs --name mydocs --profile technical
+stylerag add style path/to/prose --name myvoice --description "short, plain, active voice"
 stylerag build mydocs
 stylerag packs
-stylerag remove mydocs old.pdf
 stylerag query mydocs "your question"
+stylerag remove mydocs old.pdf
 stylerag serve
 ```
 
-`stylerag query` talks to a pack directly: it retrieves and prints the cited passages, no model in the loop. With no question it opens a read loop over the pack.
+`stylerag query` retrieves and prints the cited passages; it does not generate. With no question it reads questions from stdin until a blank line.
 
 `--profile` sets the chunk size for the kind of text: `prose`, `technical`, or `code`.
 
-`stylerag serve` runs an MCP server over stdio with one tool, `retrieve(query, packs)`. It returns one labeled part per pack — a `KNOWLEDGE_CONTEXT` part to use as grounding fact, a `STYLE_CONTEXT` part to use as a voice instruction — so a client places each where it belongs rather than pasting one blob. Point an MCP client at that command.
+`stylerag serve` runs an MCP server over stdio with one tool, `retrieve(query, packs)`. It returns one part per pack: a `KNOWLEDGE_CONTEXT` part to ground an answer, a `STYLE_CONTEXT` part to set the voice. Point an MCP client at the command.
 
-Knowledge retrieval can prune each returned chunk to the sentences that support the answer — Provence's trained keep/drop head (`naver/xprovence-reranker-bgem3-v2`), via `stylerag query --compress FLOOR` or `stylerag serve --compress FLOOR` (0 to 1; 0.3 conservative, 0.7 aggressive). Off by default. It needs the `compress` extra: `pip install 'stylerag[compress]'`, then `python -m spacy download xx_sent_ud_sm`; the model downloads on first use and runs its own code (`trust_remote_code`). The model is CC BY-NC-ND, which fits StyleRAG's noncommercial license.
-
-## Any folder, two views
-
-A pack's type is how you build it, not what the texts are. Build a folder as `knowledge` to pull cited fact, as `style` to pull the voice, or both — the same documents under `name.knowledge` and `name.style`.
-
-## Three ways to use a pack
-
-- **Context hook.** A host sends the user's input to StyleRAG and passes the returned passages to the model with it — retrieval every turn, automatic. Traditional RAG.
-- **Retrieval tool.** The model calls `retrieve` when it decides it needs context. This is what `stylerag serve` exposes over MCP.
-- **Direct query.** `stylerag query` returns the cited passages to a person, or to a model given it as a tool — no generation in the loop.
+`--compress FLOOR` (0 to 1) on `query` or `serve` prunes each knowledge chunk to the sentences that support the answer, using Provence's trained head (`naver/xprovence-reranker-bgem3-v2`). Off by default. It needs the extra: `pip install 'stylerag[compress]'`, then `python -m spacy download xx_sent_ud_sm`. The model runs its own code on load (`trust_remote_code`) and is CC BY-NC-ND.
 
 ## Repository
 
-`RUNBOOK-2026-12-10-project-r1.md` at the root builds, tests, serves, and recovers the project.
+`RUNBOOK-2026-12-10-project-r1.md` builds, tests, serves, and recovers the project.
 
 | Path | What it is |
 | --- | --- |
 | `stylerag/` | the package: CLI, build pipeline, retrieval, the MCP server, and the swappable extractor, embedder, reranker, and captioner adapters |
 | `signals/` | the locked signal vocabulary the code emits against |
 | `tests/` | the test suite; `-m through_real` runs the real backends |
-| `eval/` | the held-out question set and the scoring, sweep, and acceptance scripts |
-| `process/` | planning documents and the task cards (the sprints) |
+| `eval/` | the held-out question set and the scoring and acceptance scripts |
+| `process/` | planning documents and task cards |
 | `corpus.json` | the document manifest `stylerag fetch` restores `corpora/` from |
 
 ## License
 
 PolyForm Noncommercial 1.0.0; see `LICENSE`.
-
