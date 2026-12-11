@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
@@ -51,6 +52,18 @@ PROFILES = {
     "code": {"target": 200, "overlap": 0.0},
 }
 DEFAULT_PROFILE = "technical"
+
+# A table-of-contents page extracts as dot-leader runs before page numbers
+# ("5.2 Circuit Breaker . . . . . 115"). Indexed as a chunk, such a page ranks as
+# an answer because it names the topic, pushing the real passage down. Three or
+# more dot-leader runs marks the page as contents; normal prose has essentially
+# none, so the filter drops front-matter without touching real text.
+_DOT_LEADER = re.compile(r"(?:\.\s*){4,}")
+
+
+def is_toc_like(text: str) -> bool:
+    """True when a chunk is table-of-contents boilerplate, not content."""
+    return len(_DOT_LEADER.findall(text)) >= 3
 
 
 @dataclass
@@ -351,6 +364,7 @@ def build_pack(
             result.markdown, target_tokens=target_tokens, overlap=overlap,
             markdown=True, tokenizer=chunk_tokenizer,
         )
+        chunks = [ch for ch in chunks if not is_toc_like(ch.text)]  # drop TOC/front-matter pages
         items = [
             _Item(
                 ch.text, ch.char_start, ch.char_end, ch.section, "paragraph", None,

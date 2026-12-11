@@ -263,8 +263,9 @@ def _cmd_query(args) -> int:
         reranker = default_reranker()
     except Exception as exc:  # noqa: BLE001
         print(f"stylerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
+    compress = getattr(args, "compress", None)
     compressor = None
-    if args.compress is not None:
+    if compress is not None:
         try:
             from stylerag.compression import default_compressor
             compressor = default_compressor()
@@ -279,7 +280,7 @@ def _cmd_query(args) -> int:
     def run(question: str) -> None:
         res = retrieve([pack_dir], question, emit=em.emit, embedder=embedder,
                        reranker=reranker, compressor=compressor,
-                       compress_min_score=args.compress, trace_path=Path("last_trace.json"))
+                       compress_min_score=compress, trace_path=Path("last_trace.json"))
         print("\n\n".join(res.blocks) or "(no relevant passage found in this pack)")
 
     if args.question is not None:
@@ -301,7 +302,7 @@ def _cmd_serve(args) -> int:
 
     from stylerag.server import serve  # lazy: `mcp` is needed only to serve
 
-    asyncio.run(serve(args.signals_out, compress_min_score=args.compress))
+    asyncio.run(serve(args.signals_out, compress_min_score=getattr(args, "compress", None)))
     return 0
 
 
