@@ -1,0 +1,123 @@
+{
+  "embedder": "Qwen/Qwen3-Embedding-0.6B",
+  "reranker": "BAAI/bge-reranker-v2-m3",
+  "measured_at": "2026-12-10T20:39:00Z",
+  "configs": {
+    "sw-arch": [
+      {
+        "dense_k": 30,
+        "keyword_k": 30,
+        "rrf_k": 60,
+        "rerank_k": 30,
+        "recall_at": {
+          "1": 0.17,
+          "3": 0.33,
+          "5": 0.409
+        },
+        "mrr": 0.27,
+        "ndcg": 0.332,
+        "n": 176
+      },
+      {
+        "dense_k": 60,
+        "keyword_k": 60,
+        "rrf_k": 60,
+        "rerank_k": 60,
+        "recall_at": {
+          "1": 0.17,
+          "3": 0.312,
+          "5": 0.409
+        },
+        "mrr": 0.267,
+        "ndcg": 0.328,
+        "n": 176
+      },
+      {
+        "dense_k": 100,
+        "keyword_k": 100,
+        "rrf_k": 60,
+        "rerank_k": 100,
+        "recall_at": {
+          "1": 0.17,
+          "3": 0.312,
+          "5": 0.409
+        },
+        "mrr": 0.265,
+        "ndcg": 0.324,
+        "n": 176
+      },
+      {
+        "dense_k": 100,
+        "keyword_k": 100,
+        "rrf_k": 60,
+        "rerank_k": 30,
+        "recall_at": {
+          "1": 0.176,
+          "3": 0.33,
+          "5": 0.409
+        },
+        "mrr": 0.271,
+        "ndcg": 0.328,
+        "n": 176
+      }
+    ],
+    "writing-focus": [
+      {
+        "dense_k": 30,
+        "keyword_k": 30,
+        "rrf_k": 60,
+        "rerank_k": 30,
+        "recall_at": {
+          "1": 0.4,
+          "3": 0.56,
+          "5": 0.68
+        },
+        "mrr": 0.497,
+        "ndcg": 0.542,
+        "n": 25
+      },
+      {
+        "dense_k": 60,
+        "keyword_k": 60,
+        "rrf_k": 60,
+        "rerank_k": 60,
+        "recall_at": {
+          "1": 0.4,
+          "3": 0.56,
+          "5": 0.68
+        },
+        "mrr": 0.488,
+        "ndcg": 0.535,
+        "n": 25
+      },
+      {
+        "dense_k": 100,
+        "keyword_k": 100,
+        "rrf_k": 60,
+        "rerank_k": 100,
+        "recall_at": {
+          "1": 0.4,
+          "3": 0.52,
+          "5": 0.64
+        },
+        "mrr": 0.481,
+        "ndcg": 0.529,
+        "n": 25
+      },
+      {
+        "dense_k": 100,
+        "keyword_k": 100,
+        "rrf_k": 60,
+        "rerank_k": 30,
+        "recall_at": {
+          "1": 0.4,
+          "3": 0.56,
+          "5": 0.64
+        },
+        "mrr": 0.495,
+        "ndcg": 0.549,
+        "n": 25
+      }
+    ]
+  }
+}
