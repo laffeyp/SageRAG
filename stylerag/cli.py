@@ -298,6 +298,75 @@ def _cmd_query(args) -> int:
     return 0
 
 
+def _cmd_repl(args) -> int:
+    """A read loop over the built packs. Type a line to retrieve against the
+    active pack; `:name` switches pack, `:packs` lists them, `:q` or Ctrl-D
+    quits. The embedder and reranker load once and are reused, so every query
+    after the first is fast. No model generates; the loop prints the cited
+    passages, and switching packs is immediate.
+    """
+    registry = _read_registry()
+
+    def built_dir(name):
+        entry = registry.get(name)
+        if entry is None:
+            return None
+        d = Path("packs") / f"{name}.{entry['type']}"
+        return d if (d / "pack.db").is_file() else None
+
+    built = [n for n in registry if built_dir(n)]
+    if not built:
+        print("no built packs; run `stylerag add` and `stylerag build` first", file=sys.stderr)
+        return 1
+    active = args.pack if args.pack in built else built[0]
+    if args.pack and args.pack not in built:
+        print(f"pack not built: {args.pack}; starting on {active}", file=sys.stderr)
+    try:
+        embedder = default_embedder()
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: embedder unavailable: {exc}", file=sys.stderr)
+        return 1
+    reranker = None
+    try:
+        from stylerag.reranking import default_reranker
+        reranker = default_reranker()
+    except Exception as exc:  # noqa: BLE001
+        print(f"stylerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
+    from stylerag.retrieval import retrieve
+
+    em = new_emitter()
+    print(f"packs: {', '.join(built)}", file=sys.stderr)
+    print("type a query; ':name' switches pack, ':packs' lists, ':q' or Ctrl-D quits", file=sys.stderr)
+    while True:
+        try:
+            line = input(f"{active}> ")
+        except EOFError:
+            print()
+            break
+        q = line.strip()
+        if not q:
+            continue
+        if q.startswith(":"):
+            cmd = q[1:].strip()
+            if cmd in ("q", "quit", "exit"):
+                break
+            if cmd in ("packs", "p", ""):
+                print("  " + "  ".join(built))
+            elif cmd in ("help", "h", "?"):
+                print("  ':name' switch pack, ':packs' list, ':q' quit; anything else is a query")
+            elif cmd in built:
+                active = cmd
+            else:
+                print(f"  no built pack: {cmd} (have: {', '.join(built)})")
+            continue
+        res = retrieve([built_dir(active)], q, emit=em.emit, embedder=embedder,
+                       reranker=reranker, trace_path=Path("last_trace.json"), top_m=5)
+        print("\n\n".join(res.blocks) or "(no relevant passage found)")
+    if args.signals_out:
+        dump_jsonl(em, args.signals_out)
+    return 0
+
+
 def _cmd_serve(args) -> int:
     import asyncio
 
@@ -363,6 +432,11 @@ def main(argv=None) -> int:
                          help="prune knowledge chunks to sentences scoring >= FLOOR (0-1, try 0.3-0.5); off if unset")
     p_query.add_argument("--signals-out", metavar="PATH")
     p_query.set_defaults(func=_cmd_query)
+
+    p_repl = sub.add_parser("repl", help="a read loop over the packs; switch packs with :name")
+    p_repl.add_argument("pack", nargs="?", help="pack to start on (default: the first built pack)")
+    p_repl.add_argument("--signals-out", metavar="PATH")
+    p_repl.set_defaults(func=_cmd_repl)
 
     p_serve = sub.add_parser("serve", help="run the MCP stdio server (stdout is the protocol)")
     p_serve.add_argument("--dir", metavar="PATH",

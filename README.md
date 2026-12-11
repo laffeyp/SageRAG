@@ -1,14 +1,13 @@
 # StyleRAG
 
-StyleRAG builds a searchable pack from a folder of documents and either answers from it at the command line or serves it to a tool-using model over MCP. A pack is one of two kinds: a knowledge pack returns cited passages — with the source file, page, and section — to answer from; a style pack returns example passages to write in the voice of.
+StyleRAG builds a searchable pack from your documents and answers questions from it, at the command line or through a tool-using model. It does two jobs. A knowledge pack returns the passages that answer a question, each marked with its source file, page, and section. A style pack returns passages that carry a voice, for a model to write in.
 
-Docling extracts the text, tables, and figure captions from each document; the text is chunked and embedded with Qwen3; a pack is a SQLite database holding the chunks, their vectors, and a keyword index. A query runs dense and keyword search together and reranks the result with a cross-encoder.
+Building a pack reads each document with Docling, splits the text into chunks, and stores them in a SQLite database as vectors from a local Qwen3 model, alongside a keyword index. A query searches that database by meaning and by keyword at once, and a cross-encoder reorders the results so the closest come first.
 
 ## Requirements
 
-- macOS with a Homebrew Python, version 3.11 or later. The stock macOS and python.org builds cannot load the `sqlite-vec` extension a pack uses.
-- The embedder and reranker download on first use and run in process through `sentence-transformers`, which installs PyTorch.
-- Ollama is optional, used only to caption figures inside PDFs.
+- A Homebrew Python, version 3.11 or later. The macOS and python.org builds cannot load the SQLite extension a pack uses.
+- Room for PyTorch and the embedding and reranker models. The install pulls PyTorch; the first run downloads the models.
 
 ## Install
 
@@ -19,19 +18,26 @@ python3.12 -m venv .venv
 .venv/bin/pip install .
 ```
 
-Run every command below from the `stylerag` directory; the tool reads and writes its registry and packs there.
+Run StyleRAG from the `stylerag` directory, where it keeps your packs.
 
 ## Use
 
-Build a knowledge pack from a folder of documents, then query it:
+Point StyleRAG at a folder of documents — one file or a thousand, in PDF, EPUB, DOCX, HTML, or plain text — and name the pack:
 
 ```
 .venv/bin/stylerag add knowledge ~/docs --name mydocs --profile technical
+```
+
+`--profile` matches the chunk size to the text: `prose` for essays and books, `technical` for manuals and papers, `code` for source files.
+
+Build the pack, then ask it questions:
+
+```
 .venv/bin/stylerag build mydocs
 .venv/bin/stylerag query mydocs "your question"
 ```
 
-`--profile` is `prose`, `technical`, or `code`, which sets the chunk size. `query` prints the retrieved passages with their citations; it does not generate. `.venv/bin/stylerag packs` lists built packs; `.venv/bin/stylerag remove mydocs old.pdf` drops one document.
+`build` reads, chunks, and embeds every document; with Ollama running it also captions the figures in PDFs. `query` prints the passages that answer the question, each with its citation.
 
 Build a style pack the same way, from prose whose voice you want:
 
@@ -40,17 +46,35 @@ Build a style pack the same way, from prose whose voice you want:
 .venv/bin/stylerag build myvoice
 ```
 
-A style pack returns a sample of its passages and the written description, the same for every query, for a model to write in that voice.
+A style pack returns a sample of its passages and the description, for a model to write in that voice.
 
-Serve a pack to a tool-using model over MCP:
+`.venv/bin/stylerag packs` lists your packs, and `.venv/bin/stylerag remove mydocs old.pdf` drops a document.
+
+To keep querying by hand, run the loop:
 
 ```
-.venv/bin/stylerag serve
+.venv/bin/stylerag repl
 ```
 
-This runs an MCP server on stdio with one tool, `retrieve(query, packs)`, which returns one part per pack: a `KNOWLEDGE_CONTEXT` part to ground an answer and a `STYLE_CONTEXT` part to set the voice. Add the command to an MCP client's server list.
+Type a question and read the passages that come back. `:name` switches to another pack, `:packs` lists them, `:q` quits. The models load once, so each query after the first is quick.
 
-To prune each knowledge chunk to the sentences that support the answer, pass `--compress FLOOR` (0 to 1) to `query` or `serve`. It needs an extra:
+## Serve to a model
+
+```
+.venv/bin/stylerag serve --dir .
+```
+
+This runs an MCP server with one tool, `retrieve(query, packs)`, which returns one part per pack: a knowledge part to ground an answer and a style part to set the voice. Any MCP client can call it.
+
+To use it from Claude Code, register the server once, then restart the session:
+
+```
+claude mcp add stylerag -- /path/to/stylerag/.venv/bin/stylerag serve --dir /path/to/stylerag
+```
+
+The model then calls `retrieve` against your packs by name.
+
+To shorten each knowledge passage to the sentences that answer the question, pass `--compress 0.3` to `query` or `serve`. It needs one more install:
 
 ```
 .venv/bin/pip install '.[compress]'
