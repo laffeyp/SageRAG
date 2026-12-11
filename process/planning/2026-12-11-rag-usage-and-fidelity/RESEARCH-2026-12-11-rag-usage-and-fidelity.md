@@ -76,3 +76,13 @@ Two directions follow, beside those in section 6:
 
 - **A commentary format** for the minimal mode: heading, a few sentences, the source; never "as fact."
 - **A pack's standing distillation**: a small, query-independent view of the whole collection — the ten-sentences-from-twenty-books — as the pack's default commentary, read before any question.
+
+## 8. Modes, not types
+
+Knowledge and style are the wrong top-level cut, because they do not fix the presentation, and presentation is most of the product. The result is part of a prompt, not a labeled block of text handed over; saying "this is a style" and pasting blocks of text does nothing. The real cut is the mode of use, and each mode sets its own presentation:
+
+- **Interactive research.** A person drives: query the collection, read the passages, re-query, switch packs. This is the repl. Presentation: full cited passages, scannable.
+- **Targeted lookup.** A precise pull from specific books, sized to the question and the chunk — a few exact passages dropped into a prompt. Presentation: the passages, cited, nothing around them.
+- **Always-on hook, for error correction.** On every turn, small, the source text checks the model's generation against the books and corrects drift as it goes. This is not marginalia for interest; its job is to keep generation true to the text, constantly. Presentation: minimal, in a slot the model reads as correction, not as a block to quote.
+
+The first two are pull at different sizes. The third is the different thing — standing grounding, always on, aimed at correction — and it is the one that must be tiny (section 1); its presentation decides whether it helps or just floods. Knowledge and style survive at most as a build-time hint about what a text is for, not as the user-facing category. The user-facing category is the mode.
