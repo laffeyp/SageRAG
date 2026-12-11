@@ -306,6 +306,10 @@ def _cmd_repl(args) -> int:
     compression, `:q` or Ctrl-D quit. The embedder and reranker load once and are
     reused. No model generates; the loop prints the cited passages.
     """
+    try:
+        import readline  # noqa: F401 -- binds arrow-key history and line editing to input()
+    except ImportError:
+        pass
     registry = _read_registry()
 
     def built_dir(name):
