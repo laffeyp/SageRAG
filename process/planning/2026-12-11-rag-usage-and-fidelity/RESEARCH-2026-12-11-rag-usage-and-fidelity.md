@@ -1,0 +1,60 @@
+# StyleRAG: real usage and text fidelity — findings and directions
+
+*2026-12-11. A working RAG system exists and runs from a clean clone. This collates what interactive use surfaced about how it should be used, and about how faithful a pack is to the book it was built from. It records measured numbers and names directions; it decides nothing.*
+
+---
+
+## 1. Two usages, not one
+
+Interactive use separated two patterns that had been lumped together.
+
+**Pull.** A real question goes in and real text comes back; the asker reads it and moves on. Whether a model calls `retrieve` as a tool or a person types in the REPL, the shape is the same: one deliberate query, substantial passages returned, cited. This is built and it works — the MCP `retrieve` tool and `stylerag repl`. It can return a lot of text because it answers one intentional question.
+
+**Nudge.** No question triggers it; it rides along every turn, so it must be tiny — a sentence or two from the nearest point in the corpus, offered as a suggestion, framed softly ("things to consider"), not asserted as fact. Its job is to tilt the model's next-token distribution a little toward the corpus, not to answer. This does not exist.
+
+The mistake was one format for both. The current block — many chunks, full text, the line "Use these passages as fact" — is a pull format. Fired on every turn it would bloat and degrade the context (lost-in-the-middle, Liu et al. 2023). Pull wants completeness; the nudge wants almost nothing. Same principle — bound the stochastic system to the static text — at opposite doses.
+
+## 2. Text fidelity: a pack is not only the book
+
+A pack built from PDFs mixes the book's own text with text a vision model wrote. At build time Docling extracts figures, and the captioner (Qwen2.5-VL) describes each one into a `figure_caption` chunk that is embedded and retrievable. Measured over the built packs (2026-12-11):
+
+| Pack | chunks | paragraph | table | figure_caption | caption share | boilerplate captions |
+| --- | --- | --- | --- | --- | --- | --- |
+| books | 1883 | 1540 | 72 | 271 | 14% | 98 |
+| git | 634 | 425 | 14 | 195 | 30% | 86 |
+| sw-arch | 6244 | 4560 | 120 | 1564 | 25% | 455 |
+| writing-focus | 1125 | 1125 | 0 | 0 | 0% | 0 |
+| writing | 80 | 80 | 0 | 0 | 0% | 0 |
+
+So 14–30% of a PDF pack is model-written captions, not the book. The plain-text packs are 0%. "Boilerplate captions" are those carrying the vision model's chatty framing — "The figure you've provided is a code snippet", "### Description:", "### Key Labels:" — 455 of them in sw-arch alone; these are plainly not the book and low value.
+
+Three narrower faults sit under this:
+
+- **Code listings captured as images.** A code snippet in the PDF was extracted as a figure and *described* by the vision model ("This code snippet shows how to create a message queue…") instead of transcribed. The chunk is a paraphrase of code, not the code.
+- **Table-of-contents pages indexed as content.** A dot-leader contents page ("5.2 Circuit Breaker … 115") ranked first for a real query. A build-time filter (`is_toc_like`, `build.py`) now drops these, but the five packs on disk were built before it, so they still contain them until rebuilt.
+- **Index / back-matter pages indexed as content.** A dense index page ("term, page; term, page") was returned for a DIP query. The dot-leader filter does not catch these; they have no leaders.
+
+The core question this raises: can a pack return only the book's own text — no model-synthesized step — and can the source-vs-synthesis fraction be measured and reported per pack. Today it cannot be turned off, and the fraction is only measurable by hand, as above.
+
+## 3. Presentation and honesty
+
+The served block says "Use these passages as fact. Do not assert beyond them." The second sentence is honest; "as fact" overclaims — a pile of retrieved chunks is evidence, not fact, and the reader still has to reconcile it. Most RAG systems wrap retrieved text in a delimiter and an instruction like "answer from the context below, cite it, say if it is not there." The honest label is nearer that: this is what the corpus returned and here is what to do with it. Presentation should also differ by usage: pull shows full cited passages; the nudge shows a fragment under a soft heading.
+
+## 4. Style packs want non-prescriptive prose
+
+A style pack built from a rulebook (Strunk) teaches a model the rules — it over-indexes on "omit needless words" as an instruction — not the voice. For voice, the source should be a writer writing (narrative, essay), not prose about writing. This matches the prose-style map's rule: model the observed prose, not the stated rules.
+
+## 5. Diagrams to Mermaid
+
+Prompting the vision model for Mermaid instead of prose is possible — the captioner already sends each figure image to a VLM. The output is the model's reconstruction of the diagram, reliable on simple flowcharts and wrong on dense ones, and unverifiable against the source. It is generated text standing in for the book, the same problem as the captions, in a new shape — not a fix for fidelity.
+
+## 6. Directions (to weigh, not yet chosen)
+
+- **A fidelity measure.** Report per pack the share that is the book's own text versus model synthesis (captions), and surface it in `stylerag packs`. Makes section 2 a number the tool shows, not a hand count.
+- **A caption policy.** Options: exclude figure captions from retrieval (keep them linked to the image, out of the text index); caption tersely by transcription with the VLM boilerplate stripped; or make captioning opt-in. Transcribe code listings as text rather than describe them. Each needs a rebuild of the PDF packs.
+- **Widen the front/back-matter filter** to drop index pages, then rebuild the PDF packs once to apply the TOC and caption decisions together.
+- **An honest block frame** for the served context, and a separate, minimal frame for the nudge.
+- **The nudge mode.** Retrieve top-1 for the turn's input, keep the single best sentence (the sentence-scorer already does this), present it under "things to consider," cited, not as fact. ~30 lines on what exists.
+- **Style sources.** Prefer non-prescriptive prose for style packs; note it in the style-pack guidance.
+
+The pull path is real and usable now. The open work is fidelity (how much of a pack is the book) and the nudge (a small, honest ambient form) — not more retrieval machinery.
