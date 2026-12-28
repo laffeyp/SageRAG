@@ -1,3 +1,5 @@
+![SageRAG. RAG done right. Build packs from your books and documents. The context you need for humans or LLMs.](assets/banner.png)
+
 # SageRAG
 
 SageRAG builds a searchable pack from your documents and returns passages from it, at the command line or through a tool-using model. A pack is text. A question returns the passages that match it, each marked with its source file, page, and section, set into a template. The template says what the passages are for: fact to rely on, a voice to write in, or a comment beside the work.

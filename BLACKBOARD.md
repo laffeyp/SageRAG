@@ -686,3 +686,7 @@ Sprints 015-030 closed (027 skipped on its entry condition). StyleRAG is a packa
 
 **MCP proposals** (`signals/proposals.json`)
 - Offer the packs to a client as MCP prompts and resources. This is one way to do the first item under Lookup.
+
+### The logo, banner and social card (2026-12-28)
+
+- **2026-12-28 user decision** — The project's logo is the seated robot: round glasses, white beard, six arms, five books, an orange disc behind the head; navy, orange and cream. The banner and social card carry the text "RAG done right. Build packs from your books and documents. The context you need for humans or LLMs." The files are `assets/logo.svg` (the source drawing), `assets/logo.png`, `assets/banner.png` and `assets/social-preview.png`. The README opens with the banner. GitHub takes the social preview by upload in the repository's settings, not from the tree.
