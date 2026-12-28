@@ -39,6 +39,7 @@
 | Presentation: template loading and filling, the default template | `sagerag/blocks.py`, `sagerag/templates/commentary.txt` (sprint 032) |
 | Retrieve trace read (`sagerag inspect last`); the trace writer lives in `retrieval.py` until a reader needs a shared module | `sagerag/trace.py` (planned) |
 | MCP stdio server (tools/list, tools/call; resources and prompts are follow-on) | `sagerag/server.py` (registered sprint 012; `python -m sagerag.server` or `sagerag serve`) |
+| Terminal output: passages, tables, pager, spinner, errors | `sagerag/display.py` (sprint 036) |
 | CLI (`add`, `remove`, `build`, `packs`, `fetch`, `inspect`, `query`, `repl`, `serve`) | `sagerag/cli.py` |
 
 The layout is a plan drawn from the spec, not a commitment; a sprint that needs a different split settles it on the grounds, adds the row, and records an agent-resolved decision.
@@ -130,7 +131,7 @@ One continuous band; every card is self-reviewed and executed without a go/revis
 - **Phase 1 (Build step):** done through the stub/text path — the `pack.db` schema, the signal spine, chunking, embedding, `build_pack`, and the `add`/`build` CLI (sprints 001–006). What remains is the round-2 ingestion: the `Extractor` interface + Docling (PDF/EPUB/DOCX/HTML), table serialization, figure captioning via the `Captioner`, OCR, and provenance on chunks — ending with an `N.INT` sprint that ingests the Kleppmann PDF end to end and asserts the captured trace and the cited pages. (The round-1 text-only build is superseded; see the 2026-12-05 restart Decision.)
 - **Phase 2 (Retrieval + server):** dense/keyword/RRF retrieval, the context blocks, the MCP `retrieve` tool over stdio, `last_trace.json`, `sagerag inspect last` — ending with an `N.INT` sprint that drives the real stdio server and asserts the retrieve trace.
 - **Phase 3 (Style packs):** style chunking at 300 tokens, profile generation, the `STYLE_CONTEXT` block — ending with the `N.INT` spec §8 acceptance test (the knowledge/style split, deterministic with the stub embedder, and as an integration test against the real backends on this machine — the default Qwen3-Embedding embedder and a real MCP tool-using client).
-- **Phase 4 (Reshape):** sprints 031–035, closed 2026-12-27. A pack is text; the knowledge/style type of phases 1–3 is gone.
+- **Phase 4 (Reshape):** sprints 031–036, closed 2026-12-27. A pack is text; the knowledge/style type of phases 1–3 is gone. 036 made the terminal output readable.
 
 ---
 

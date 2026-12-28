@@ -70,7 +70,9 @@ To keep querying by hand, run the loop:
 .venv/bin/sagerag repl
 ```
 
-Type a question and read the passages that come back. A colon and a pack's name switches to that pack (`:books`), `:top N` sets how many passages, `:sentences N` caps each passage to its N most relevant sentences (2 for a couple, about 6 for a paragraph), `:compress FLOOR` trims by a relevance floor (0 to 1; higher keeps fewer), `:packs` lists them, `:q` quits. The models load once, so each query after the first is quick.
+Type a question and read the passages that come back. `:<pack>` switches to that pack, `:top <k>` sets how many passages, `:sentences <n>` caps each passage to its n most relevant sentences (2 for a couple, about 6 for a paragraph), `:compress <score>` drops sentences scoring below that (0 to 1; higher keeps fewer), `:packs` lists them, `:q` quits. The models load once, so each query after the first is quick.
+
+At a terminal, long results open in your pager: space for the next page, `q` to go back. `--no-pager` turns that off. In a pipe or a file, `query` and `packs` print plain text.
 
 ## Serve to a model
 

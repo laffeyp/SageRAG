@@ -126,4 +126,4 @@ class _SentenceTransformerChunkTokenizer:
 
 
 def default_embedder() -> Embedder:
-    return SentenceTransformerEmbedder("Qwen/Qwen3-Embedding-0.6B")
+    return SentenceTransformerEmbedder(DEFAULT_MODEL)

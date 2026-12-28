@@ -23,10 +23,12 @@ import shutil
 import sys
 from pathlib import Path
 
+from sagerag import display
 from sagerag.blocks import load_template
 from sagerag.build import DEFAULT_PROFILE, PROFILES, build_pack, remove_source
 from sagerag.corpus import fetch_corpus, load_manifest
 from sagerag.embedding import (
+    DEFAULT_MODEL,
     OllamaEmbedder,
     SentenceTransformerEmbedder,
     default_embedder,
@@ -35,6 +37,7 @@ from sagerag.pack import pack_dir
 from sagerag.signals import dump_jsonl, new_emitter
 
 REGISTRY_FILE = "registry.json"
+ADD_HINT = "Add one: sagerag add ~/docs --name mydocs"
 EMBED_HELP = (
     "embedding backend as <adapter:model>, split on the first colon: "
     "'ollama:<model>' (e.g. ollama:embeddinggemma-2:latest) or "
@@ -51,6 +54,50 @@ def _read_registry() -> dict:
 
 def _write_registry(registry: dict) -> None:
     Path(REGISTRY_FILE).write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
+
+
+def _known(registry: dict) -> str:
+    return f"Packs: {', '.join(registry)}" if registry else ADD_HINT
+
+
+def _load_models():
+    """The query embedder and the reranker, loaded once for `query` and `repl`.
+    (None, None) when there is no embedder; the reranker alone may be None."""
+    from sagerag.reranking import DEFAULT_RERANKER_MODEL
+    reranker = None
+    failed = None
+    with display.loading_models(DEFAULT_MODEL, DEFAULT_RERANKER_MODEL):
+        try:
+            embedder = default_embedder()
+        except Exception as exc:  # noqa: BLE001 - surface a clean error, not a stack trace
+            embedder, failed = None, exc
+        if embedder is not None:
+            try:
+                from sagerag.reranking import default_reranker
+                reranker = default_reranker()
+            except Exception as exc:  # noqa: BLE001
+                failed = exc
+    if embedder is None:
+        display.error(f"embedder unavailable: {failed}")
+    elif reranker is None:
+        display.say(f"sagerag: reranker unavailable, returning the un-reranked order ({failed})")
+    return embedder, reranker
+
+
+def _load_compressor():
+    from sagerag.compression import DEFAULT_COMPRESSOR_MODEL, default_compressor
+    with display.loading_models(DEFAULT_COMPRESSOR_MODEL):
+        return default_compressor()
+
+
+def _show(result, args, template_given: bool) -> None:
+    """Passages for a person on a terminal; the filled template for a pipe, and
+    for a user's own template, whose text is the thing asked for."""
+    if template_given or not display.on_screen():
+        print("\n\n".join(result.blocks) or "(no relevant passage found in this pack)")
+        return
+    for pack in result.packs:
+        display.show_passages(pack.pack_name, pack.rows, pager=not getattr(args, "no_pager", False))
 
 
 def resolve_embedder(spec: str | None):
@@ -79,7 +126,7 @@ def _cmd_add(args) -> int:
     elif src.is_dir():
         abs_dir = str(src.resolve())
     else:
-        print(f"error: not a file or directory: {args.dir}", file=sys.stderr)
+        display.error(f"not a file or directory: {args.dir}")
         return 1
     label = (getattr(args, "label", None) or "").strip()
     noted = {"label": label} if label else {}
@@ -89,6 +136,7 @@ def _cmd_add(args) -> int:
     _write_registry(registry)
     em = new_emitter()
     em.emit("SOURCE_REGISTERED", name=args.name, dir_path=abs_dir, **noted)
+    display.say(f"Added {args.name}: {abs_dir}\nBuild it: sagerag build {args.name}")
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     return 0
@@ -97,12 +145,12 @@ def _cmd_add(args) -> int:
 def _cmd_remove(args) -> int:
     registry = _read_registry()
     if args.pack not in registry:
-        print(f"error: unknown pack name: {args.pack}", file=sys.stderr)
+        display.error(f"unknown pack name: {args.pack}", _known(registry))
         return 1
     entry = registry[args.pack]
     pack_path = pack_dir("packs", args.pack) / "pack.db"
     if not pack_path.is_file():
-        print(f"error: pack not built: {args.pack}", file=sys.stderr)
+        display.error(f"pack not built: {args.pack}", f"Build it: sagerag build {args.pack}")
         return 1
     # Drop the document from the pack's folder too, so a later build does not
     # resurrect it (a build syncs the pack to its folder, sprint 018).
@@ -112,7 +160,9 @@ def _cmd_remove(args) -> int:
     em = new_emitter()
     code = remove_source(pack_path, args.doc, em.emit)
     if code != 0:
-        print(f"error: document not in pack {args.pack}: {args.doc}", file=sys.stderr)
+        display.error(f"document not in pack {args.pack}: {args.doc}")
+    else:
+        display.say(f"Removed {args.doc} from {args.pack}")
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     return code
@@ -122,18 +172,22 @@ def _cmd_build(args) -> int:
     registry = _read_registry()
     if args.name is not None:
         if args.name not in registry:
-            print(f"error: unknown pack name: {args.name}", file=sys.stderr)
+            display.error(f"unknown pack name: {args.name}", _known(registry))
             return 1
         names = [args.name]
     else:
         names = list(registry)
         if not names:
-            print(f"error: no packs registered in {REGISTRY_FILE}", file=sys.stderr)
+            display.error(f"no packs registered in {REGISTRY_FILE}", ADD_HINT)
             return 1
     try:
-        embedder = resolve_embedder(args.embed)
+        if args.embed is None:
+            with display.loading_models(DEFAULT_MODEL):
+                embedder = resolve_embedder(None)
+        else:
+            embedder = resolve_embedder(args.embed)
     except (ValueError, ImportError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        display.error(f"{exc}")
         return 1
 
     em = new_emitter()
@@ -141,20 +195,21 @@ def _cmd_build(args) -> int:
     for name in names:
         entry = registry[name]
         if not Path(entry["dir"]).is_dir():
-            print(f"error: source dir missing for {name}: {entry['dir']}", file=sys.stderr)
+            display.error(f"source dir missing for {name}: {entry['dir']}")
             codes.append(1)
             continue
-        codes.append(
-            build_pack(
-                pack_name=name,
-                source_dir=entry["dir"],
-                pack_path=pack_dir("packs", name) / "pack.db",
-                emit=em.emit,
-                embedder=embedder,
-                profile=entry.get("profile", DEFAULT_PROFILE),
-                label=entry.get("label"),
+        with display.working(name) as status:
+            codes.append(
+                build_pack(
+                    pack_name=name,
+                    source_dir=entry["dir"],
+                    pack_path=pack_dir("packs", name) / "pack.db",
+                    emit=display.BuildProgress(em.emit, name, status),
+                    embedder=embedder,
+                    profile=entry.get("profile", DEFAULT_PROFILE),
+                    label=entry.get("label"),
+                )
             )
-        )
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     if 1 in codes:
@@ -166,20 +221,25 @@ def _cmd_packs(args) -> int:
     """List built packs (read-only): registry.json plus each pack's pack.json."""
     registry = _read_registry()
     built = 0
+    rows = []
     if not registry:
-        print("no packs")
+        print("no packs", flush=True)
+        display.say(ADD_HINT)
     for name, entry in registry.items():
         meta_path = pack_dir("packs", name) / "pack.json"
         if not meta_path.is_file():
-            print(f"{name}\tnot built")
+            rows.append((name, "", "not built", entry.get("label") or ""))
             continue
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         built += 1
-        label = entry.get("label") or meta.get("label")
-        print(
-            f"{meta.get('name', name)}\t{meta.get('chunk_count', '?')} chunks\t"
-            f"built {meta.get('built_at', '?')}" + (f"\t{label}" if label else "")
-        )
+        rows.append((meta.get("name", name), str(meta.get("chunk_count", "?")),
+                     meta.get("built_at", "?"), entry.get("label") or meta.get("label") or ""))
+    if rows and display.on_screen():
+        display.show_packs([(n, c, b[:10], note) for n, c, b, note in rows])
+    else:
+        for name, chunks, when, note in rows:
+            fields = [name, f"{chunks} chunks", f"built {when}"] if chunks else [name, when]
+            print("\t".join(fields + ([note] if note else [])))
     em = new_emitter()
     em.emit("PACKS_LISTED", pack_count=built)
     if args.signals_out:
@@ -196,7 +256,7 @@ def _cmd_fetch(args) -> int:
     """
     manifest_path = Path(args.manifest)
     if not manifest_path.is_file():
-        print(f"error: manifest not found: {args.manifest}", file=sys.stderr)
+        display.error(f"manifest not found: {args.manifest}")
         return 1
     manifest = load_manifest(manifest_path)
     res = fetch_corpus(
@@ -218,6 +278,9 @@ def _cmd_inspect(args) -> int:
         print(f"no retrieve has run yet ({args.trace_path} not found)")
     else:
         trace = json.loads(path.read_text(encoding="utf-8"))
+    if found and display.on_screen():
+        display.show_trace(trace)
+    elif found:
         print(f"query: {trace.get('query', '')}")
         for p in trace.get("packs", []):
             print(f"pack: {p.get('pack_name', '?')}")
@@ -243,54 +306,45 @@ def _cmd_query(args) -> int:
     """
     registry = _read_registry()
     if args.pack not in registry:
-        print(f"error: unknown pack name: {args.pack}", file=sys.stderr)
+        display.error(f"unknown pack name: {args.pack}", _known(registry))
         return 1
     built_at = pack_dir("packs", args.pack)
     if not (built_at / "pack.db").is_file():
-        print(f"error: pack not built: {args.pack}", file=sys.stderr)
+        display.error(f"pack not built: {args.pack}", f"Build it: sagerag build {args.pack}")
         return 1
     try:
         template = load_template(getattr(args, "template", None))
     except ValueError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        display.error(f"{exc}")
         return 1
-    try:
-        embedder = default_embedder()
-    except Exception as exc:  # noqa: BLE001 - surface a clean error, not a stack trace
-        print(f"error: embedder unavailable: {exc}", file=sys.stderr)
+    embedder, reranker = _load_models()
+    if embedder is None:
         return 1
-    reranker = None
-    try:
-        from sagerag.reranking import default_reranker
-        reranker = default_reranker()
-    except Exception as exc:  # noqa: BLE001
-        print(f"sagerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
     compress = getattr(args, "compress", None)
     sentences = getattr(args, "sentences", None)
     compressor = None
     if compress is not None:
         try:
-            from sagerag.compression import default_compressor
-            compressor = default_compressor()
+            compressor = _load_compressor()
         except Exception as exc:  # noqa: BLE001
-            print(f"sagerag: compression unavailable, serving uncompressed; install "
-                  f"'sagerag[compress]' and run 'python -m spacy download xx_sent_ud_sm' ({exc})",
-                  file=sys.stderr)
+            display.say(f"sagerag: compression unavailable, serving uncompressed; install "
+                  f"'sagerag[compress]' and run 'python -m spacy download xx_sent_ud_sm' ({exc})")
     from sagerag.retrieval import retrieve
 
     em = new_emitter()
 
     def run(question: str) -> None:
-        res = retrieve([built_at], question, emit=em.emit, embedder=embedder,
-                       reranker=reranker, compressor=compressor, max_sentences=sentences,
-                       compress_min_score=compress, template=template,
-                       trace_path=Path("last_trace.json"))
-        print("\n\n".join(res.blocks) or "(no relevant passage found in this pack)")
+        with display.working("Searching"):
+            res = retrieve([built_at], question, emit=em.emit, embedder=embedder,
+                           reranker=reranker, compressor=compressor, max_sentences=sentences,
+                           compress_min_score=compress, template=template,
+                           trace_path=Path("last_trace.json"))
+        _show(res, args, getattr(args, "template", None) is not None)
 
     if args.question is not None:
         run(args.question)
     else:
-        print(f"querying {args.pack}; a blank line or Ctrl-D quits", file=sys.stderr)
+        display.say(f"querying {args.pack}; a blank line or Ctrl-D quits")
         for line in sys.stdin:
             q = line.strip()
             if not q:
@@ -322,27 +376,19 @@ def _cmd_repl(args) -> int:
 
     built = [n for n in registry if built_dir(n)]
     if not built:
-        print("no built packs; run `sagerag add` and `sagerag build` first", file=sys.stderr)
+        display.error("no built packs", "Build one: sagerag build" if registry else ADD_HINT)
         return 1
     active = args.pack if args.pack in built else built[0]
     if args.pack and args.pack not in built:
-        print(f"pack not built: {args.pack}; starting on {active}", file=sys.stderr)
+        display.say(f"pack not built: {args.pack}; starting on {active}")
     try:
         template = load_template(getattr(args, "template", None))
     except ValueError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        display.error(f"{exc}")
         return 1
-    try:
-        embedder = default_embedder()
-    except Exception as exc:  # noqa: BLE001
-        print(f"error: embedder unavailable: {exc}", file=sys.stderr)
+    embedder, reranker = _load_models()
+    if embedder is None:
         return 1
-    reranker = None
-    try:
-        from sagerag.reranking import default_reranker
-        reranker = default_reranker()
-    except Exception as exc:  # noqa: BLE001
-        print(f"sagerag: reranker unavailable, returning the un-reranked order ({exc})", file=sys.stderr)
     from sagerag.retrieval import retrieve
 
     top_m = args.top if getattr(args, "top", None) else 8
@@ -350,30 +396,49 @@ def _cmd_repl(args) -> int:
     max_sentences = args.sentences if getattr(args, "sentences", None) else None
     compressor = None
 
-    def load_compressor():
-        from sagerag.compression import default_compressor
-        return default_compressor()
-
     if compress is not None:
         try:
-            compressor = load_compressor()
+            compressor = _load_compressor()
         except Exception as exc:  # noqa: BLE001
-            print(f"sagerag: compression unavailable ({exc}); install 'sagerag[compress]'", file=sys.stderr)
+            display.say(f"sagerag: compression unavailable ({exc}); install 'sagerag[compress]'")
             compress = None
 
     em = new_emitter()
-    print("SageRAG REPL: type a line to search the active pack and read the passages it returns.", file=sys.stderr)
-    print("No model answers; it is search over your own text. ':help' shows the commands.", file=sys.stderr)
-    print(f"packs: {', '.join(built)}", file=sys.stderr)
-    print(f"to switch packs, type a colon and the pack's name, e.g. :{built[-1]}", file=sys.stderr)
-    print("other commands: :top N  :sentences N  :compress FLOOR|off (0-1, higher keeps fewer)  :packs  :help  :q",
-          file=sys.stderr)
+
+    def hints(console=None):
+        # One list for the opening screen and `:help`, so neither says less.
+        # <angle brackets> mark what the person supplies, as in git's help.
+        console = console or display.out()
+        display.say("Type a question to get the passages that match it. No model writes an answer.\n\n"
+                    f"Packs:         {', '.join(built)}\n"
+                    f"Current pack:  {active}\n\n"
+                    "Commands:", console)
+        display.show_commands([
+            (":<pack>", "switch to another pack"),
+            (":packs", "list the packs"),
+            (":top <k>", f"return k passages per question (now {top_m})"),
+            (":sentences <n>|off", "keep the n most relevant sentences of each passage "
+                                   f"(now {max_sentences or 'off'})"),
+            (":compress <score>|off", "drop sentences scoring below this, 0 to 1; try 0.3 to 0.5 "
+                                      f"(now {'off' if compress is None else compress})"),
+            (":help", "show this list"),
+            (":q", "quit"),
+        ], console=console)
+        if display.on_screen() and not getattr(args, "no_pager", False):
+            display.say("\nLong results open in a pager: space for the next page, q to come back.", console)
+
+    display.say("SageRAG: search your own documents.\n")
+    hints(display.err())
+    display.say("")
     while True:
         try:
             line = input(f"{active}> ")
         except EOFError:
             print()
             break
+        except KeyboardInterrupt:  # as in any shell: drop the line, keep the loop
+            print()
+            continue
         q = line.strip()
         if not q:
             continue
@@ -384,19 +449,15 @@ def _cmd_repl(args) -> int:
             if cmd in ("q", "quit", "exit"):
                 break
             if cmd in ("packs", "p", ""):
-                print("  " + "  ".join(built))
+                print("  " + "  ".join(f"*{n}" if n == active else n for n in built))
             elif cmd in ("help", "h", "?"):
-                print("  SageRAG REPL: search the active pack and read the passages it returns; no model answers.")
-                print("  A pack is a searchable database of your documents. Type a line to query it.")
-                print(f"  :PACK   switch to another pack by its name, e.g. :{built[-1]}")
-                print("  :top N  how many passages come back")
-                print("  :sentences N|off   cap each passage to its N most relevant sentences (2 for a couple, ~6 for a paragraph)")
-                print("  :compress FLOOR|off   trim passages to the sentences scoring >= FLOOR (0-1, higher keeps fewer)")
-                print("  :packs  list the built packs")
-                print("  :q      quit (Ctrl-D also quits)")
-            elif cmd == "top" and arg1 and arg1.isdigit():
-                top_m = int(arg1)
-                print(f"  top_m = {top_m}")
+                hints()
+            elif cmd == "top":
+                if arg1 and arg1.isdigit() and int(arg1) > 0:
+                    top_m = int(arg1)
+                    print(f"  {top_m} passages per question")
+                else:
+                    print("  usage: :top <k>")
             elif cmd == "compress":
                 if arg1 is None or arg1 in ("off", "none"):
                     compress = None
@@ -405,11 +466,11 @@ def _cmd_repl(args) -> int:
                     try:
                         floor = float(arg1)
                     except ValueError:
-                        print("  usage: :compress FLOOR (0-1) or :compress off")
+                        print("  usage: :compress <score>|off, score from 0 to 1")
                         continue
                     try:
                         if compressor is None:
-                            compressor = load_compressor()
+                            compressor = _load_compressor()
                         compress = floor
                         print(f"  compression on, floor {floor}")
                     except Exception as exc:  # noqa: BLE001
@@ -422,18 +483,22 @@ def _cmd_repl(args) -> int:
                     max_sentences = int(arg1)
                     print(f"  each passage capped to {max_sentences} sentence(s)")
                 else:
-                    print("  usage: :sentences N or :sentences off")
+                    print("  usage: :sentences <n>|off")
             elif cmd in built:
                 active = cmd
             else:
                 print(f"  no command or built pack named '{cmd}'")
                 print(f"  to switch packs, type one of: {'  '.join(':' + n for n in built)}")
             continue
-        res = retrieve([built_dir(active)], q, emit=em.emit, embedder=embedder, reranker=reranker,
-                       compressor=(compressor if compress is not None else None),
-                       compress_min_score=compress, max_sentences=max_sentences,
-                       template=template, trace_path=Path("last_trace.json"), top_m=top_m)
-        print("\n\n".join(res.blocks) or "(no relevant passage found)")
+        try:
+            with display.working("Searching"):
+                res = retrieve([built_dir(active)], q, emit=em.emit, embedder=embedder, reranker=reranker,
+                               compressor=(compressor if compress is not None else None),
+                               compress_min_score=compress, max_sentences=max_sentences,
+                               template=template, trace_path=Path("last_trace.json"), top_m=top_m)
+            _show(res, args, getattr(args, "template", None) is not None)
+        except KeyboardInterrupt:
+            print()
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     return 0
@@ -449,7 +514,7 @@ def _cmd_serve(args) -> int:
     try:
         template = load_template(getattr(args, "template", None))
     except ValueError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        display.error(f"{exc}")
         return 1
     # The server reads registry.json and packs/ from the working directory. A
     # client that launches it (an MCP registration) may start it anywhere, so
@@ -462,12 +527,20 @@ def _cmd_serve(args) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="sagerag")
-    sub = parser.add_subparsers(dest="command", required=True)
+    parser = argparse.ArgumentParser(
+        prog="sagerag", formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Search your own documents and read the passages that match.",
+        epilog=("examples:\n"
+                "  sagerag add ~/docs --name mydocs      name a folder of documents\n"
+                "  sagerag build mydocs                  read, chunk, and embed it\n"
+                "  sagerag query mydocs \"your question\"  print the passages that match\n"
+                "  sagerag repl                          keep asking\n"),
+    )
+    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND", title="commands")
 
     p_add = sub.add_parser("add", help="register a source dir (no build)")
-    p_add.add_argument("dir")
-    p_add.add_argument("--name", required=True)
+    p_add.add_argument("dir", help="a folder of documents, or one file")
+    p_add.add_argument("--name", required=True, help="the pack's name")
     p_add.add_argument("--profile", choices=sorted(PROFILES), default=DEFAULT_PROFILE,
                        help="chunking profile for the pack's text kind (default: %(default)s)")
     p_add.add_argument("--for", dest="label", metavar="LABEL",
@@ -511,10 +584,12 @@ def main(argv=None) -> int:
                          help="cap each passage to its N most relevant sentences")
     p_query.add_argument("--template", metavar="FILE",
                          help="a text file with {{passages}} where the passages go (and {{pack}} for the pack's name); default: the commentary template")
+    p_query.add_argument("--no-pager", action="store_true",
+                   help="print long results straight to the terminal, not through the pager")
     p_query.add_argument("--signals-out", metavar="PATH")
     p_query.set_defaults(func=_cmd_query)
 
-    p_repl = sub.add_parser("repl", help="a read loop over the packs; switch packs with a colon and the pack's name, e.g. :books")
+    p_repl = sub.add_parser("repl", help="a read loop over the packs; switch packs with :<pack>")
     p_repl.add_argument("pack", nargs="?", help="pack to start on (default: the first built pack)")
     p_repl.add_argument("--top", type=int, metavar="N", help="results per query (default 8; change with :top)")
     p_repl.add_argument("--compress", type=float, metavar="FLOOR",
@@ -523,6 +598,8 @@ def main(argv=None) -> int:
                         help="cap each passage to its N most relevant sentences (toggle with :sentences)")
     p_repl.add_argument("--template", metavar="FILE",
                         help="a text file with {{passages}} where the passages go (and {{pack}} for the pack's name); default: the commentary template")
+    p_repl.add_argument("--no-pager", action="store_true",
+                   help="print long results straight to the terminal, not through the pager")
     p_repl.add_argument("--signals-out", metavar="PATH")
     p_repl.set_defaults(func=_cmd_repl)
 
@@ -537,4 +614,7 @@ def main(argv=None) -> int:
     p_serve.set_defaults(func=_cmd_serve)
 
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except KeyboardInterrupt:
+        return 130  # the shell's code for a run stopped by Ctrl-C
