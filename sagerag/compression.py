@@ -1,6 +1,6 @@
-"""compression.py -- knowledge-side context compression (Provence).
+"""compression.py -- context compression (Provence).
 
-A retrieved knowledge chunk is 400-700 tokens, most of it not about the query.
+A retrieved chunk is 400-700 tokens, most of it not about the query.
 Compression prunes each chunk to the sentences that support the answer before it
 reaches the model, with Provence's trained keep/drop head (Chirkova et al.,
 NAVER, ICLR 2025). `XProvenceCompressor` loads naver/xprovence-reranker-bgem3-v2
@@ -17,7 +17,7 @@ the answer -- measured on sw-arch, it dropped the "circuit breaker" answer at
 every floor from 0.02 to 0.5 when the question did not repeat the answer's words.
 The trained head keeps the answer on that same query.
 
-The model is CC BY-NC-ND (compatible: StyleRAG is PolyForm Noncommercial).
+The model is CC BY-NC-ND (compatible: SageRAG is PolyForm Noncommercial).
 Loading it runs the model repo's own code (`trust_remote_code=True`) and needs
 spacy plus the `xx_sent_ud_sm` sentence model -- the `compress` install extra
 (`pip install 'sagerag[compress]'` then `python -m spacy download xx_sent_ud_sm`).

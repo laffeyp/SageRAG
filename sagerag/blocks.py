@@ -1,29 +1,46 @@
-"""blocks.py -- context-block assembly (spec section 5).
+"""blocks.py -- one presentation: a pack's passages filled into a template.
 
-`build_block` turns one pack's fetched rows into the text block the server
-returns, in one of two kinds:
+A template is text with a `{{passages}}` marker where the passages go and, if
+wanted, a `{{pack}}` marker for the pack's name. The default is
+`sagerag/templates/commentary.txt`; `--template FILE` puts the user's own file in
+its place. What the passages are for -- fact, voice, comment -- is said in the
+template, never here.
 
-- KNOWLEDGE_CONTEXT: header, an instruction line, then a citation line and the
-  chunk text per row. Citation format: `[n] <rel_path> p.<page> > <section>`.
-  `p.<page>` is omitted when the row's page is None (a text-format source has no
-  pages); ` > <section>` is omitted when the row has no section. So the four
-  forms are `[n] f p.4 > S`, `[n] f > S`, `[n] f p.4`, `[n] f`. The page is the
-  page of the chunk's first character.
-- STYLE_CONTEXT: header, an instruction line, the style profile if one exists,
-  then `Examples:` with `[n] <chunk text>`.
-
-A style pack has no generated profile yet (spec section 6 profile generation is
-a later sprint). When `profile` is None or blank, the profile paragraph is
-omitted and the examples are kept. No profile is ever fabricated here.
+Each passage is a citation line and the chunk text. Citation format:
+`[n] <rel_path> p.<page> > <section>`. `p.<page>` is omitted when the row's page
+is None (a text-format source has no pages); ` > <section>` is omitted when the
+row has no section. So the four forms are `[n] f p.4 > S`, `[n] f > S`,
+`[n] f p.4`, `[n] f`. The page is the page of the chunk's first character.
 """
 from __future__ import annotations
 
-KNOWLEDGE_CONTEXT = "KNOWLEDGE_CONTEXT"
-STYLE_CONTEXT = "STYLE_CONTEXT"
+import re
+from importlib.resources import files
+from pathlib import Path
 
-KNOWLEDGE_INSTRUCTION = "Use these passages as fact. Do not assert beyond them."
-STYLE_INSTRUCTION = "Match this voice. Do not use it as fact; do not copy its wording."
+BLOCK_KIND = "CONTEXT"
+PASSAGES_MARKER = "{{passages}}"
+PACK_MARKER = "{{pack}}"
 NO_RESULT = "(no relevant passage found in this pack)"
+
+_MARKERS = re.compile(re.escape(PASSAGES_MARKER) + "|" + re.escape(PACK_MARKER))
+
+
+def load_template(path=None) -> str:
+    """Read a template file, or the default commentary template when `path` is None.
+
+    Raises ValueError when the file cannot be read as text or has no
+    `{{passages}}` marker.
+    """
+    if path is None:
+        return (files("sagerag.templates") / "commentary.txt").read_text(encoding="utf-8")
+    try:
+        template = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(f"cannot read template {path}: {exc}") from exc
+    if PASSAGES_MARKER not in template:
+        raise ValueError(f"template {path} has no {PASSAGES_MARKER} marker")
+    return template
 
 
 def _provenance(row: dict) -> str:
@@ -33,21 +50,16 @@ def _provenance(row: dict) -> str:
     return f"{cite} > {section}" if section else cite
 
 
-def build_block(pack_name, pack_type, rows, *, profile=None):
-    """Return `(block_kind, text)` for one pack's rows (rows are dicts in fused order)."""
-    if pack_type == "knowledge":
-        parts = [f"{KNOWLEDGE_CONTEXT} (pack: {pack_name})", KNOWLEDGE_INSTRUCTION, ""]
-        if not rows:
-            parts.append(NO_RESULT)
-        for n, row in enumerate(rows, 1):
-            parts += [f"[{n}] {_provenance(row)}", row["text"], ""]
-        return KNOWLEDGE_CONTEXT, "\n".join(parts).rstrip("\n") + "\n"
-    if pack_type == "style":
-        parts = [f"{STYLE_CONTEXT} (pack: {pack_name})", STYLE_INSTRUCTION, ""]
-        if profile and profile.strip():
-            parts += [profile.strip(), ""]
-        parts.append("Examples:")
-        for n, row in enumerate(rows, 1):
-            parts.append(f"[{n}] {row['text']}")
-        return STYLE_CONTEXT, "\n".join(parts).rstrip("\n") + "\n"
-    raise ValueError(f"pack_type must be 'knowledge' or 'style', got {pack_type!r}")
+def fill_template(passages, template: str, *, pack_name: str = "") -> str:
+    """Return `template` with one pack's passages (rows in served order) in place.
+
+    Both markers are replaced in one pass, so marker text inside a passage is
+    left as the source wrote it.
+    """
+    if PASSAGES_MARKER not in template:
+        raise ValueError(f"template has no {PASSAGES_MARKER} marker")
+    text = "\n\n".join(
+        f"[{n}] {_provenance(row)}\n{row['text']}" for n, row in enumerate(passages, 1)
+    ) or NO_RESULT
+    values = {PASSAGES_MARKER: text, PACK_MARKER: pack_name}
+    return _MARKERS.sub(lambda m: values[m.group()], template)

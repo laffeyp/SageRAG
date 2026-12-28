@@ -92,10 +92,10 @@ def test_kleppmann_pdf_ingests_through_docling(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
     shutil.copy(PDFS[0], src / "ddia.pdf")
-    pack_path = tmp_path / "packs" / "ddia.knowledge" / "pack.db"
+    pack_path = tmp_path / "packs" / "ddia" / "pack.db"
     em = new_emitter()
     code = build_pack(
-        pack_name="ddia", pack_type="knowledge", source_dir=src, pack_path=pack_path,
+        pack_name="ddia", source_dir=src, pack_path=pack_path,
         emit=em.emit, embedder=OllamaEmbedder(MODEL), extractor=DoclingExtractor(),
         captioner=StubCaptioner(),  # real VLM captioning is test_captioning.py's job
     )

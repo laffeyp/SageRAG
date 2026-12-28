@@ -21,6 +21,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from sagerag.pack import pack_dir  # noqa: E402
+
 LATENCY_BUDGET_MS = 5000
 CANONICAL = ["books", "git", "sw-arch", "writing", "writing-focus"]
 
@@ -33,7 +35,7 @@ def record(criterion, ok, detail):
 
 # 1. packs built and durable
 for pk in CANONICAL:
-    d = ROOT / "packs" / f"{pk}.knowledge"
+    d = pack_dir(ROOT / "packs", pk)
     meta = {}
     ok = (d / "pack.db").is_file() and (d / "pack.json").is_file()
     if ok:
@@ -73,7 +75,7 @@ from sagerag.reranking import default_reranker  # noqa: E402
 from sagerag.retrieval import retrieve  # noqa: E402
 from sagerag.signals import new_emitter  # noqa: E402
 
-pack = ROOT / "packs" / "sw-arch.knowledge"
+pack = pack_dir(ROOT / "packs", "sw-arch")
 emb, rr = SentenceTransformerEmbedder(), default_reranker()
 
 

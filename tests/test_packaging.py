@@ -14,24 +14,31 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_packaged_vocab_matches_root():
-    assert (ROOT / "sagerag" / "vocab" / "0.5.json").read_bytes() == \
-           (ROOT / "signals" / "0.5.json").read_bytes()
+    assert (ROOT / "sagerag" / "vocab" / "0.6.json").read_bytes() == \
+           (ROOT / "signals" / "0.6.json").read_bytes()
 
 
 def test_load_vocabulary_dev_path_unchanged():
-    v = signals.load_vocabulary("signals/0.5.json")
-    assert len(v.tags()) == 34
+    v = signals.load_vocabulary("signals/0.6.json")
+    assert len(v.tags()) == 32
 
 
 def test_resolve_falls_back_to_packaged(tmp_path, monkeypatch):
     # Simulate an installed command: no repo root, no signals/ in cwd.
     monkeypatch.setattr(signals, "_PROJECT_ROOT", tmp_path)
     monkeypatch.chdir(tmp_path)
-    resolved = signals._resolve("signals/0.5.json")
-    assert resolved.name == "0.5.json"
+    resolved = signals._resolve("signals/0.6.json")
+    assert resolved.name == "0.6.json"
     assert "vocab" in resolved.parts
-    v = signals.load_vocabulary("signals/0.5.json")
-    assert len(v.tags()) == 34
+    v = signals.load_vocabulary("signals/0.6.json")
+    assert len(v.tags()) == 32
+
+
+def test_default_template_ships_with_the_package():
+    from sagerag.blocks import PASSAGES_MARKER, load_template
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert data["tool"]["setuptools"]["package-data"]["sagerag.templates"] == ["*.txt"]
+    assert PASSAGES_MARKER in load_template()
 
 
 def test_pyproject_declares_the_command():

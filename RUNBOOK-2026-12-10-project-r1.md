@@ -4,7 +4,7 @@
 
 | Owner | laffeyp |
 | --- | --- |
-| Last updated | 2026-12-10 |
+| Last updated | 2026-12-27 |
 | Last run end to end | 2026-12-11, clean-clone usability pass from the public repo: install on Homebrew Python, every CLI command, routed retrieval, and the style voice verified end to end (earlier, 2026-12-10 acceptance pass 13/13, `eval/acceptance.py`) |
 | Scope | this repository |
 | Depends on | Ollama (figure captioning only); otherwise self-contained |
@@ -26,9 +26,9 @@ Read the whole of each file named here, unless a line says otherwise.
   tail -n 60 LESSONS.md                                                      # lessons about the method
   ```
 - **The current direction:** `process/planning/README.md` (the planning index) and the folders it marks open; the task cards under `process/tasks/`.
-- **The code:** `sagerag/` (the package): `cli.py`, `build.py`, `retrieval.py`, `server.py`, `extraction.py`, `chunking.py`, `embedding.py`, `reranking.py`, `schema.py`, `signals.py`, `vocab/`, `vendor/`.
+- **The code:** `sagerag/` (the package): `cli.py`, `build.py`, `retrieval.py`, `server.py`, `blocks.py`, `pack.py`, `extraction.py`, `chunking.py`, `embedding.py`, `reranking.py`, `schema.py`, `signals.py`, `templates/`, `vocab/`, `vendor/`.
 - **The evaluation:** `eval/` — `run.py`, `acceptance.py`, `build_questions.py`, `check_questions.py`, `sweep.py`, `depth.py`, and the question sets and `metrics.json`.
-- **The vocabulary:** `signals/` — the locked signal tags; the live version is `signals/0.5.json`.
+- **The vocabulary:** `signals/` — the locked signal tags; the live version is `signals/0.6.json`.
 
 ---
 
@@ -38,7 +38,7 @@ Read the whole of each file named here, unless a line says otherwise.
 | --- | --- |
 | Package | `sagerag/` |
 | Pack registry | `registry.json` (git-ignored, per directory) |
-| Built packs | `packs/<name>.<type>/` (git-ignored): `pack.db`, `pack.json` |
+| Built packs | `packs/<name>/` (git-ignored; a pack built before 2026-12-27 stays in `packs/<name>.knowledge/` and is used from there): `pack.db`, `pack.json` |
 | Source documents | `corpora/<name>/` (git-ignored; restored by `sagerag fetch`) |
 | Corpus manifest | `corpus.json` |
 | Last retrieve trace | `last_trace.json` (git-ignored) |
@@ -79,13 +79,13 @@ From the repository root, in the virtual environment. No outside service is cont
 | --- | --- | --- | --- |
 | 1 | `python -m venv .venv` | 0 | Homebrew Python 3.11+. |
 | 2 | `.venv/bin/pip install .` | 0 | Installs the `sagerag` console script and the pinned deps (`mcp<2`, `sentence-transformers`, `docling`, `pypdfium2`, `sqlite-vec`, `tiktoken`). Pulls torch. |
-| 3 | `.venv/bin/sagerag --help` | 0 | Prints `usage: sagerag [-h] {add,remove,build,packs,fetch,inspect,query,serve}`. |
+| 3 | `.venv/bin/sagerag --help` | 0 | Prints `usage: sagerag [-h] {add,remove,build,packs,fetch,inspect,query,repl,serve}`. |
 | 4 | `.venv/bin/sagerag fetch` | 0 | Restores `corpora/` from `corpus.json` and verifies each sha256. |
-| 5 | `.venv/bin/sagerag add knowledge corpora/<name> --name <name> --profile <prose\|technical\|code>` | 0 | Registers the pack in `registry.json`. |
-| 6 | `.venv/bin/sagerag build <name>` | 0 | Builds `packs/<name>.knowledge/`; exit 2 only if the pack ends empty. |
+| 5 | `.venv/bin/sagerag add corpora/<name> --name <name> --profile <prose\|technical\|code>` | 0 | Registers the pack in `registry.json`. |
+| 6 | `.venv/bin/sagerag build <name>` | 0 | Builds `packs/<name>/`; exit 2 only if the pack ends empty. |
 | 7 | `.venv/bin/sagerag packs` | 0 | Lists built packs with chunk counts and build times. |
 
-**Style packs, direct query, compression.** A style pack builds the same way with `add style <dir> --name <name> --description "<voice note>"`; retrieval serves a representative sample of its exemplars plus the note as the voice, not query-ranked. `.venv/bin/sagerag query <pack> [question]` runs the served path and prints the cited block (omit the question for a read loop); no model generates. Knowledge compression is off by default; `.venv/bin/sagerag query ... --compress FLOOR` or `serve --compress FLOOR` (0–1, try 0.3–0.5) prunes each chunk to the answer with Provence's trained head, which needs the extra: `.venv/bin/pip install 'sagerag[compress]'` then `.venv/bin/python -m spacy download xx_sent_ud_sm`.
+**Templates, direct query, compression.** A pack has no type; every pack is searched by the query. `--template FILE` on `query`, `repl` and `serve` sets the text around the passages: the file holds `{{passages}}`, and `{{pack}}` if wanted. A file that cannot be read or has no `{{passages}}` exits 1 before a model loads. The default is `sagerag/templates/commentary.txt`. `.venv/bin/sagerag query <pack> [question]` runs the served path and prints the cited block (omit the question for a read loop); no model generates. Compression is off by default; `.venv/bin/sagerag query ... --compress FLOOR` or `serve --compress FLOOR` (0–1, try 0.3–0.5) prunes each chunk to the answer with Provence's trained head, which needs the extra: `.venv/bin/pip install 'sagerag[compress]'` then `.venv/bin/python -m spacy download xx_sent_ud_sm`.
 
 **Verification.** `sagerag packs` lists the pack with a non-zero chunk count. For a built pack, `chunks` equals `vec_chunks` in its `pack.db`. A single retrieve returns cited passages:
 
@@ -93,7 +93,7 @@ From the repository root, in the virtual environment. No outside service is cont
 .venv/bin/sagerag serve &    # or drive retrieve() in-process; see Tests only
 ```
 
-**Rollback.** A pack is derived output: delete `packs/<name>.knowledge/` and rebuild. The source documents stay in `corpora/`.
+**Rollback.** A pack is derived output: delete `packs/<name>/` and rebuild. The source documents stay in `corpora/`.
 
 **Last end-to-end run.** 2026-12-10: `python eval/acceptance.py` built and scored against all five packs, PASS 13/13; `eval/acceptance.json` holds the result.
 
@@ -121,8 +121,8 @@ Run from source with `.venv/bin/python -m sagerag <command>`. Edit the package u
 ## Tests only
 
 ```
-.venv/bin/python -m pytest -q -k "not through_real and not real_ollama and not kleppmann"   # fast, stub-backed; 153 passed (2026-12-11)
-.venv/bin/python -m pytest -m through_real -q                                                # real backends; 11 passed in ~51 s (2026-12-11)
+.venv/bin/python -m pytest -q -k "not through_real and not real_ollama and not kleppmann"   # fast, stub-backed; 158 passed (2026-12-27)
+.venv/bin/python -m pytest -m through_real -q                                                # real backends; 15 tests; the whole-book page test takes minutes
 .venv/bin/python eval/run.py                                                                  # score both packs; writes eval/metrics.json
 .venv/bin/python -m pytest tests/test_served_real.py::test_answer_present_in_served_block -v  # one real gate
 ```
@@ -146,13 +146,13 @@ Requests are recorded as task cards under `process/tasks/` before work starts, a
 | `Warning: You are sending unauthenticated requests to the HF Hub` | No `HF_TOKEN` | Harmless; set `HF_TOKEN` to raise the download rate limit |
 | A retrieve returns the fused order, not reranked, with a stderr line | torch or `sentence-transformers` absent | Install the deps; the server degrades loudly rather than crash |
 
-**Known failures on the current tree (checked 2026-12-11):** none. The fast suite is 153 passed, the real-backend suite 11 passed, the acceptance pass 13/13.
+**Known failures on the current tree (checked 2026-12-27):** the tests pass: 158 quick, and the real-backend tests. `eval/acceptance.py` was not run; its two README-recall checks will fail, because the README has not stated the recall figures since 2026-12-11.
 
 ---
 
 ## Rollback across chapters
 
-- **A pack:** delete `packs/<name>.knowledge/` and `sagerag build <name>`; the source stays in `corpora/`.
+- **A pack:** delete `packs/<name>/` and `sagerag build <name>`; the source stays in `corpora/`.
 - **A document in a pack:** `sagerag remove <pack> <doc>`.
 - **Code:** `git revert <commit>`; the history is one commit per piece of work.
 - **The install:** `pip uninstall sagerag`.
@@ -193,6 +193,6 @@ tail -n 80 LOG.md                                                            # r
 grep -nE '^- \*\*[0-9-]{10} (agent-resolved|user)' LOG.md                    # the decisions
 cat WORKING_AGREEMENT.md
 cat process/planning/README.md                                               # the planning index; read the open folders
-cat signals/0.5.json                                                         # the live locked vocabulary
+cat signals/0.6.json                                                         # the live locked vocabulary
 # first session, also: tail -n 60 LESSONS.md
 ```

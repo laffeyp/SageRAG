@@ -1,4 +1,4 @@
-"""End-to-end test: build the fixture knowledge pack, capture the trace, assert both
+"""End-to-end test: build the fixture pack, capture the trace, assert both
 the trace (against the locked vocabulary, signals/0.2.json) and the artifacts (pack.db, pack.json).
 
 The embedder is a deterministic stub Embedder passed into build_pack; no backend is used.
@@ -53,11 +53,10 @@ class BoomEmbedder:
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("build")
-    pack_path = tmp / "packs" / "demo.knowledge" / "pack.db"
+    pack_path = tmp / "packs" / "demo" / "pack.db"
     em = new_emitter()
     code = build_pack(
         pack_name="demo",
-        pack_type="knowledge",
         source_dir=FIXTURES,
         pack_path=pack_path,
         emit=em.emit,
@@ -84,7 +83,7 @@ def test_exit_code_is_2_one_file_skipped(run):
 
 def test_trace_signals(run):
     em = run["em"]
-    assert_signal(em, "BUILD_STARTED", pack_name="demo", pack_type="knowledge")
+    assert_signal(em, "BUILD_STARTED", pack_name="demo")
     assert len(_sigs(run, "SOURCE_READ")) == 3
     chunked = _sigs(run, "SOURCE_CHUNKED")
     assert len(chunked) == 2
@@ -172,7 +171,7 @@ def test_pack_json_matches_trace(run):
     pj = json.loads((run["pack_path"].parent / "pack.json").read_text())
     written = assert_signal(run["em"], "PACK_WRITTEN").payload
     done = assert_signal(run["em"], "BUILD_COMPLETE").payload
-    assert pj["name"] == "demo" and pj["type"] == "knowledge"
+    assert pj["name"] == "demo" and "type" not in pj
     assert pj["embedding"] == {"model": "stub", "adapter": "stub", "dim": 768}
     assert pj["chunking"] == {
         "strategy": "heading_aware", "profile": "technical",
@@ -188,8 +187,8 @@ def test_embed_failure_exits_1(tmp_path):
     em = new_emitter()
 
     code = build_pack(
-        pack_name="demo", pack_type="knowledge", source_dir=FIXTURES,
-        pack_path=tmp_path / "demo.knowledge" / "pack.db", emit=em.emit, embedder=BoomEmbedder(),
+        pack_name="demo", source_dir=FIXTURES,
+        pack_path=tmp_path / "demo" / "pack.db", emit=em.emit, embedder=BoomEmbedder(),
     )
     assert code == 1
     assert_signal(em, "EMBED_FAILED", model="boom")
@@ -200,8 +199,8 @@ def test_embed_failure_exits_1(tmp_path):
 def test_missing_source_dir_exits_1(tmp_path):
     em = new_emitter()
     code = build_pack(
-        pack_name="demo", pack_type="knowledge", source_dir=tmp_path / "nope",
-        pack_path=tmp_path / "demo.knowledge" / "pack.db", emit=em.emit, embedder=stub,
+        pack_name="demo", source_dir=tmp_path / "nope",
+        pack_path=tmp_path / "demo" / "pack.db", emit=em.emit, embedder=stub,
     )
     assert code == 1
     assert_signal(em, "BUILD_COMPLETE", exit_code=1)

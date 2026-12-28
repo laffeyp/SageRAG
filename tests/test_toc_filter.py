@@ -53,8 +53,8 @@ def test_built_pack_excludes_the_toc_page(tmp_path):
     (src / "book.md").write_text(
         f"# Contents\n\n{REAL_TOC}\n\n# Stability Patterns\n\n{PROSE}\n", encoding="utf-8"
     )
-    pack = tmp_path / "packs" / "book.knowledge" / "pack.db"
-    code = build_pack(pack_name="book", pack_type="knowledge", source_dir=src,
+    pack = tmp_path / "packs" / "book" / "pack.db"
+    code = build_pack(pack_name="book", source_dir=src,
                       pack_path=pack, emit=new_emitter().emit, embedder=StubEmbedder(),
                       profile="technical")
     assert code == 0

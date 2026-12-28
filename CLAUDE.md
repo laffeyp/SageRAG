@@ -4,7 +4,7 @@ This project runs under Signal-Driven Development — the method, in `sdd-kit-3/
 
 **Read `sdd-kit-3/AGENTS.md` in full at session start.** It is the load-bearing working agreement (the method). Where it names the kit's layout — `BLACKBOARD.md`, `sprints/` — this project's files are laid out differently; the map is below.
 
-Then read, in order: `LOG.md` (the decision log; `tail -n 60 LOG.md` for the recent record, newest last), `WORKING_AGREEMENT.md`, `signals/0.5.json` (the live locked vocabulary), `process/planning/README.md` with the folders it marks open, and the current task cards under `process/tasks/`.
+Then read, in order: `LOG.md` (the decision log; `tail -n 60 LOG.md` for the recent record, newest last), `WORKING_AGREEMENT.md`, `signals/0.6.json` (the live locked vocabulary), `process/planning/README.md` with the folders it marks open, and the current task cards under `process/tasks/`.
 
 Layout:
 

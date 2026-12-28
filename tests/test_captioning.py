@@ -155,10 +155,10 @@ def _build(tmp_path, extractor, captioner):
     src = tmp_path / "src"
     src.mkdir(parents=True)
     (src / "book.pdf").write_bytes(b"x")
-    pack_path = tmp_path / "packs" / "p.knowledge" / "pack.db"
+    pack_path = tmp_path / "packs" / "p" / "pack.db"
     em = new_emitter()
     code = build_pack(
-        pack_name="p", pack_type="knowledge", source_dir=src, pack_path=pack_path,
+        pack_name="p", source_dir=src, pack_path=pack_path,
         emit=em.emit, embedder=StubEmbedder(), extractor=extractor, captioner=captioner,
     )
     return em, code, pack_path
@@ -352,10 +352,10 @@ def test_kleppmann_figures_captioned_by_real_vlm(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
     shutil.copy(PDFS[0], src / "ddia.pdf")
-    pack_path = tmp_path / "packs" / "ddia.knowledge" / "pack.db"
+    pack_path = tmp_path / "packs" / "ddia" / "pack.db"
     em = new_emitter()
     code = build_pack(
-        pack_name="ddia", pack_type="knowledge", source_dir=src, pack_path=pack_path, emit=em.emit,
+        pack_name="ddia", source_dir=src, pack_path=pack_path, emit=em.emit,
         embedder=OllamaEmbedder(EMBED_MODEL), extractor=DoclingExtractor(), captioner=OllamaVLMCaptioner(VLM),
     )
     sigs = em.snapshot()

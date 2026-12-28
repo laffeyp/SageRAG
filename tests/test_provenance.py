@@ -1,5 +1,5 @@
 """Page provenance (sprint 013): a chunk's page flows from the extractor's offset->page map
-into `chunks.page`, through `retrieve`, into the KNOWLEDGE_CONTEXT citation `[n] <rel_path> p.<n> > <section>`.
+into `chunks.page`, through `retrieve`, into the citation `[n] <rel_path> p.<n> > <section>`.
 
 Deterministic tests use a stub extractor with a hand-built page_map and a stub embedder
 (no network, no Docling). The `through_real` test builds the Kleppmann PDF through Docling
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from sagerag.blocks import build_block
+from sagerag.blocks import fill_template, load_template
 from sagerag.build import build_pack
 from sagerag.captioning import StubCaptioner
 from sagerag.extraction import ExtractResult, FigureData, TextExtractor, page_at
@@ -62,10 +62,10 @@ def _build(tmp, extractor, files=None):
     src.mkdir(exist_ok=True)
     for name, body in (files or {"doc.pdf": "stub"}).items():
         (src / name).write_text(body, encoding="utf-8")
-    pack_dir = tmp / "packs" / "p.knowledge"
+    pack_dir = tmp / "packs" / "p"
     em = new_emitter()
     code = build_pack(
-        pack_name="p", pack_type="knowledge", source_dir=src, pack_path=pack_dir / "pack.db",
+        pack_name="p", source_dir=src, pack_path=pack_dir / "pack.db",
         emit=em.emit, embedder=StubEmbedder(), extractor=extractor, captioner=StubCaptioner(),
     )
     assert code == 0
@@ -119,13 +119,13 @@ def test_text_source_has_null_page_and_block_omits_p(tmp_path):
                    trace_path=tmp_path / "t.json")
     assert res.packs[0].rows[0]["page"] is None
     assert "[1] n.md > Alpha\n" in res.blocks[0]
-    assert " p." not in res.blocks[0].split("\n")[3]
+    assert " p." not in res.blocks[0].split("\n")[2]
 
 
 def test_block_citation_forms():
     base = {"rel_path": "f.pdf", "text": "T"}
     def cite(**kw):
-        return build_block("k", "knowledge", [{**base, **kw}])[1].split("\n")[3]
+        return fill_template([{**base, **kw}], load_template()).split("\n")[2]
     assert cite(page=4, section="S") == "[1] f.pdf p.4 > S"
     assert cite(page=None, section="S") == "[1] f.pdf > S"
     assert cite(page=4, section=None) == "[1] f.pdf p.4"
@@ -144,10 +144,10 @@ def test_kleppmann_pages_through_real_docling(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
     shutil.copy(PDFS[0], src / "ddia.pdf")
-    pack_dir = tmp_path / "packs" / "ddia.knowledge"
+    pack_dir = tmp_path / "packs" / "ddia"
     em = new_emitter()
     code = build_pack(
-        pack_name="ddia", pack_type="knowledge", source_dir=src, pack_path=pack_dir / "pack.db",
+        pack_name="ddia", source_dir=src, pack_path=pack_dir / "pack.db",
         emit=em.emit, embedder=StubEmbedder(), extractor=DoclingExtractor(),
         captioner=StubCaptioner(),
     )

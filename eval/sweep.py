@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 from sagerag.evalharness import score  # noqa: E402
 from sagerag.embedding import SentenceTransformerEmbedder  # noqa: E402
+from sagerag.pack import pack_dir as find_pack  # noqa: E402
 from sagerag.reranking import default_reranker  # noqa: E402
 
 # (dense_k, keyword_k, rrf_k, rerank_k). First row is the current default.
@@ -38,7 +39,7 @@ results = {}
 for qf in question_files:
     q = json.loads(qf.read_text(encoding="utf-8"))
     pack_name = q["pack"]
-    pack_dir = ROOT / "packs" / f"{pack_name}.knowledge"
+    pack_dir = find_pack(ROOT / "packs", pack_name)
     rows = []
     for dk, kk, rk_rrf, rk in CONFIGS:
         m = score(pack_dir, q["questions"], embedder=emb, reranker=rr,

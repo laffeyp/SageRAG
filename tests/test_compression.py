@@ -1,6 +1,6 @@
 """Knowledge compression: Provence's method on the reranker StyleRAG ships.
 
-Unit tests on prune_text, then one wiring test that a knowledge retrieve with a
+Unit tests on prune_text, then one wiring test that a retrieve with a
 compression floor prunes the returned chunk to its query-relevant sentences.
 """
 import hashlib
@@ -76,21 +76,21 @@ def test_prune_leaves_single_sentence_unchanged():
     assert prune_text(KeepWordReranker(), "q", "Only one sentence.", min_score=0.0) == "Only one sentence."
 
 
-def _build_knowledge(tmp_path):
+def _build_pack(tmp_path):
     src = tmp_path / "corpus"
     src.mkdir()
     (src / "doc.md").write_text(
         "# Doc\n\nDrop this opening line. Keep this answer sentence. Drop this trailing line.\n",
         encoding="utf-8",
     )
-    pack = tmp_path / "packs" / "kn.knowledge" / "pack.db"
-    build_pack(pack_name="kn", pack_type="knowledge", source_dir=src, pack_path=pack,
+    pack = tmp_path / "packs" / "kn" / "pack.db"
+    build_pack(pack_name="kn", source_dir=src, pack_path=pack,
                emit=new_emitter().emit, embedder=StubEmbedder(), profile="prose")
     return pack.parent
 
 
-def test_retrieve_compresses_knowledge_when_floor_and_compressor_set(tmp_path):
-    pack_dir = _build_knowledge(tmp_path)
+def test_retrieve_compresses_when_floor_and_compressor_set(tmp_path):
+    pack_dir = _build_pack(tmp_path)
     emb = StubEmbedder()
     off = retrieve([pack_dir], "the answer", emit=new_emitter().emit, embedder=emb,
                    trace_path=tmp_path / "a.json")
@@ -107,7 +107,7 @@ def test_retrieve_compresses_knowledge_when_floor_and_compressor_set(tmp_path):
 def test_retrieve_does_not_compress_without_a_compressor(tmp_path):
     # A floor with no compressor loaded must leave chunks whole, never silently
     # fall back to the answer-dropping plain reranker.
-    pack_dir = _build_knowledge(tmp_path)
+    pack_dir = _build_pack(tmp_path)
     emb = StubEmbedder()
     res = retrieve([pack_dir], "the answer", emit=new_emitter().emit, embedder=emb,
                    compress_min_score=0.5, trace_path=tmp_path / "c.json")

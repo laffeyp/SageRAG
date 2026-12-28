@@ -32,7 +32,7 @@ def _write(src: Path, files: dict) -> None:
 def _build(src: Path, pack_db: Path):
     em = new_emitter()
     code = build_pack(
-        pack_name="p", pack_type="knowledge", source_dir=src, pack_path=pack_db,
+        pack_name="p", source_dir=src, pack_path=pack_db,
         emit=em.emit, embedder=StubEmbedder(), workers=1,
     )
     return em, code
@@ -61,7 +61,7 @@ def _embed_batches(em):
 
 def test_build_syncs_pack_to_its_documents(tmp_path):
     src = tmp_path / "src"
-    pack_db = tmp_path / "packs" / "p.knowledge" / "pack.db"
+    pack_db = tmp_path / "packs" / "p" / "pack.db"
     _write(src, {
         "a.md": "# Alpha\n\nalpha notes on storage engines.\n",
         "b.md": "# Beta\n\nbeta notes on indexing and layout.\n",
@@ -131,7 +131,7 @@ def test_build_syncs_pack_to_its_documents(tmp_path):
 
 def test_fresh_build_writes_meta_marker(tmp_path):
     src = tmp_path / "src"
-    pack_db = tmp_path / "packs" / "p.knowledge" / "pack.db"
+    pack_db = tmp_path / "packs" / "p" / "pack.db"
     _write(src, {"a.md": "# Alpha\n\nalpha notes.\n"})
     _build(src, pack_db)
     conn = connect(pack_db)
@@ -141,7 +141,7 @@ def test_fresh_build_writes_meta_marker(tmp_path):
         conn.close()
     assert meta["schema_version"] == "2"
     assert meta["embedding_model"] == "stub"
-    assert meta["vocab_version"] == "0.5"
+    assert meta["vocab_version"] == "0.6"
 
 
 @pytest.mark.through_real
@@ -152,7 +152,7 @@ def test_incremental_with_real_qwen3_embedder(tmp_path):
 
     emb = SentenceTransformerEmbedder()
     src = tmp_path / "src"
-    pack_db = tmp_path / "packs" / "r.knowledge" / "pack.db"
+    pack_db = tmp_path / "packs" / "r" / "pack.db"
     _write(src, {
         "a.md": "# Alpha\n\nalpha on storage engines.\n",
         "b.md": "# Beta\n\nbeta on indexing and layout.\n",
@@ -160,7 +160,7 @@ def test_incremental_with_real_qwen3_embedder(tmp_path):
 
     def build():
         em = new_emitter()
-        code = build_pack(pack_name="r", pack_type="knowledge", source_dir=src,
+        code = build_pack(pack_name="r", source_dir=src,
                           pack_path=pack_db, emit=em.emit, embedder=emb, workers=1)
         assert code == 0
         return em

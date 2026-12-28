@@ -57,9 +57,9 @@ def _build_two_doc(tmp):
     src.mkdir(parents=True)
     (src / "a.md").write_text("# A\n\nalpha text about replication of data.\n", encoding="utf-8")
     (src / "b.md").write_text("# B\n\nbeta text about indexing of keywords.\n", encoding="utf-8")
-    pack_db = tmp / "packs" / "demo.knowledge" / "pack.db"
+    pack_db = tmp / "packs" / "demo" / "pack.db"
     code = build_pack(
-        pack_name="demo", pack_type="knowledge", source_dir=src, pack_path=pack_db,
+        pack_name="demo", source_dir=src, pack_path=pack_db,
         emit=new_emitter().emit, embedder=StubEmbedder(), profile="prose",
     )
     assert code in (0, 2)
@@ -68,7 +68,7 @@ def _build_two_doc(tmp):
 
 def _registry(tmp, src):
     (tmp / "registry.json").write_text(
-        json.dumps({"demo": {"type": "knowledge", "dir": str(src), "profile": "prose"}}),
+        json.dumps({"demo": {"dir": str(src), "profile": "prose"}}),
         encoding="utf-8",
     )
 
@@ -118,7 +118,7 @@ def test_query_prints_cited_block(tmp_path, monkeypatch, capsys):
     code = cli._cmd_query(argparse.Namespace(pack="demo", question="replication", signals_out=None))
     out = capsys.readouterr().out
     assert code == 0
-    assert "KNOWLEDGE_CONTEXT (pack: demo)" in out   # the pack answered, cited, no model
+    assert "Commentary (pack: demo)" in out   # the pack answered, cited, no model
 
 
 def test_query_unknown_pack_returns_1(tmp_path, monkeypatch):
@@ -132,7 +132,7 @@ def test_add_file_is_document_grain(tmp_path, monkeypatch):
     doc = tmp_path / "essay.md"
     doc.write_text("# Essay\n\nsome prose here.\n", encoding="utf-8")
     code = cli._cmd_add(argparse.Namespace(
-        type="knowledge", dir=str(doc), name="p", profile="prose", signals_out=None))
+        dir=str(doc), name="p", profile="prose", signals_out=None))
     assert code == 0
     reg = json.loads((tmp_path / "registry.json").read_text())
     assert reg["p"]["dir"] == str((tmp_path / "corpora" / "p").resolve())

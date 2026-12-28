@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from sagerag.pack import pack_dir
+
 pytest.importorskip("sentence_transformers")
 pytest.importorskip("torch")
 
@@ -22,7 +24,7 @@ pytestmark = pytest.mark.through_real
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKS = ROOT / "packs"
-SW = PACKS / "sw-arch.knowledge"
+SW = pack_dir(PACKS, "sw-arch")
 
 if not (SW / "pack.db").is_file():
     pytest.skip("sw-arch pack not built; run `sagerag fetch` and `sagerag build`", allow_module_level=True)
@@ -121,16 +123,14 @@ def test_reranker_does_real_work(backends):
     assert reordered        # and changes the order for at least one query
 
 
-def test_style_pack_serves_voice_on_real_backend(backends, tmp_path):
-    # Build a real style pack from prose with the real Qwen3 embedder, then serve
-    # it: the STYLE_CONTEXT block carries the author's voice note and real
-    # exemplars, and the sample does not change with the query (voice is topic-
-    # independent). No style pack had ever been built before this test.
+def test_prose_pack_serves_a_voice_through_the_user_template(backends, tmp_path):
+    # Writing in an author's voice is a template, not a kind of pack: the user's
+    # words and the author's passages arrive in one block, ranked by the query.
     from sagerag.build import build_pack
     from sagerag.retrieval import retrieve
     from sagerag.signals import new_emitter
 
-    emb, _ = backends
+    emb, rr = backends
     src = tmp_path / "voice"
     src.mkdir()
     (src / "a.md").write_text(
@@ -143,24 +143,20 @@ def test_style_pack_serves_voice_on_real_backend(backends, tmp_path):
         "The light turned gray, then dark, and still no train came.\n",
         encoding="utf-8",
     )
-    pack = tmp_path / "packs" / "voice.style" / "pack.db"
-    code = build_pack(
-        pack_name="voice", pack_type="style", source_dir=src, pack_path=pack,
+    pack = tmp_path / "packs" / "voice" / "pack.db"
+    assert build_pack(
+        pack_name="voice", source_dir=src, pack_path=pack,
         emit=new_emitter().emit, embedder=emb, profile="prose",
-        description="Plain, flat, declarative. Short sentences; concrete nouns.",
-    )
-    assert code == 0
-    assert (pack.parent / "profile.md").is_file()
-    r1 = retrieve([pack.parent], "anything at all", emit=new_emitter().emit,
-                  embedder=emb, trace_path=tmp_path / "t1.json")
-    r2 = retrieve([pack.parent], "a wholly different query", emit=new_emitter().emit,
-                  embedder=emb, trace_path=tmp_path / "t2.json")
-    block = r1.blocks[0]
-    assert block.startswith("STYLE_CONTEXT")
-    assert "Plain, flat, declarative" in block            # the author's voice note
-    assert "Examples:" in block
-    assert "The rain kept on." in block or "She walked to the station." in block  # real exemplars
-    assert [r["id"] for r in r1.packs[0].rows] == [r["id"] for r in r2.packs[0].rows]  # query-independent
+    ) == 0
+
+    def ask(q):
+        return retrieve([pack.parent], q, emit=new_emitter().emit, embedder=emb, reranker=rr,
+                        template="Write in this voice; do not copy it.\n\n{{passages}}\n",
+                        trace_path=tmp_path / "t.json")
+
+    station, rain = ask("waiting for a late train"), ask("rain at the window")
+    assert station.blocks[0].startswith("Write in this voice; do not copy it.\n\n[1] b.md\nShe walked")
+    assert rain.packs[0].rows[0]["rel_path"] == "a.md"
 
 
 _COMPRESS_Q = "Which stability pattern stops calling a service after it keeps failing?"
@@ -212,8 +208,8 @@ def test_real_build_trace_is_whole(backends, tmp_path):
     sink = tmp_path / "trace.jsonl"
     em = new_emitter()
     code = build_pack(
-        pack_name="t", pack_type="knowledge", source_dir=src,
-        pack_path=tmp_path / "packs" / "t.knowledge" / "pack.db",
+        pack_name="t", source_dir=src,
+        pack_path=tmp_path / "packs" / "t" / "pack.db",
         emit=em.emit, embedder=emb, profile="prose",
     )
     from sagerag.signals import dump_jsonl

@@ -606,3 +606,19 @@ Sprints 015-030 closed (027 skipped on its entry condition). StyleRAG is a packa
 ### REPL help: how to switch packs (2026-12-25)
 - **Problem:** the REPL listed `:name` beside commands typed as shown (`:packs`, `:q`), so `:name books` was a natural reading; it failed with `no built pack: name`.
 - **Change:** the banner, `:help`, `sagerag repl` help line and README now say to type a colon and the pack's name, with a built pack as the example (`:PACK` in `:help`, capitals as with `N` and `FLOOR`). An unknown command lists the exact lines to type. The banner and `:help` now say SageRAG, left as StyleRAG by the 2026-12-11 rename. Switching itself is unchanged (`cli.py`, `README.md`).
+
+### The reshape: a pack is text (sprints 031–035) (2026-12-27)
+- **Scope:** the 2026-12-11 design, built whole. A pack has no type, every pack is searched by the query, and its passages are set into a template. The five sprints were built in order in one working tree and tested together, not one at a time.
+- **031, vocabulary v0.6:** `pack_type` leaves every tag; `SOURCE_REGISTERED` and `BUILD_STARTED` carry an optional `label`; `block_kind` is `CONTEXT`; the two `PROFILE_*` tags are retired. 34 tags become 32. v0.5 stays on disk (`signals/0.6-rationale.md`).
+- **032, one presentation:** `fill_template` in `blocks.py` replaces the two block formats. The default is `sagerag/templates/commentary.txt`: a heading with the pack's name, then the cited passages. "Use these passages as fact" is gone.
+- **033, `--template FILE`:** on `query`, `repl` and `serve`. The file holds `{{passages}}`, and `{{pack}}` if wanted. A file that cannot be read or has no `{{passages}}` exits 1 before a model loads.
+- **034, one retrieval path:** the style branch and its fixed sample are removed from `retrieval.py`.
+- **035, no type:** `sagerag add <dir> --name N`, with an optional `--for LABEL`. `--description` and `--description-file` are gone; those words go in a template. New packs build into `packs/<name>/` (`sagerag/pack.py`).
+- **2026-12-27 agent-resolved** — Does `pack_type` become a free label or go? Decision: an optional free `label` on the two tags that open a pack's life, dropped from the retrieve tag; no code branches on it. Grounds: project — the design's open question for 031 names the lost record as the cost of dropping it; SDD — vocabulary change by proposal and version bump (hard rule 2). Revisit if: code comes to need the label.
+- **2026-12-27 agent-resolved** — What happens to packs built as `packs/<name>.knowledge/`? Decision: they are found, served and updated where they are; nothing is moved or rebuilt. Grounds: project — `sw-arch` alone holds 6244 chunks and 1564 captions, and packs are durable (sprint 021); SDD — no deletions (hard rule 12). Revisit if: the five packs are rebuilt for the fidelity work.
+- **2026-12-27 user** — The new test packs in the design (White, a writing book, poetry, software, mixed) are built only if the reshape needs them. It did not: the five packs on disk exercise every changed path.
+- **Checked:** old and new code return the same passages, order and scores on one question to each of the five packs. The real server filled a user's template for two packs in one call. A wheel built from the tree carries the template and v0.6. `eval/style_trial.py`, run on `llama3.2:1b`, wrote in the exemplars' voice from a template and passages, with no style pack.
+- **Files:** `tests/test_style_pack.py` became `tests/test_template.py`; the behavior it tested is gone.
+- **Seen, not changed:** `eval/acceptance.py` requires the README to state the recall figures (0.98, 0.96). The README has not stated them since its 2026-12-11 rewrite, so that check fails, as it did before this work.
+- **Tests:** all 178 pass: 158 quick, 20 on real models and the whole Kleppmann book. The captioning test took 29 minutes, at 10 to 26 seconds a caption.
+- **Closed:** clean; sprints 031–035.

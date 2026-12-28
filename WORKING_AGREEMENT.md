@@ -15,9 +15,9 @@
 
 ---
 
-## Project scope (verbatim from LOG.md ## Decisions)
+## Project scope
 
-> SageRAG is a build step plus an MCP stdio server. The build step turns a registered folder of text into a pack — a `pack.db` (SQLite with `sqlite-vec` for vectors and FTS5 for keyword search) plus `pack.json` — for two pack types, `knowledge` and `style`. The server answers a `retrieve` tool over stdio, returning context blocks; the runtime server never calls a model. v1 is the knowledge/style split, inspectable via `last_trace.json`. See `LOG.md ## Decisions` for the full entry and the out-of-scope list.
+> SageRAG is a build step plus an MCP stdio server. The build step turns a registered folder of text into a pack: a `pack.db` (SQLite with `sqlite-vec` for vectors and FTS5 for keyword search) plus `pack.json`. A pack is text and has no type. The server answers a `retrieve` tool over stdio: every pack is searched by the query, and its passages are filled into a template, the user's own or the default commentary template. The runtime server never calls a generation model. Retrieval is inspectable via `last_trace.json`. See the 2026-12-27 reshape entry in `LOG.md`, which supersedes the 2026-12-04 knowledge/style split.
 
 ---
 
@@ -29,18 +29,17 @@
 |---|---|
 | Signal vocabulary wiring (`SignalVocabulary` from `lib/sdd.py`) | `sagerag/signals.py` |
 | `pack.db` schema DDL (sources, chunks, vec_chunks, fts_chunks, meta) | `sagerag/schema.py` |
-| Pack metadata (`pack.json` read/write), pack discovery | `sagerag/pack.py` |
+| Pack location on disk (`pack_dir`, old and new layout) | `sagerag/pack.py` (sprint 035); `pack.json` is written in `sagerag/build.py` |
 | `Extractor` interface + adapters; default engine Docling (MIT), optional MinerU (GPU); per-format extractors, OCR fallback; page provenance (`ExtractResult.page_map`, `page_at`, sprint 013) | `sagerag/extraction.py` |
 | `Captioner` — vision-model figure captioning behind a Generator adapter (local Qwen-VL via Ollama default) | `sagerag/captioning.py` |
 | `heading_aware` chunker over Document elements + token counting (`tiktoken` cl100k_base) | `sagerag/chunking.py` |
 | `Embedder` interface + adapters; default model Qwen3-Embedding, default adapter in-process (`sentence-transformers`), Ollama/remote optional | `sagerag/embedding.py` |
 | Build pipeline (read, extract, chunk, embed, write, build_report.json) | `sagerag/build.py` |
-| `Generator` interface + Ollama generator first adapter (`POST /api/generate`) | `sagerag/profile.py` |
 | Retrieval (dense, keyword, RRF fuse, fetch; `fts_query` escaping; `last_trace.json` writer) | `sagerag/retrieval.py` (registered sprint 011) |
-| Context-block assembly (KNOWLEDGE_CONTEXT, STYLE_CONTEXT) | `sagerag/blocks.py` (registered sprint 011) |
+| Presentation: template loading and filling, the default template | `sagerag/blocks.py`, `sagerag/templates/commentary.txt` (sprint 032) |
 | Retrieve trace read (`sagerag inspect last`); the trace writer lives in `retrieval.py` until a reader needs a shared module | `sagerag/trace.py` (planned) |
 | MCP stdio server (tools/list, tools/call; resources and prompts are follow-on) | `sagerag/server.py` (registered sprint 012; `python -m sagerag.server` or `sagerag serve`) |
-| CLI (`add`, `build`, `packs`, `inspect`) | `sagerag/cli.py` |
+| CLI (`add`, `remove`, `build`, `packs`, `fetch`, `inspect`, `query`, `repl`, `serve`) | `sagerag/cli.py` |
 
 The layout is a plan drawn from the spec, not a commitment; a sprint that needs a different split settles it on the grounds, adds the row, and records an agent-resolved decision.
 
@@ -83,7 +82,7 @@ The layout is a plan drawn from the spec, not a commitment; a sprint that needs 
 
 - **Validator-extras posture:** strict (agent-resolved 2026-12-04; see `LOG.md ## Decisions`).
 - **View-payload-universal convention:** not applicable (no view category; no UI).
-- **Vocabulary location:** `signals/0.1.json` (default).
+- **Vocabulary location:** `signals/0.6.json`; the installed copy is `sagerag/vocab/0.6.json`.
 - **Vocabulary CI gate command:** pending — a `scripts/check_vocab.py` that greps emit sites against `signals/0.1.json`, to be written when the first code sprint adds emit calls.
 
 ---
@@ -95,7 +94,7 @@ The layout is a plan drawn from the spec, not a commitment; a sprint that needs 
 *Interpreter: `~/stylerag/.venv/bin/python` (Homebrew Python 3.12). The python.org 3.13 build cannot load SQLite extensions; see the interpreter Decision in `LOG.md` and the `sqlite-vec` bridge mapping.*
 
 - **Primary test:** `.venv/bin/python -m pytest` — expected exit 0
-- **Vocabulary parse check:** `.venv/bin/python -c "import json; json.load(open('signals/0.1.json'))"` — expected exit 0
+- **Vocabulary parse check:** `.venv/bin/python -c "import json; json.load(open('signals/0.6.json'))"` — expected exit 0
 - **CLI smoke:** `.venv/bin/python -m sagerag --help` — expected exit 0 (once the CLI exists)
 
 The default embedder loads Qwen3-Embedding in process (`sentence-transformers`); its weights download once on first use (cache for offline/CI). A sprint that embeds or builds needs that model available; a sprint that exercises the Ollama adapter additionally needs Ollama running at `http://localhost:11434` with the chosen model pulled. The embed/profile sprints' observation contracts name whichever precondition they use.
@@ -131,6 +130,7 @@ One continuous band; every card is self-reviewed and executed without a go/revis
 - **Phase 1 (Build step):** done through the stub/text path — the `pack.db` schema, the signal spine, chunking, embedding, `build_pack`, and the `add`/`build` CLI (sprints 001–006). What remains is the round-2 ingestion: the `Extractor` interface + Docling (PDF/EPUB/DOCX/HTML), table serialization, figure captioning via the `Captioner`, OCR, and provenance on chunks — ending with an `N.INT` sprint that ingests the Kleppmann PDF end to end and asserts the captured trace and the cited pages. (The round-1 text-only build is superseded; see the 2026-12-05 restart Decision.)
 - **Phase 2 (Retrieval + server):** dense/keyword/RRF retrieval, the context blocks, the MCP `retrieve` tool over stdio, `last_trace.json`, `sagerag inspect last` — ending with an `N.INT` sprint that drives the real stdio server and asserts the retrieve trace.
 - **Phase 3 (Style packs):** style chunking at 300 tokens, profile generation, the `STYLE_CONTEXT` block — ending with the `N.INT` spec §8 acceptance test (the knowledge/style split, deterministic with the stub embedder, and as an integration test against the real backends on this machine — the default Qwen3-Embedding embedder and a real MCP tool-using client).
+- **Phase 4 (Reshape):** sprints 031–035, closed 2026-12-27. A pack is text; the knowledge/style type of phases 1–3 is gone.
 
 ---
 

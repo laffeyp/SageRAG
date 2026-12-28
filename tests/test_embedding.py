@@ -95,9 +95,9 @@ def test_build_pack_through_real_ollama(tmp_path):
     _ollama_has_model()
     emb = OllamaEmbedder(INSTALLED_MODEL, base_url=OLLAMA_URL)
     em = new_emitter()
-    pack_path = tmp_path / "demo.knowledge" / "pack.db"
+    pack_path = tmp_path / "demo" / "pack.db"
     code = build_pack(
-        pack_name="demo", pack_type="knowledge", source_dir=FIXTURES,
+        pack_name="demo", source_dir=FIXTURES,
         pack_path=pack_path, emit=em.emit, embedder=emb,
     )
     assert code == 2  # blob.bin skipped

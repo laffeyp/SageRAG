@@ -11,7 +11,7 @@ defaults to none: a caller that wants vectors passes an Embedder. The pipeline o
 embedder is transport only.
 
 Not in this sprint: SOURCE_UNCHANGED / incremental rebuild (sources_unchanged
-is always 0), profile generation, build_report.json.
+is always 0), build_report.json.
 
 Exit codes: 0 clean, 2 a file was skipped, 1 unrecoverable (missing source
 dir, embed failure).
@@ -36,11 +36,9 @@ from sagerag.embedding import Embedder
 from sagerag.extraction import Extractor, NoExtractor, default_extractor, page_at
 from sagerag.schema import connect, create_schema
 
-VOCAB_VERSION = "0.5"
+VOCAB_VERSION = "0.6"
 SCHEMA_VERSION = "2"  # UNIQUE(rel_path) + written meta; pre-018 packs lack the marker and rebuild fresh
 BATCH_SIZE = 64
-OVERLAP = 0.15
-TARGET_TOKENS = {"knowledge": 800, "style": 300}
 
 # Chunking parameters by content profile, from published defaults (the
 # 2026-12-10 content-profiles Decision). `target` is the per-chunk token budget,
@@ -225,20 +223,17 @@ def remove_source(pack_path, rel_path: str, emit) -> int:
 def build_pack(
     *,
     pack_name: str,
-    pack_type: str,
     source_dir,
     pack_path,
     emit,
     embedder: Embedder,
     profile: str = DEFAULT_PROFILE,
-    description: str | None = None,
+    label: str | None = None,
     extractor: Extractor | None = None,
     captioner: Captioner | None = None,
     workers: int | None = None,
 ) -> int:
     """Build one pack; emit the build_run trace; return the exit code."""
-    if pack_type not in TARGET_TOKENS:
-        raise ValueError(f"pack_type must be 'knowledge' or 'style', got {pack_type!r}")
     if profile not in PROFILES:
         raise ValueError(f"profile must be one of {sorted(PROFILES)}, got {profile!r}")
     started = time.monotonic()
@@ -254,7 +249,8 @@ def build_pack(
     figures_dir = pack_path.parent / "figures"
     figure_n = 0
 
-    emit("BUILD_STARTED", pack_name=pack_name, pack_type=pack_type, vocab_version=VOCAB_VERSION)
+    emit("BUILD_STARTED", pack_name=pack_name, vocab_version=VOCAB_VERSION,
+         **({"label": label} if label else {}))
 
     def complete(built, unchanged, removed, skipped, chunk_count, exit_code) -> int:
         emit(
@@ -467,7 +463,7 @@ def build_pack(
 
     pack_json = {
         "name": pack_name,
-        "type": pack_type,
+        **({"label": label} if label else {}),
         "embedding": {"model": embedder.model, "adapter": embedder.adapter, "dim": dim},
         "chunking": {
             "strategy": "heading_aware",
@@ -481,19 +477,7 @@ def build_pack(
         "source_count": total_sources,
         "chunk_count": total_chunks,
     }
-    if pack_type == "style" and description and description.strip():
-        pack_json["description"] = description.strip()
     pack_json_path.write_text(json.dumps(pack_json, indent=2) + "\n", encoding="utf-8")
     emit("PACK_WRITTEN", source_count=total_sources, chunk_count=total_chunks)
-
-    # A style pack's voice is carried by its exemplars (retrieval serves a
-    # representative sample) plus the author's written description, stored as
-    # profile.md and served as the STYLE_CONTEXT voice note. No voice is
-    # measured or generated: the exemplars are the voice. profile.md is written
-    # only when the author gave a description.
-    if pack_type == "style" and description and description.strip():
-        profile_md = description.strip() + "\n"
-        (pack_path.parent / "profile.md").write_text(profile_md, encoding="utf-8")
-        emit("PROFILE_WRITTEN", pack_name=pack_name, char_count=len(profile_md))
 
     return complete(built, len(unchanged), len(removed), skipped, total_chunks, 2 if skipped else 0)

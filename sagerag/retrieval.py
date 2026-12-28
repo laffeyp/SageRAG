@@ -2,15 +2,15 @@
 
 For each pack dir: embed the query with the pack's own model, dense KNN over
 `vec_chunks`, bm25 keyword search over `fts_chunks`, Reciprocal Rank Fusion of
-the two ranked lists, fetch the kept chunks, assemble one context block per
-pack (sagerag/blocks.py), and overwrite `last_trace.json`.
+the two ranked lists, fetch the kept chunks, fill them into the template, one
+block per pack (sagerag/blocks.py), and overwrite `last_trace.json`.
 
 Verified query forms (WORKING_AGREEMENT.md): dense is `WHERE embedding MATCH ?
 ORDER BY distance LIMIT ?`; keyword is `WHERE fts_chunks MATCH ? ORDER BY
 bm25(fts_chunks) LIMIT ?` over a query rewritten by `fts_query` (each token
 quoted, joined with OR) so hyphens, quotes, and FTS operators cannot raise.
 
-Signals (all in vocabulary 0.3): QUERY_RECEIVED; per pack QUERY_EMBEDDED (or
+Signals (all in vocabulary 0.6): QUERY_RECEIVED; per pack QUERY_EMBEDDED (or
 QUERY_EMBED_FAILED), DENSE_RANKED, KEYWORD_RANKED, RESULTS_FUSED,
 CONTEXT_BLOCK_BUILT; QUERY_UNANSWERED when no named pack is built (the run's
 terminal, no RETRIEVE_COMPLETE); otherwise RETRIEVE_COMPLETE.
@@ -25,7 +25,7 @@ from pathlib import Path
 
 import sqlite_vec
 
-from sagerag.blocks import build_block
+from sagerag.blocks import BLOCK_KIND, fill_template, load_template
 from sagerag.compression import cap_sentences
 from sagerag.embedding import OllamaEmbedder, SentenceTransformerEmbedder
 from sagerag.schema import connect
@@ -49,7 +49,6 @@ _STOPWORDS = frozenset(
 @dataclass
 class PackResult:
     pack_name: str
-    pack_type: str
     block_kind: str
     rows: list[dict] = field(default_factory=list)  # fused order; each row carries `score`
 
@@ -140,30 +139,23 @@ def _fetch(conn, fused):
     return out
 
 
-def _style_sample(conn, k):
-    """A representative, query-independent sample of a style pack's exemplars:
-    up to k paragraph chunks spread evenly across the pack by id. Voice is
-    topic-independent, so the query does not rank these (the 2026-12-05 finding);
-    the exemplars are the voice, served whole as a sample, not fused to a query."""
-    ids = [r[0] for r in conn.execute("SELECT id FROM chunks WHERE kind = 'paragraph' ORDER BY id")]
-    if not ids:
-        ids = [r[0] for r in conn.execute("SELECT id FROM chunks ORDER BY id")]
-    if len(ids) > k:
-        step = len(ids) / k
-        ids = [ids[int(i * step)] for i in range(k)]
-    return _fetch(conn, [{"id": cid, "score": 0.0} for cid in ids])
-
-
 def _built(pack_dir: Path) -> bool:
     return (pack_dir / "pack.db").is_file() and (pack_dir / "pack.json").is_file()
 
 
 def retrieve(
     pack_dirs, query, *, emit, embedder=None, reranker=None, compressor=None,
-    max_sentences=None, trace_path="last_trace.json",
+    max_sentences=None, template=None, trace_path="last_trace.json",
     dense_k=30, keyword_k=30, rrf_k=60, rerank_k=30, rerank_min_score=None,
     compress_min_score=None, top_m=8,
 ) -> RetrieveResult:
+    """Search each pack by the query and return one filled template per pack.
+
+    `template` is template text (see blocks.load_template); None means the
+    default commentary template.
+    """
+    if template is None:
+        template = load_template()
     started = time.monotonic()
     dirs = [Path(d) for d in pack_dirs]
     result = RetrieveResult(trace_path=str(trace_path))
@@ -184,33 +176,6 @@ def retrieve(
     for d in built:
         meta = json.loads((d / "pack.json").read_text(encoding="utf-8"))
         pack_name = meta.get("name", d.name)
-        pack_type = meta["type"]
-
-        # A style pack returns a voice, not an answer: serve a representative
-        # sample of its exemplars plus the author's voice note, independent of
-        # the query. No query embed, no dense/keyword search, no fusion -- those
-        # rank by topic relevance, which is the wrong axis for voice.
-        if pack_type == "style":
-            conn = connect(d / "pack.db")
-            try:
-                rows = _style_sample(conn, top_m)
-            finally:
-                conn.close()
-            profile_file = d / "profile.md"
-            profile = profile_file.read_text(encoding="utf-8") if profile_file.is_file() else None
-            block_kind, text = build_block(pack_name, pack_type, rows, profile=profile)
-            emit(
-                "CONTEXT_BLOCK_BUILT", pack_name=pack_name, pack_type=pack_type,
-                block_kind=block_kind, chunk_count=len(rows),
-            )
-            result.blocks.append(text)
-            result.packs.append(PackResult(pack_name, pack_type, block_kind, rows))
-            trace["packs"].append(
-                {"pack_name": pack_name, "dense": [], "keyword": [], "fused": [],
-                 "returned": [r["id"] for r in rows]}
-            )
-            continue
-
         emb_meta = meta.get("embedding", {})
         pack_dim = emb_meta.get("dim")
         model = getattr(embedder, "model", None) or emb_meta.get("model", "")
@@ -255,7 +220,7 @@ def retrieve(
         finally:
             conn.close()
 
-        # Knowledge compression (Provence): prune each chunk to the sentences
+        # Compression (Provence): prune each chunk to the sentences
         # that support the answer, using the trained keep/drop head. Off unless a
         # floor is set and a compressor is loaded. It never falls back to the
         # plain reranker, which scores query-echo and drops answers.
@@ -273,13 +238,13 @@ def retrieve(
                 for r in rows
             ]
 
-        block_kind, text = build_block(pack_name, pack_type, rows)
+        text = fill_template(rows, template, pack_name=pack_name)
         emit(
-            "CONTEXT_BLOCK_BUILT", pack_name=pack_name, pack_type=pack_type,
-            block_kind=block_kind, chunk_count=len(rows),
+            "CONTEXT_BLOCK_BUILT", pack_name=pack_name, block_kind=BLOCK_KIND,
+            chunk_count=len(rows),
         )
         result.blocks.append(text)
-        result.packs.append(PackResult(pack_name, pack_type, block_kind, rows))
+        result.packs.append(PackResult(pack_name, BLOCK_KIND, rows))
         trace["packs"].append(
             {"pack_name": pack_name, "dense": dense, "keyword": keyword, "fused": fused,
              "returned": [r["id"] for r in rows]}

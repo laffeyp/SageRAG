@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 from sagerag.evalharness import score  # noqa: E402
 from sagerag.embedding import SentenceTransformerEmbedder  # noqa: E402
+from sagerag.pack import pack_dir as find_pack  # noqa: E402
 
 DEPTH = 200
 emb = SentenceTransformerEmbedder()
@@ -29,7 +30,7 @@ emb = SentenceTransformerEmbedder()
 out = {"depth": DEPTH, "measured_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "packs": {}}
 for qf in sorted(ROOT.glob("eval/questions-*.json")):
     q = json.loads(qf.read_text(encoding="utf-8"))
-    pack_dir = ROOT / "packs" / f"{q['pack']}.knowledge"
+    pack_dir = find_pack(ROOT / "packs", q["pack"])
     # reranker=None -> rows are the fused dense+keyword order; top_m=DEPTH keeps 200.
     m = score(pack_dir, q["questions"], embedder=emb, reranker=None,
               dense_k=DEPTH, keyword_k=DEPTH, rrf_k=60, top_m=DEPTH)

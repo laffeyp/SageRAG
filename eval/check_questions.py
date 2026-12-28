@@ -19,6 +19,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from sagerag.pack import pack_dir as find_pack  # noqa: E402
+
 MIN_IN_CORPUS = 200
 
 
@@ -47,7 +51,7 @@ def main() -> int:
     for f in files:
         doc = json.loads(f.read_text(encoding="utf-8"))
         pack = doc["pack"]
-        pack_dir = ROOT / "packs" / f"{pack}.knowledge"
+        pack_dir = find_pack(ROOT / "packs", pack)
         if not (pack_dir / "pack.db").exists():
             failures.append(f"{f.name}: pack {pack} is not built at {pack_dir}")
             continue

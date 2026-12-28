@@ -11,7 +11,7 @@ from sagerag.signals import (
     new_emitter,
 )
 
-VALID = dict(pack_name="demo", pack_type="knowledge", vocab_version="0.1")
+VALID = dict(pack_name="demo", label="essays", vocab_version="0.1")
 
 
 def test_vocabulary_is_the_real_locked_file():
@@ -65,7 +65,7 @@ def test_optional_payload_field_is_allowed():
 def test_dump_jsonl_round_trip(tmp_path):
     em = new_emitter()
     em.emit("BUILD_STARTED", **VALID)
-    em.emit("BUILD_STARTED", pack_name="two", pack_type="style", vocab_version="0.1")
+    em.emit("BUILD_STARTED", pack_name="two", label="poems", vocab_version="0.1")
     out = tmp_path / "run.jsonl"
     dump_jsonl(em, out)
     lines = out.read_text(encoding="utf-8").splitlines()
@@ -74,18 +74,18 @@ def test_dump_jsonl_round_trip(tmp_path):
     assert [r["tag"] for r in rows] == [s.tag for s in em.snapshot()]
     assert rows[0]["category"] == "build"
     assert rows[0]["pack_name"] == "demo"
-    assert rows[1]["pack_type"] == "style"
+    assert rows[1]["label"] == "poems"
 
 
 def test_assert_signal_passes_and_fails_correctly():
     em = new_emitter()
     em.emit("BUILD_STARTED", **VALID)
-    assert_signal(em, "BUILD_STARTED", pack_type="knowledge")
+    assert_signal(em, "BUILD_STARTED", label="essays")
     assert_signal(em.snapshot(), "BUILD_STARTED")  # snapshot list accepted
     with pytest.raises(AssertionError):
         assert_signal(em, "BUILD_COMPLETE")
     with pytest.raises(AssertionError):
-        assert_signal(em, "BUILD_STARTED", pack_type="style")
+        assert_signal(em, "BUILD_STARTED", label="poems")
     with pytest.raises(AssertionError):
         assert_signal(em, "BUILD_STARTED", no_such_key=1)
 

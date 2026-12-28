@@ -6,8 +6,8 @@ written. The task cards are in `../tasks/`; the decision log is `../../LOG.md`.
 
 | Folder | Piece of work | Status | Tasks |
 |---|---|---|---|
-| `2026-12-04-founding-spec/` | The founding specification; round 2 supersedes round 1 (in `superseded/`) | active — the spec the product is built to | sprints 001–014 |
+| `2026-12-04-founding-spec/` | The founding specification; round 2 supersedes round 1 (in `superseded/`) | superseded in part — ingestion and retrieval stand; the knowledge/style split was removed by the 2026-12-11 reshape | sprints 001–014 |
 | `2026-12-09-productionization/` | Productionization: durable packs, honest evaluation, real-backend tests, the served pipeline, packaging, the CLI, and the README | closed — acceptance pass 13/13 (sprint 030) | sprints 015–030 |
-| `2026-12-10-style-and-direct-query/` | The transform between retrieval and use: per-kind presentation, routed results, the style pack un-shelved, and querying a pack directly | active — design written, building | sprints 031+ |
+| `2026-12-10-style-and-direct-query/` | The transform between retrieval and use: per-kind presentation, routed results, the style pack un-shelved, and querying a pack directly | closed — built 2026-12-10/11; routed parts and direct query stand, the style pack was removed by the 2026-12-11 reshape | — |
 | `2026-12-11-rag-usage-and-fidelity/` | Findings from interactive use: pull vs nudge usage, how much of a pack is the book versus model-written captions (measured), honest block framing, and the directions that follow | active — findings collated, directions open | — |
-| `2026-12-11-sagerag-reshape/` | A pack is text, retrieval is one path, presentation is a template with a commentary default; drops the knowledge/style type. The shape that matches the SageRAG name | spec'd — sprints 031–035 pending | sprints 031–035 |
+| `2026-12-11-sagerag-reshape/` | A pack is text, retrieval is one path, presentation is a template with a commentary default; drops the knowledge/style type. The shape that matches the SageRAG name | closed — built 2026-12-27; test packs not built, no sprint needed them | sprints 031–035 |

@@ -34,8 +34,8 @@ def _build(tmp: Path) -> Path:
     src.mkdir()
     (src / "alpha.md").write_text("# A\n\nalpha storage text here.\n", encoding="utf-8")
     (src / "beta.md").write_text("# B\n\nbeta indexing text here.\n", encoding="utf-8")
-    pack_db = tmp / "packs" / "p.knowledge" / "pack.db"
-    build_pack(pack_name="p", pack_type="knowledge", source_dir=src, pack_path=pack_db,
+    pack_db = tmp / "packs" / "p" / "pack.db"
+    build_pack(pack_name="p", source_dir=src, pack_path=pack_db,
                emit=new_emitter().emit, embedder=StubEmbedder(), workers=1)
     return pack_db
 
@@ -65,10 +65,11 @@ def test_real_eval_on_writing_pack():
     import json
 
     from sagerag.embedding import SentenceTransformerEmbedder
+    from sagerag.pack import pack_dir
     from sagerag.reranking import default_reranker
 
     root = Path(__file__).resolve().parent.parent
-    pack = root / "packs" / "writing-focus.knowledge"
+    pack = pack_dir(root / "packs", "writing-focus")
     if not (pack / "pack.db").is_file():
         pytest.skip("writing-focus pack not built")
     q = json.loads((root / "eval" / "questions-writing-focus.json").read_text(encoding="utf-8"))

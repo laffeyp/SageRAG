@@ -3,7 +3,7 @@
 `add` records a source dir in `registry.json` (current directory) and emits
 SOURCE_REGISTERED; it builds nothing. `build` reads the registry, resolves an
 embedder from `--embed`, and calls `build_pack` per pack under
-`packs/<name>.<type>/`.
+`packs/<name>/`.
 
 `--embed <adapter:model>` grammar (split on the FIRST colon only, because model
 names may contain colons):
@@ -23,6 +23,7 @@ import shutil
 import sys
 from pathlib import Path
 
+from sagerag.blocks import load_template
 from sagerag.build import DEFAULT_PROFILE, PROFILES, build_pack, remove_source
 from sagerag.corpus import fetch_corpus, load_manifest
 from sagerag.embedding import (
@@ -30,10 +31,10 @@ from sagerag.embedding import (
     SentenceTransformerEmbedder,
     default_embedder,
 )
+from sagerag.pack import pack_dir
 from sagerag.signals import dump_jsonl, new_emitter
 
 REGISTRY_FILE = "registry.json"
-PACK_TYPES = ("knowledge", "style")
 EMBED_HELP = (
     "embedding backend as <adapter:model>, split on the first colon: "
     "'ollama:<model>' (e.g. ollama:embeddinggemma-2:latest) or "
@@ -71,26 +72,23 @@ def _cmd_add(args) -> int:
     if src.is_file():
         # Document grain: add one file to the pack's folder (created if new), so
         # the unit a user adds is the unit `remove` drops.
-        pack_dir = Path("corpora") / args.name
-        pack_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, pack_dir / src.name)
-        abs_dir = str(pack_dir.resolve())
+        doc_dir = Path("corpora") / args.name
+        doc_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, doc_dir / src.name)
+        abs_dir = str(doc_dir.resolve())
     elif src.is_dir():
         abs_dir = str(src.resolve())
     else:
         print(f"error: not a file or directory: {args.dir}", file=sys.stderr)
         return 1
-    description = getattr(args, "description", None)
-    if getattr(args, "description_file", None):
-        description = Path(args.description_file).read_text(encoding="utf-8")
+    label = (getattr(args, "label", None) or "").strip()
+    noted = {"label": label} if label else {}
     registry = _read_registry()
-    entry = {"type": args.type, "dir": abs_dir, "profile": args.profile}
-    if description and description.strip():
-        entry["description"] = description.strip()
+    entry = {"dir": abs_dir, "profile": args.profile, **noted}
     registry[args.name] = entry
     _write_registry(registry)
     em = new_emitter()
-    em.emit("SOURCE_REGISTERED", name=args.name, pack_type=args.type, dir_path=abs_dir)
+    em.emit("SOURCE_REGISTERED", name=args.name, dir_path=abs_dir, **noted)
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     return 0
@@ -102,7 +100,7 @@ def _cmd_remove(args) -> int:
         print(f"error: unknown pack name: {args.pack}", file=sys.stderr)
         return 1
     entry = registry[args.pack]
-    pack_path = Path("packs") / f"{args.pack}.{entry['type']}" / "pack.db"
+    pack_path = pack_dir("packs", args.pack) / "pack.db"
     if not pack_path.is_file():
         print(f"error: pack not built: {args.pack}", file=sys.stderr)
         return 1
@@ -149,13 +147,12 @@ def _cmd_build(args) -> int:
         codes.append(
             build_pack(
                 pack_name=name,
-                pack_type=entry["type"],
                 source_dir=entry["dir"],
-                pack_path=Path("packs") / f"{name}.{entry['type']}" / "pack.db",
+                pack_path=pack_dir("packs", name) / "pack.db",
                 emit=em.emit,
                 embedder=embedder,
                 profile=entry.get("profile", DEFAULT_PROFILE),
-                description=entry.get("description"),
+                label=entry.get("label"),
             )
         )
     if args.signals_out:
@@ -166,22 +163,22 @@ def _cmd_build(args) -> int:
 
 
 def _cmd_packs(args) -> int:
-    """List built packs (read-only): registry.json plus each packs/<name>.<type>/pack.json."""
+    """List built packs (read-only): registry.json plus each pack's pack.json."""
     registry = _read_registry()
     built = 0
     if not registry:
         print("no packs")
     for name, entry in registry.items():
-        ptype = entry.get("type", "?")
-        meta_path = Path("packs") / f"{name}.{ptype}" / "pack.json"
+        meta_path = pack_dir("packs", name) / "pack.json"
         if not meta_path.is_file():
-            print(f"{name}\t{ptype}\tnot built")
+            print(f"{name}\tnot built")
             continue
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         built += 1
+        label = entry.get("label") or meta.get("label")
         print(
-            f"{meta.get('name', name)}\t{meta.get('type', ptype)}\t"
-            f"{meta.get('chunk_count', '?')} chunks\tbuilt {meta.get('built_at', '?')}"
+            f"{meta.get('name', name)}\t{meta.get('chunk_count', '?')} chunks\t"
+            f"built {meta.get('built_at', '?')}" + (f"\t{label}" if label else "")
         )
     em = new_emitter()
     em.emit("PACKS_LISTED", pack_count=built)
@@ -248,10 +245,14 @@ def _cmd_query(args) -> int:
     if args.pack not in registry:
         print(f"error: unknown pack name: {args.pack}", file=sys.stderr)
         return 1
-    entry = registry[args.pack]
-    pack_dir = Path("packs") / f"{args.pack}.{entry['type']}"
-    if not (pack_dir / "pack.db").is_file():
+    built_at = pack_dir("packs", args.pack)
+    if not (built_at / "pack.db").is_file():
         print(f"error: pack not built: {args.pack}", file=sys.stderr)
+        return 1
+    try:
+        template = load_template(getattr(args, "template", None))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return 1
     try:
         embedder = default_embedder()
@@ -280,9 +281,10 @@ def _cmd_query(args) -> int:
     em = new_emitter()
 
     def run(question: str) -> None:
-        res = retrieve([pack_dir], question, emit=em.emit, embedder=embedder,
+        res = retrieve([built_at], question, emit=em.emit, embedder=embedder,
                        reranker=reranker, compressor=compressor, max_sentences=sentences,
-                       compress_min_score=compress, trace_path=Path("last_trace.json"))
+                       compress_min_score=compress, template=template,
+                       trace_path=Path("last_trace.json"))
         print("\n\n".join(res.blocks) or "(no relevant passage found in this pack)")
 
     if args.question is not None:
@@ -302,7 +304,7 @@ def _cmd_query(args) -> int:
 def _cmd_repl(args) -> int:
     """A read loop over the built packs. Type a line to retrieve against the
     active pack. Commands: `:PACK` switch pack (`:books`), `:packs` list, `:top N` set how
-    many results come back, `:compress FLOOR` / `:compress off` toggle knowledge
+    many results come back, `:compress FLOOR` / `:compress off` toggle
     compression, `:q` or Ctrl-D quit. The embedder and reranker load once and are
     reused. No model generates; the loop prints the cited passages.
     """
@@ -313,10 +315,9 @@ def _cmd_repl(args) -> int:
     registry = _read_registry()
 
     def built_dir(name):
-        entry = registry.get(name)
-        if entry is None:
+        if name not in registry:
             return None
-        d = Path("packs") / f"{name}.{entry['type']}"
+        d = pack_dir("packs", name)
         return d if (d / "pack.db").is_file() else None
 
     built = [n for n in registry if built_dir(n)]
@@ -326,6 +327,11 @@ def _cmd_repl(args) -> int:
     active = args.pack if args.pack in built else built[0]
     if args.pack and args.pack not in built:
         print(f"pack not built: {args.pack}; starting on {active}", file=sys.stderr)
+    try:
+        template = load_template(getattr(args, "template", None))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     try:
         embedder = default_embedder()
     except Exception as exc:  # noqa: BLE001
@@ -426,7 +432,7 @@ def _cmd_repl(args) -> int:
         res = retrieve([built_dir(active)], q, emit=em.emit, embedder=embedder, reranker=reranker,
                        compressor=(compressor if compress is not None else None),
                        compress_min_score=compress, max_sentences=max_sentences,
-                       trace_path=Path("last_trace.json"), top_m=top_m)
+                       template=template, trace_path=Path("last_trace.json"), top_m=top_m)
         print("\n\n".join(res.blocks) or "(no relevant passage found)")
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
@@ -438,12 +444,20 @@ def _cmd_serve(args) -> int:
 
     from sagerag.server import serve  # lazy: `mcp` is needed only to serve
 
+    # Read the template before --dir moves the process, so a relative path means
+    # what it meant where the command was typed.
+    try:
+        template = load_template(getattr(args, "template", None))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     # The server reads registry.json and packs/ from the working directory. A
     # client that launches it (an MCP registration) may start it anywhere, so
     # --dir names the project directory explicitly instead of relying on cwd.
     if getattr(args, "dir", None):
         os.chdir(args.dir)
-    asyncio.run(serve(args.signals_out, compress_min_score=getattr(args, "compress", None)))
+    asyncio.run(serve(args.signals_out, compress_min_score=getattr(args, "compress", None),
+                      template=template))
     return 0
 
 
@@ -452,15 +466,12 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_add = sub.add_parser("add", help="register a source dir (no build)")
-    p_add.add_argument("type", choices=PACK_TYPES)
     p_add.add_argument("dir")
     p_add.add_argument("--name", required=True)
     p_add.add_argument("--profile", choices=sorted(PROFILES), default=DEFAULT_PROFILE,
                        help="chunking profile for the pack's text kind (default: %(default)s)")
-    p_add.add_argument("--description", metavar="TEXT",
-                       help="a style pack's voice note, served with its exemplars")
-    p_add.add_argument("--description-file", metavar="PATH",
-                       help="read the voice note from a file instead of --description")
+    p_add.add_argument("--for", dest="label", metavar="LABEL",
+                       help="a note on what the pack is for, shown by `packs`; it changes nothing else")
     p_add.add_argument("--signals-out", metavar="PATH")
     p_add.set_defaults(func=_cmd_add)
 
@@ -495,9 +506,11 @@ def main(argv=None) -> int:
     p_query.add_argument("pack")
     p_query.add_argument("question", nargs="?", help="omit to open a read loop over the pack")
     p_query.add_argument("--compress", type=float, metavar="FLOOR",
-                         help="prune knowledge chunks to sentences scoring >= FLOOR (0-1, try 0.3-0.5); off if unset")
+                         help="prune passages to sentences scoring >= FLOOR (0-1, try 0.3-0.5); off if unset")
     p_query.add_argument("--sentences", type=int, metavar="N",
                          help="cap each passage to its N most relevant sentences")
+    p_query.add_argument("--template", metavar="FILE",
+                         help="a text file with {{passages}} where the passages go (and {{pack}} for the pack's name); default: the commentary template")
     p_query.add_argument("--signals-out", metavar="PATH")
     p_query.set_defaults(func=_cmd_query)
 
@@ -505,9 +518,11 @@ def main(argv=None) -> int:
     p_repl.add_argument("pack", nargs="?", help="pack to start on (default: the first built pack)")
     p_repl.add_argument("--top", type=int, metavar="N", help="results per query (default 8; change with :top)")
     p_repl.add_argument("--compress", type=float, metavar="FLOOR",
-                        help="compress knowledge results at this floor, 0-1 (toggle with :compress)")
+                        help="compress results at this floor, 0-1 (toggle with :compress)")
     p_repl.add_argument("--sentences", type=int, metavar="N",
                         help="cap each passage to its N most relevant sentences (toggle with :sentences)")
+    p_repl.add_argument("--template", metavar="FILE",
+                        help="a text file with {{passages}} where the passages go (and {{pack}} for the pack's name); default: the commentary template")
     p_repl.add_argument("--signals-out", metavar="PATH")
     p_repl.set_defaults(func=_cmd_repl)
 
@@ -515,7 +530,9 @@ def main(argv=None) -> int:
     p_serve.add_argument("--dir", metavar="PATH",
                          help="run in this directory, where registry.json and packs/ live (default: current directory)")
     p_serve.add_argument("--compress", type=float, metavar="FLOOR",
-                         help="prune knowledge chunks to sentences scoring >= FLOOR (0-1, try 0.3-0.5); off if unset")
+                         help="prune passages to sentences scoring >= FLOOR (0-1, try 0.3-0.5); off if unset")
+    p_serve.add_argument("--template", metavar="FILE",
+                         help="a text file with {{passages}} where the passages go (and {{pack}} for the pack's name); default: the commentary template")
     p_serve.add_argument("--signals-out", metavar="PATH")
     p_serve.set_defaults(func=_cmd_serve)
 

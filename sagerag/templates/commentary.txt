@@ -1,0 +1,3 @@
+Commentary (pack: {{pack}})
+
+{{passages}}

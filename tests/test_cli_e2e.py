@@ -44,17 +44,17 @@ def test_add_writes_registry_entry(tmp_path):
     src = tmp_path / "src"
     shutil.copytree(FIXTURES, src)
     trace = tmp_path / "add.jsonl"
-    r = _cli(tmp_path, "add", "knowledge", str(src), "--name", "demo", "--signals-out", str(trace))
+    r = _cli(tmp_path, "add", str(src), "--name", "demo", "--signals-out", str(trace))
     assert r.returncode == 0, r.stderr
     reg = json.loads((tmp_path / "registry.json").read_text())
-    assert reg == {"demo": {"type": "knowledge", "dir": str(src.resolve()), "profile": "technical"}}
+    assert reg == {"demo": {"dir": str(src.resolve()), "profile": "technical"}}
     lines = [json.loads(l) for l in trace.read_text().splitlines()]
     assert [l["tag"] for l in lines] == ["SOURCE_REGISTERED"]
     assert lines[0]["name"] == "demo"
 
 
 def test_add_missing_dir_exits_1(tmp_path):
-    r = _cli(tmp_path, "add", "knowledge", str(tmp_path / "nope"), "--name", "x")
+    r = _cli(tmp_path, "add", str(tmp_path / "nope"), "--name", "x")
     assert r.returncode == 1
     assert not (tmp_path / "registry.json").exists()
 
@@ -95,14 +95,14 @@ def test_real_cli_build_against_ollama(tmp_path):
     _require_ollama()
     src = tmp_path / "src"
     shutil.copytree(FIXTURES, src)
-    assert _cli(tmp_path, "add", "knowledge", str(src), "--name", "demo").returncode == 0
+    assert _cli(tmp_path, "add", str(src), "--name", "demo").returncode == 0
 
     trace = tmp_path / "trace.jsonl"
     r = _cli(tmp_path, "build", "demo", "--embed", f"ollama:{MODEL}", "--signals-out", str(trace))
     skipped = sum(1 for p in src.rglob("*") if p.is_file() and b"\x00" in p.read_bytes()[:1024])
     assert r.returncode == (2 if skipped else 0), r.stderr
 
-    pack_dir = tmp_path / "packs" / "demo.knowledge"
+    pack_dir = tmp_path / "packs" / "demo"
     assert (pack_dir / "pack.db").exists()
     meta = json.loads((pack_dir / "pack.json").read_text())
     assert meta["embedding"]["model"] == MODEL
@@ -160,7 +160,7 @@ def _built_workspace(tmp_path, monkeypatch, names=("alpha", "beta")):
     for n in names:
         src = tmp_path / f"src_{n}"
         shutil.copytree(FIXTURES, src)
-        assert cli.main(["add", "knowledge", str(src), "--name", n]) == 0
+        assert cli.main(["add", str(src), "--name", n]) == 0
     code = cli.main(["build", "--embed", "ollama:stub"])
     assert code in (0, 2)
     return cli
@@ -170,21 +170,55 @@ def test_packs_lists_built_and_excludes_unbuilt(tmp_path, monkeypatch, capsys):
     cli = _built_workspace(tmp_path, monkeypatch)
     src = tmp_path / "src_gamma"
     shutil.copytree(FIXTURES, src)
-    assert cli.main(["add", "knowledge", str(src), "--name", "gamma"]) == 0  # registered, not built
+    assert cli.main(["add", str(src), "--name", "gamma"]) == 0  # registered, not built
     capsys.readouterr()
     sink = tmp_path / "packs.jsonl"
     assert cli.main(["packs", "--signals-out", str(sink)]) == 0
     out = capsys.readouterr().out
     for n in ("alpha", "beta"):
         line = next(l for l in out.splitlines() if l.startswith(n))
-        meta = json.loads((tmp_path / "packs" / f"{n}.knowledge" / "pack.json").read_text())
-        assert "knowledge" in line and f"{meta['chunk_count']} chunks" in line
+        meta = json.loads((tmp_path / "packs" / n / "pack.json").read_text())
+        assert f"{meta['chunk_count']} chunks" in line
         assert meta["built_at"] in line
     gamma = next(l for l in out.splitlines() if l.startswith("gamma"))
     assert "not built" in gamma
     lines = _tags(sink)
     assert [l["tag"] for l in lines] == ["PACKS_LISTED"]
     assert lines[0]["pack_count"] == 2
+
+
+def test_label_is_recorded_and_shown_and_changes_nothing_else(tmp_path, monkeypatch, capsys):
+    cli = _built_workspace(tmp_path, monkeypatch, names=("plain",))
+    src = tmp_path / "src_plain"
+    assert cli.main(["add", str(src), "--name", "noted", "--for", "voice"]) == 0
+    sink = tmp_path / "build.jsonl"
+    assert cli.main(["build", "noted", "--signals-out", str(sink)]) in (0, 2)
+    assert json.loads((tmp_path / "registry.json").read_text())["noted"]["label"] == "voice"
+    plain, noted = (json.loads((tmp_path / "packs" / n / "pack.json").read_text()) for n in ("plain", "noted"))
+    assert noted["label"] == "voice" and "label" not in plain and "type" not in noted
+    assert plain["chunk_count"] == noted["chunk_count"] and plain["chunking"] == noted["chunking"]
+    assert _tags(sink)[0]["label"] == "voice"
+    capsys.readouterr()
+    cli.main(["packs"])
+    lines = capsys.readouterr().out.splitlines()
+    assert next(l for l in lines if l.startswith("noted")).endswith("\tvoice")
+
+
+@pytest.mark.parametrize("suffix", ["knowledge", "style"])
+def test_pack_built_under_the_old_layout_is_found_and_updated_in_place(tmp_path, monkeypatch, capsys, suffix):
+    cli = _built_workspace(tmp_path, monkeypatch, names=("old",))
+    (tmp_path / "packs" / "old").rename(tmp_path / "packs" / f"old.{suffix}")
+    reg = json.loads((tmp_path / "registry.json").read_text())
+    reg["old"]["type"] = suffix  # what an older `add` wrote
+    (tmp_path / "registry.json").write_text(json.dumps(reg), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["packs"]) == 0
+    assert " chunks\tbuilt " in capsys.readouterr().out
+    sink = tmp_path / "again.jsonl"
+    assert cli.main(["build", "old", "--signals-out", str(sink)]) in (0, 2)
+    assert not (tmp_path / "packs" / "old").exists()
+    tags = [l["tag"] for l in _tags(sink)]
+    assert "SOURCE_UNCHANGED" in tags and "SOURCE_CHUNKED" not in tags
 
 
 def test_packs_empty_registry(tmp_path, monkeypatch, capsys):
@@ -214,7 +248,7 @@ def test_inspect_last_absent_then_present(tmp_path, monkeypatch, capsys):
 
     em = new_emitter()
     retrieve(
-        [tmp_path / "packs" / "alpha.knowledge"], "event storage",
+        [tmp_path / "packs" / "alpha"], "event storage",
         emit=em.emit, embedder=_StubEmbedder(),
     )
     trace = json.loads((tmp_path / "last_trace.json").read_text())

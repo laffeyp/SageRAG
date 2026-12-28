@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from sagerag.evalharness import score  # noqa: E402
 from sagerag.embedding import SentenceTransformerEmbedder  # noqa: E402
+from sagerag.pack import pack_dir as find_pack  # noqa: E402
 from sagerag.reranking import default_reranker  # noqa: E402
 
 EMBEDDER = "Qwen/Qwen3-Embedding-0.6B"
@@ -34,7 +35,7 @@ packs = {}
 for qf in question_files:
     q = json.loads(qf.read_text(encoding="utf-8"))
     pack_name = q["pack"]
-    pack_dir = ROOT / "packs" / f"{pack_name}.knowledge"
+    pack_dir = find_pack(ROOT / "packs", pack_name)
     reranked = score(pack_dir, q["questions"], embedder=emb, reranker=rr)
     baseline = score(pack_dir, q["questions"], embedder=emb, reranker=None)
 

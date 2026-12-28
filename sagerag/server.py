@@ -2,13 +2,13 @@
 
 One tool, `retrieve`. `tools/list` returns it; `tools/call` resolves the named
 packs to directories through `registry.json`, runs `sagerag.retrieval.retrieve`,
-and returns the context blocks as one text content. No prompts, no session
+and returns one text part per pack, each the filled template. No prompts, no session
 state, no resources: the client names packs in the call's `packs` argument.
 
 stdout is the MCP protocol stream and nothing else writes to it. The signal
 JSONL goes only to the `--signals-out` file; any log line goes to stderr.
 
-Signals (vocabulary 0.4, none new): SERVER_STARTED once before the stdio loop,
+Signals (vocabulary 0.6): SERVER_STARTED once before the stdio loop,
 TOOLS_LISTED per tools/list, TOOL_CALLED per tools/call of `retrieve` (followed
 by retrieve's own QUERY_RECEIVED with the same packs), SERVER_STOPPED once
 after the stream closes. The retrieve_run tags come from retrieval.py.
@@ -29,6 +29,7 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 
 from sagerag.build import VOCAB_VERSION
+from sagerag.pack import pack_dir
 from sagerag.retrieval import retrieve
 from sagerag.signals import dump_jsonl, new_emitter
 
@@ -40,7 +41,7 @@ NO_PACK_TEXT = (
 )
 RETRIEVE_TOOL = types.Tool(
     name=TOOL_NAME,
-    description="Retrieve context from StyleRAG packs for the current task.",
+    description="Retrieve context from SageRAG packs for the current task.",
     inputSchema={
         "type": "object",
         "properties": {
@@ -56,7 +57,8 @@ class ServerState:
     """Emitter, registry location, and the retrieve counter for one server run."""
 
     def __init__(self, emit, registry_path=REGISTRY_FILE, embedder=None, trace_path=None,
-                 reranker=None, rerank_min_score=None, compress_min_score=None, compressor=None):
+                 reranker=None, rerank_min_score=None, compress_min_score=None, compressor=None,
+                 template=None):
         self.emit = emit
         self.registry_path = Path(registry_path)
         self.embedder = embedder
@@ -64,6 +66,7 @@ class ServerState:
         self.rerank_min_score = rerank_min_score
         self.compress_min_score = compress_min_score
         self.compressor = compressor
+        self.template = template
         root = self.registry_path.resolve().parent
         self.packs_root = root / "packs"
         self.trace_path = Path(trace_path) if trace_path else root / "last_trace.json"
@@ -75,10 +78,9 @@ class ServerState:
         return json.loads(self.registry_path.read_text(encoding="utf-8"))
 
     def pack_dir(self, name: str, registry: dict) -> Path:
-        entry = registry.get(name)
-        if entry is None:
-            return self.packs_root / name  # unbuilt: retrieve reports it as unanswered
-        return self.packs_root / f"{name}.{entry['type']}"
+        if name not in registry:
+            return self.packs_root / name  # unregistered: retrieve reports it as unanswered
+        return pack_dir(self.packs_root, name)
 
     def built_pack_count(self) -> int:
         reg = self.registry()
@@ -106,12 +108,11 @@ def handle_call_tool(state: ServerState, name: str, arguments: dict | None) -> l
         [state.pack_dir(p, reg) for p in packs], query, emit=state.emit,
         embedder=state.embedder, reranker=state.reranker, compressor=state.compressor,
         rerank_min_score=state.rerank_min_score,
-        compress_min_score=state.compress_min_score, trace_path=state.trace_path,
+        compress_min_score=state.compress_min_score, template=state.template,
+        trace_path=state.trace_path,
     )
     # One content part per pack, not one joined string, so a client can place
-    # each part where it belongs: a KNOWLEDGE_CONTEXT part as grounding/reference,
-    # a STYLE_CONTEXT part as a system/voice instruction. Each part's header names
-    # its kind. Empty result keeps the single no-pack reply.
+    # each part where it belongs. Empty result keeps the single no-pack reply.
     if result.blocks:
         return [types.TextContent(type="text", text=b) for b in result.blocks]
     return [types.TextContent(type="text", text=NO_PACK_TEXT)]
@@ -144,7 +145,8 @@ def build_server(state: ServerState) -> Server:
 
 
 async def serve(signals_out: str | None = None, registry_path=REGISTRY_FILE, embedder=None,
-                reranker=None, rerank_min_score=None, compress_min_score=None) -> None:
+                reranker=None, rerank_min_score=None, compress_min_score=None,
+                template=None) -> None:
     em = new_emitter(max_buffer=500)  # long-lived process: bound the buffer
     if reranker is None:
         try:
@@ -168,7 +170,7 @@ async def serve(signals_out: str | None = None, registry_path=REGISTRY_FILE, emb
             )
     state = ServerState(em.emit, registry_path, embedder, reranker=reranker,
                         rerank_min_score=rerank_min_score, compress_min_score=compress_min_score,
-                        compressor=compressor)
+                        compressor=compressor, template=template)
     server = build_server(state)
     started = time.monotonic()
     em.emit("SERVER_STARTED", vocab_version=VOCAB_VERSION, pack_count=state.built_pack_count())

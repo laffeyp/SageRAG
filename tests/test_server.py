@@ -1,6 +1,6 @@
 """MCP stdio server (sprint 012): in-process handler tests plus a real stdio drive.
 
-Deterministic tests build a StubEmbedder knowledge pack and call the handlers
+Deterministic tests build a StubEmbedder pack and call the handlers
 that `build_server` registered on the low-level Server (looked up in
 `server.request_handlers`), so the decorator wiring is exercised, not just the
 helper functions. The integration test spawns `python -m sagerag.server` and
@@ -22,14 +22,14 @@ from mcp import types  # noqa: E402
 from sagerag.embedding import OllamaEmbedder  # noqa: E402
 from sagerag.server import NO_PACK_TEXT, ServerState, build_server  # noqa: E402
 from sagerag.signals import assert_no_signal, assert_signal, new_emitter  # noqa: E402
-from test_retrieval import KNOWLEDGE_FILES, QUERY, StubEmbedder, _build  # noqa: E402
+from test_retrieval import NOTES_FILES, QUERY, StubEmbedder, _build  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _register(tmp, name, ptype):
+def _register(tmp, name):
     (tmp / "registry.json").write_text(
-        json.dumps({name: {"type": ptype, "dir": str(tmp / f"src-{name}")}}), encoding="utf-8"
+        json.dumps({name: {"dir": str(tmp / f"src-{name}")}}), encoding="utf-8"
     )
 
 
@@ -68,8 +68,8 @@ def _list(server):
 
 @pytest.fixture()
 def kn(tmp_path):
-    _build(tmp_path, "kn", "knowledge", KNOWLEDGE_FILES, StubEmbedder())
-    _register(tmp_path, "kn", "knowledge")
+    _build(tmp_path, "kn", NOTES_FILES, StubEmbedder())
+    _register(tmp_path, "kn")
     return tmp_path
 
 
@@ -78,7 +78,7 @@ def test_list_tools_returns_one_retrieve_tool_with_spec_schema(kn):
     res = _list(server)
     assert [t.name for t in res.tools] == ["retrieve"]
     tool = res.tools[0]
-    assert tool.description == "Retrieve context from StyleRAG packs for the current task."
+    assert tool.description == "Retrieve context from SageRAG packs for the current task."
     assert tool.inputSchema == {
         "type": "object",
         "properties": {
@@ -94,18 +94,18 @@ def test_pack_count_counts_built_packs(kn):
     _, state, _ = _server(kn)
     assert state.built_pack_count() == 1
     (kn / "registry.json").write_text(
-        json.dumps({"kn": {"type": "knowledge", "dir": "x"}, "ghost": {"type": "style", "dir": "y"}})
+        json.dumps({"kn": {"dir": "x"}, "ghost": {"dir": "y"}})
     )
     assert state.built_pack_count() == 1  # ghost has no pack.db
 
 
-def test_call_retrieve_returns_knowledge_block_and_trace(kn):
+def test_call_retrieve_returns_the_filled_template_and_trace(kn):
     em, state, server = _server(kn)
     res = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
     assert not res.isError
     assert len(res.content) == 1 and res.content[0].type == "text"
     text = res.content[0].text
-    assert text.startswith("KNOWLEDGE_CONTEXT (pack: kn)\n")
+    assert text.startswith("Commentary (pack: kn)\n")
     assert "[1] b.md > Beta\nbeta notes on storage engines and storage layout." in text
     tags = [s.tag for s in em.snapshot()]
     assert tags == [
@@ -167,13 +167,13 @@ def test_call_retrieve_survives_embed_failure(kn):
 
 
 def test_retrieve_returns_one_part_per_pack(tmp_path):
-    # Routed retrieval: each pack is its own labeled content part, not one joined
+    # Routed retrieval: each pack is its own content part, not one joined
     # string, so a client places each where it belongs.
-    _build(tmp_path, "a", "knowledge", KNOWLEDGE_FILES, StubEmbedder())
-    _build(tmp_path, "b", "knowledge", KNOWLEDGE_FILES, StubEmbedder())
+    _build(tmp_path, "a", NOTES_FILES, StubEmbedder())
+    _build(tmp_path, "b", NOTES_FILES, StubEmbedder())
     (tmp_path / "registry.json").write_text(json.dumps({
-        "a": {"type": "knowledge", "dir": str(tmp_path / "src-a")},
-        "b": {"type": "knowledge", "dir": str(tmp_path / "src-b")},
+        "a": {"dir": str(tmp_path / "src-a")},
+        "b": {"dir": str(tmp_path / "src-b")},
     }), encoding="utf-8")
     em = new_emitter()
     state = ServerState(em.emit, tmp_path / "registry.json", embedder=StubEmbedder())
@@ -181,8 +181,15 @@ def test_retrieve_returns_one_part_per_pack(tmp_path):
     res = _call(server, "retrieve", {"query": QUERY, "packs": ["a", "b"]})
     assert not res.isError
     assert len(res.content) == 2
-    assert res.content[0].text.startswith("KNOWLEDGE_CONTEXT (pack: a)")
-    assert res.content[1].text.startswith("KNOWLEDGE_CONTEXT (pack: b)")
+    assert res.content[0].text.startswith("Commentary (pack: a)")
+    assert res.content[1].text.startswith("Commentary (pack: b)")
+
+
+def test_served_call_uses_the_user_template(kn):
+    state = ServerState(new_emitter().emit, kn / "registry.json", embedder=StubEmbedder(),
+                        template="From {{pack}}:\n{{passages}}")
+    res = _call(build_server(state), "retrieve", {"query": QUERY, "packs": ["kn"]})
+    assert res.content[0].text.startswith("From kn:\n[1] b.md > Beta\n")
 
 
 def test_unknown_tool_is_an_error_and_emits_no_tool_called(kn):
@@ -218,7 +225,7 @@ def test_server_default_has_no_floor_and_does_not_refuse(kn):
     em, state, server = _server(kn, reranker=StubReranker("sourdough"))
     text = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]}).content[0].text
     assert "(no relevant passage found in this pack)" not in text
-    assert text.startswith("KNOWLEDGE_CONTEXT (pack: kn)")
+    assert text.startswith("Commentary (pack: kn)")
 
 
 def test_server_without_reranker_keeps_fused_order(kn):
@@ -251,8 +258,8 @@ def test_real_client_session_over_stdio_through_real_server(tmp_path):
         "orbits.md": "# Orbits\n\nThe quasarflux anomaly appears when a probe crosses the heliopause.\n",
         "gardens.md": "# Gardens\n\nTomatoes want full sun and steady watering through the summer.\n",
     }
-    _build(tmp_path, "real", "knowledge", files, OllamaEmbedder(model=REAL_MODEL))
-    _register(tmp_path, "real", "knowledge")
+    _build(tmp_path, "real", files, OllamaEmbedder(model=REAL_MODEL))
+    _register(tmp_path, "real")
     sink = tmp_path / "signals.jsonl"
     params = StdioServerParameters(
         command=sys.executable,
@@ -275,7 +282,7 @@ def test_real_client_session_over_stdio_through_real_server(tmp_path):
     assert [t.name for t in tools.tools] == ["retrieve"]
     assert not call.isError
     text = call.content[0].text
-    assert text.startswith("KNOWLEDGE_CONTEXT (pack: real)")
+    assert text.startswith("Commentary (pack: real)")
     assert "[1] orbits.md > Orbits" in text and "quasarflux anomaly" in text
 
     rows = [json.loads(line) for line in sink.read_text(encoding="utf-8").splitlines()]

@@ -18,9 +18,14 @@ check_questions.py enforces that against the packs.
 """
 import json
 import sqlite3
+import sys
 from pathlib import Path
 
 PROJ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJ))
+
+from sagerag.pack import pack_dir  # noqa: E402
+
 OUT = PROJ / "eval"
 
 WF = {"eos": "elements-of-style.txt", "ke": "kings-english.txt", "oaw": "on-the-art-of-writing.txt"}
@@ -39,7 +44,7 @@ SA = {
 
 
 def raw_chunks(pack, doc):
-    con = sqlite3.connect(PROJ / "packs" / f"{pack}.knowledge" / "pack.db")
+    con = sqlite3.connect(pack_dir(PROJ / "packs", pack) / "pack.db")
     rows = con.execute(
         "select ch.text from chunks ch join sources s on ch.source_id=s.id where s.rel_path=?",
         (doc,),

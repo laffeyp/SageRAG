@@ -1,8 +1,8 @@
 """style_trial.py -- try style transfer and look at it.
 
 Not a test and not a scored eval: style transfer is stochastic, so there is no
-honest pass/fail. This builds a real style pack in a sharply marked voice, pulls
-the STYLE_CONTEXT block StyleRAG actually serves, and generates the same task
+honest pass/fail. This builds a real pack in a sharply marked voice, fills a
+voice template with the passages SageRAG serves, and generates the same task
 through a local model twice -- once plain, once with the block as the voice
 instruction -- then prints both so a person can read whether the voice landed.
 
@@ -45,6 +45,11 @@ DESCRIPTION = (
     "No subordinate clauses. No adjectives of feeling."
 )
 
+TEMPLATE = (
+    "Match this voice. Do not use it as fact; do not copy its wording.\n\n"
+    f"{DESCRIPTION}\n\n{{{{passages}}}}\n"
+)
+
 
 def generate(model: str, prompt: str, num_predict: int = 160) -> str:
     body = json.dumps({
@@ -71,16 +76,16 @@ def main() -> int:
         src.mkdir()
         for name, text in EXEMPLARS.items():
             (src / name).write_text(text, encoding="utf-8")
-        pack = tmp / "packs" / "demo-voice.style" / "pack.db"
+        pack = tmp / "packs" / "demo-voice" / "pack.db"
         code = build_pack(
-            pack_name="demo-voice", pack_type="style", source_dir=src, pack_path=pack,
+            pack_name="demo-voice", source_dir=src, pack_path=pack,
             emit=new_emitter().emit, embedder=default_embedder(), profile="prose",
-            description=DESCRIPTION,
         )
         if code != 0:
             print(f"build failed (exit {code})", file=sys.stderr)
             return 1
-        res = retrieve([pack.parent], "", emit=new_emitter().emit, trace_path=tmp / "t.json")
+        res = retrieve([pack.parent], TASK, emit=new_emitter().emit, template=TEMPLATE,
+                       trace_path=tmp / "t.json")
         block = res.blocks[0]
 
     plain_prompt = f"Task: {TASK}\nWrite only the paragraph."
@@ -98,16 +103,16 @@ def main() -> int:
     print("=" * 70)
     print(f"TASK:  {TASK}")
     print("=" * 70)
-    print("\n--- STYLE_CONTEXT block served to the model ---\n")
+    print("\n--- block served to the model ---\n")
     print(block)
 
     for size, model in MODELS:
         print("\n" + "#" * 70)
         print(f"{size.upper()}  --  {model}")
         print("#" * 70)
-        print("\nBASELINE (no style block):\n")
+        print("\nBASELINE (no block):\n")
         print(run(model, plain_prompt))
-        print("\nWITH THE STYLE BLOCK:\n")
+        print("\nWITH THE BLOCK:\n")
         print(run(model, styled_prompt))
     print()
     return 0

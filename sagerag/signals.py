@@ -1,6 +1,6 @@
-"""Signal spine: the sole home of StyleRAG's signal machinery.
+"""Signal spine: the sole home of SageRAG's signal machinery.
 
-Loads the locked vocabulary (signals/0.1.json) into a SignalEmitter from the
+Loads the locked vocabulary (signals/0.6.json) into a SignalEmitter from the
 vendored kit library, enforces the strict validator-extras posture (a payload
 field outside a tag's `payload` + `optional_payload` raises ValueError), writes
 captured signals to JSONL, and provides the assert_signal / assert_no_signal
@@ -16,7 +16,7 @@ from typing import Any, Iterable, Union
 
 from sagerag.vendor.sdd import Signal, SignalEmitter, SignalVocabulary
 
-DEFAULT_VOCABULARY_PATH = "signals/0.5.json"
+DEFAULT_VOCABULARY_PATH = "signals/0.6.json"
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
