@@ -11,6 +11,10 @@ counts. `build_pack` depends only on this protocol.
 - `default_extractor()` dispatches by file suffix and raises `NoExtractor`
   for a suffix no adapter handles.
 
+A Docling book is read one of two ways (`structure`). "docling", the default, keeps
+Docling's own structure: its heading levels, its chunker, its labels. "own" flattens the
+document to Markdown and leaves the build to find the structure again (sagerag/titles.py).
+
 `ExtractResult.page_map` carries page provenance (round-2 spec 1.5): breakpoints
 `(char_offset, page_no)` into `markdown`. See `_markdown_with_pages` and `page_at`.
 
@@ -29,6 +33,7 @@ from typing import Protocol
 TEXT_SUFFIXES = frozenset(
     {".md", ".txt", ".py", ".js", ".ts", ".go", ".rs", ".java", ".c", ".h", ".cpp", ".rb", ".sh", ".sql"}
 )
+STRUCTURES = ("docling", "own")
 DOCLING_SUFFIXES = frozenset({".pdf", ".epub", ".docx", ".html", ".htm"})
 
 
@@ -49,6 +54,16 @@ class TableData:
     markdown: str  # the table serialized as a Markdown table
     page: int
     caption: str  # nearby caption text, "" when none
+
+
+@dataclass
+class Passage:
+    """One passage as Docling's chunker cut it."""
+
+    text: str
+    headings: tuple[str, ...]  # the headings it falls under, outermost first
+    page: int | None
+    kind: str  # paragraph | table | code
 
 
 # Picture classes dropped as non-content (Docling DocumentFigureClassifier labels).
@@ -81,6 +96,17 @@ class ExtractResult:
     # Tables lifted out of `markdown` and emitted as their own kind="table" chunks
     # (spec 1.2), so a table stays one unit instead of being split by the chunker.
     tables: list[TableData] = field(default_factory=list)
+    # The document page by page, tables included: (page_no, markdown), ascending.
+    # Empty when the source has no pages.
+    pages: list[tuple[int, str]] = field(default_factory=list)
+    # The PDF's own outline (its bookmarks): (level from 0, title, page_no), in order.
+    # Empty when the file has none.
+    outline: list[tuple[int, str, int]] = field(default_factory=list)
+    # The passages, when Docling cut them (structure "docling"); None when the build is to
+    # chunk `markdown` itself. Contents pages and back indexes are already left out, and
+    # `left_out` counts them.
+    passages: list[Passage] | None = None
+    left_out: int = 0
 
 
 def page_at(page_map: list[tuple[int, int]] | None, offset: int) -> int | None:
@@ -98,7 +124,7 @@ def page_at(page_map: list[tuple[int, int]] | None, offset: int) -> int | None:
     return hit
 
 
-def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableData"]]:
+def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableData"], list[tuple[int, str]]]:
     """Serialize `doc`, splitting tables out and recording each part's start page.
 
     Subclasses docling-core's MarkdownDocSerializer (the class `export_to_markdown`
@@ -112,7 +138,8 @@ def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableDa
     serialized text (verified: lifted tables remained inline), so the split is done
     here by skipping table parts in the walk. A part's page is the first provenance
     page of its items; a paragraph Docling merged across a page break takes the
-    page it starts on.
+    page it starts on. The fourth value is the text of each page, tables included,
+    made of the parts that start on it.
     """
     from docling_core.transforms.serializer.markdown import MarkdownDocSerializer, MarkdownParams
     from docling_core.types.doc import TableItem
@@ -129,10 +156,14 @@ def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableDa
     texts: list[str] = []
     page_map: list[tuple[int, int]] = []
     tables: list[TableData] = []
+    pages: dict[int, list[str]] = {}
     offset = 0
     last_page = None
     for part in (p for p in captured if p.text):
         page = next((pr.page_no for sp in part.spans for pr in sp.item.prov), None)
+        on_page = page if page is not None else last_page
+        if on_page is not None:
+            pages.setdefault(on_page, []).append(part.text)
         if any(isinstance(getattr(sp, "item", None), TableItem) for sp in part.spans):
             tables.append(TableData(part.text, page if page is not None else 0, ""))
             continue
@@ -141,7 +172,7 @@ def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableDa
             last_page = page
         texts.append(part.text)
         offset += len(part.text) + 2
-    return "\n\n".join(texts), page_map, tables
+    return "\n\n".join(texts), page_map, tables, [(n, "\n\n".join(t)) for n, t in sorted(pages.items())]
 
 
 class Extractor(Protocol):
@@ -166,6 +197,26 @@ def _picture_class(pic) -> str | None:
     if cls is None or not cls.predictions:
         return None
     return cls.get_main_prediction().class_name
+
+
+def pdf_outline(path) -> list[tuple[int, str, int]]:
+    """The PDF's own outline as (level, title, page_no from 1). [] for a file that
+    is not a PDF, has no outline, or cannot be read."""
+    if not str(path).lower().endswith(".pdf"):
+        return []
+    try:
+        import pypdfium2 as pdfium
+
+        out = []
+        for mark in pdfium.PdfDocument(str(path)).get_toc():
+            dest = mark.get_dest()
+            index = dest.get_index() if dest else None
+            title = " ".join((mark.get_title() or "").split())
+            if title and index is not None:
+                out.append((mark.level, title, index + 1))
+        return out
+    except Exception:  # an outline is a help, never a reason to fail the document
+        return []
 
 
 def _pdf_needs_ocr(path) -> bool:
@@ -198,10 +249,69 @@ def _pdf_needs_ocr(path) -> bool:
         return False
 
 
+def _chunk_tokenizer(model: str | None, max_tokens: int):
+    """Docling's tokenizer for the embedding model, so a passage is measured in the tokens
+    that will be embedded; cl100k_base when the model has no Hugging Face tokenizer."""
+    if model:
+        try:
+            from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
+
+            return HuggingFaceTokenizer.from_pretrained(model_name=model, max_tokens=max_tokens)
+        except Exception:  # not a Hugging Face model (an Ollama name, a stub)
+            pass
+    import tiktoken
+    from docling_core.transforms.chunker.tokenizer.openai import OpenAITokenizer
+
+    return OpenAITokenizer(tokenizer=tiktoken.get_encoding("cl100k_base"), max_tokens=max_tokens)
+
+
+def docling_passages(doc, tokenizer, skip_pages=frozenset()) -> tuple[list[Passage], int]:
+    """Cut `doc` with Docling's HybridChunker. Returns the passages, and how many contents or
+    index items were left out: what Docling labels `document_index`, what stands directly
+    under a Contents heading, and what lies on `skip_pages`."""
+    from docling_core.transforms.chunker.hierarchical_chunker import (
+        ChunkingDocSerializer,
+        ChunkingSerializerProvider,
+    )
+    from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
+    from docling_core.transforms.serializer.markdown import MarkdownTableSerializer
+    from docling_core.types.doc import DocItemLabel
+
+    from sagerag.titles import is_contents
+
+    # traverse_pictures keeps the words inside a picture. In a book laid out as pictures
+    # (Head First Design Patterns) they are a third of the text.
+    params = ChunkingDocSerializer.model_fields["params"].default
+    labels = params.labels - {DocItemLabel.DOCUMENT_INDEX}
+
+    class Provider(ChunkingSerializerProvider):
+        def get_serializer(self, doc):
+            return ChunkingDocSerializer(doc=doc, table_serializer=MarkdownTableSerializer(),
+                                         params=params.model_copy(update={"labels": labels, "traverse_pictures": True}))
+
+    left_out = sum(i.label == DocItemLabel.DOCUMENT_INDEX for i, _ in doc.iterate_items())
+    out = []
+    for chunk in HybridChunker(tokenizer=tokenizer, serializer_provider=Provider()).chunk(doc):
+        items = chunk.meta.doc_items
+        page = next((p.page_no for i in items for p in i.prov), None)
+        headings = tuple(chunk.meta.headings or ())
+        if page in skip_pages or (headings and is_contents(headings[-1])):
+            left_out += 1
+            continue
+        kinds = {i.label for i in items}
+        kind = "table" if kinds == {DocItemLabel.TABLE} else "code" if kinds == {DocItemLabel.CODE} else "paragraph"
+        out.append(Passage(chunk.text, headings, page, kind))
+    return out, left_out
+
+
 class DoclingExtractor:
     engine = "docling"
 
-    def __init__(self) -> None:
+    def __init__(self, structure: str = "docling", model: str | None = None, max_tokens: int = 700) -> None:
+        if structure not in STRUCTURES:
+            raise ValueError(f"structure must be one of {STRUCTURES}, got {structure!r}")
+        self.structure = structure
+        self._model, self._max_tokens = model, max_tokens
         self._converters: dict[bool, object] = {}  # keyed by do_ocr
 
     def _converter_for(self, do_ocr: bool):
@@ -233,15 +343,32 @@ class DoclingExtractor:
         opts.table_structure_options.mode = TableFormerMode.ACCURATE
         # OCR runs only for scanned PDFs, decided per document by _pdf_needs_ocr.
         opts.do_ocr = do_ocr
-        conv = DocumentConverter(
-            format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=opts)}
-        )
+        if self.structure == "docling":
+            from sagerag.docling_headings import BookPdfPipeline
+
+            opts.heading_hierarchy_options.enabled = True
+            pdf = PdfFormatOption(pipeline_options=opts, pipeline_cls=BookPdfPipeline)
+        else:
+            pdf = PdfFormatOption(pipeline_options=opts)
+        conv = DocumentConverter(format_options={InputFormat.PDF: pdf})
         self._converters[do_ocr] = conv
         return conv
 
     def extract(self, path) -> ExtractResult:
         doc = self._converter_for(_pdf_needs_ocr(path)).convert(str(path)).document
-        markdown, page_map, tables = _markdown_with_pages(doc)
+        outline = pdf_outline(path)
+        passages, left_out = None, 0
+        if self.structure == "docling":
+            markdown, page_map, tables = "", None, [t for t in doc.tables if t.label.value == "table"]
+            pages = [(n, doc.export_to_markdown(page_no=n, traverse_pictures=True)) for n in sorted(doc.pages)]
+            pages = [(n, text) for n, text in pages if text.strip()]
+            from sagerag.titles import index_pages
+
+            passages, left_out = docling_passages(
+                doc, _chunk_tokenizer(self._model, self._max_tokens),
+                index_pages(outline, max(doc.pages, default=0)))
+        else:
+            markdown, page_map, tables, pages = _markdown_with_pages(doc)
         # element_count: every item yielded by the document tree walk
         # (text, section headers, list items, tables, pictures, code, formulas).
         element_count = sum(1 for _ in doc.iterate_items())
@@ -267,7 +394,8 @@ class DoclingExtractor:
             figures.append(FigureData(buf.getvalue(), prov.page_no, bbox, pic.caption_text(doc)))
         return ExtractResult(
             markdown, element_count, len(tables), content_count, self.engine, figures,
-            decoratives, page_map, tables,
+            decoratives, page_map, [] if passages is not None else tables, pages, outline,
+            passages, left_out,
         )
 
 
@@ -293,5 +421,6 @@ class _Dispatcher:
         return adapter.extract(path)
 
 
-def default_extractor() -> _Dispatcher:
-    return _Dispatcher(TextExtractor(), DoclingExtractor())
+def default_extractor(structure: str = "docling", model: str | None = None, max_tokens: int = 700) -> _Dispatcher:
+    """`model` and `max_tokens` size Docling's passages; see DoclingExtractor."""
+    return _Dispatcher(TextExtractor(), DoclingExtractor(structure, model, max_tokens))

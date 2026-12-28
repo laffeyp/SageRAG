@@ -1,6 +1,6 @@
 # Lookup, and reading on from it
 
-*2026-12-27. A direction, not built or scheduled. The first version of this document, with its sources and measurements, is in git at `db1f1d1`.*
+*2026-12-27. Built 2026-12-28 by sprints 037–045; the design is `DESIGN-2026-12-27-lookup.md` in this folder. What follows is the direction as it stood before the work. The first version of this document, with its sources and measurements, is in git at `db1f1d1`.*
 
 ## The idea
 

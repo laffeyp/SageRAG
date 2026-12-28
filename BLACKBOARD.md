@@ -690,3 +690,45 @@ Sprints 015-030 closed (027 skipped on its entry condition). StyleRAG is a packa
 ### The logo, banner and social card (2026-12-28)
 
 - **2026-12-28 user decision** — The project's logo is the seated robot: round glasses, white beard, six arms, five books, an orange disc behind the head; navy, orange and cream. The banner and social card carry the text "RAG done right. Build packs from your books and documents. The context you need for humans or LLMs." The files are `assets/logo.svg` (the source drawing), `assets/logo.png`, `assets/banner.png` and `assets/social-preview.png`. The README opens with the banner. GitHub takes the social preview by upload in the repository's settings, not from the tree.
+
+### Lookup and the MCP proposals, built (sprints 037–045) (2026-12-28)
+- **Done from the list above:** everything under Lookup, and the MCP prompts and resources. The design is in `process/planning/2026-12-27-lookup-and-reading-on/`.
+- **A model is told what there is.** The tool description lists each pack and its documents; a wrong or missing name is answered with the right ones.
+- **Pages open.** `sagerag open`, `:open <n>`, `:next`, `:back`; for a model, `open_page`, 5 pages for each question, `serve --pages <n>`, 0 for none.
+- **Better packs.** The title path is indexed with each passage and read by the reranker and the compressor. It comes from the PDF's outline, then numbered headings, then headings that do not recur. Contents pages and back indexes are not searched. Model captions are off unless a pack is added with `--captions`. Whole pages are stored. Schema 3, vocabulary 0.7.
+- **A fault fixed.** The contents filter of 2026-12-10 took quotations that trail off in dots for contents pages, and dropped about 35 real passages of The King's English.
+- **Measured:** on `sw-arch` the exact answer is in the top 5 for 0.449 of the questions (0.409 before). `writing-focus` is level: better at 1 and 3, one question worse at 5. Lazy Load is still fourth for the plain-words question. Numbers in the sprint 045 card and `eval/metrics.json`.
+- **2026-12-27 agent-resolved** — How is a page referred to? Decision: by document and page, as the citation shows them; no separate id. Grounds: project — the citation already carries both, and survives a rebuild where a chunk id does not. Revisit if: a pack holds two documents a model cannot tell apart.
+- **2026-12-27 agent-resolved** — How many pages may a model open? Decision: 5 for each question. Grounds: project — five pages are about 2,600 tokens, less than the 3,444 of one full retrieve; no model has been measured. Revisit if: use shows it is too few or too many.
+- **2026-12-27 agent-resolved** — Are pages MCP resources? Decision: no; packs are. Grounds: project — a client could read page resources past the limit.
+- **Still open from this work:** ten held-out questions quote captions or contents pages and need replacing; no model has yet used the page limit on a real question. The old packs stay in `packs/<name>.knowledge/` and are no longer read.
+- **Still to do from the list above:** the always-on commentary; a standing summary of a pack; how much of each pack is the book's own text (with captions off, all of it); a mixed pack; a short brief written by a model.
+
+### Ingestion uses Docling's own structure (sprints 046–049) (2026-12-28)
+- **2026-12-28 user** — Fix the process, not the result. Use what is already built, as much as possible; keep our own versions behind a setting. Some of the work before a book goes in may be done by hand.
+- **The fault:** Docling returns a book with its headings, tables, code, contents pages and pages labeled. We flattened it to one string and wrote code to guess the structure back. Its heading step, its chunker, its contents label and its setting for words in pictures were all in the installed library, and nobody had looked.
+- **Now:** Docling's heading levels, chunker and labels are used by default. `--structure own` is the earlier way. Three things Docling does not do are in `sagerag/docling_headings.py`.
+- **What came back:** Head First Design Patterns had 73 full pages missing from the pack and has 1. Release It! had lost its first chapter. Every passage in a book with bookmarks now sits under its own chapter.
+- **`sagerag check`** says what to look at in a book before building it.
+- **The score is level** (sprint 049 card). It looks for one exact phrase, so it does not measure a right label or a recovered page.
+- **Fault, mine (agent):** while rebuilding, the current packs were moved aside, and the build then wrote over the packs of 10 December in `packs/books.knowledge/`, `git.knowledge/` and `sw-arch.knowledge/`. The entry of 2026-12-28 above says those stay on disk; they do not. What is lost is the old index and the figure captions the vision model wrote. No source document was touched, and nothing was reading those packs. A build now writes only to `packs/<name>/`, and a test holds it to that.
+- **Correction:** the entry above on `docling` and `is_toc_like` and the "Better packs" section of the lookup direction describe rules that now apply only to `--structure own`.
+- **Still open:** a test that marks every page answering a question, so that a score means the answer was found; ten held-out questions whose phrase is not the book's text; Docling's `do_code_enrichment`, a model that rereads code listings, not tried.
+
+### What is still to do (2026-12-28)
+This replaces the list of 2026-12-27. Lookup, the MCP prompts and resources, and better packs are done.
+
+**Measuring**
+- A test that marks every page that answers a question, so a score says how often the answer was found.
+- Ten held-out questions whose answer phrase is not the book's text: replace the phrase. `eval/check_questions.py` fails until then.
+- Watch a model use `open_page` on real questions, and see whether 5 pages is the right limit.
+
+**Using a pack**
+- The always-on commentary: a sentence or two from the books on every turn.
+- A short standing summary of a whole pack.
+- A short brief written by a model from the passages.
+
+**Packs**
+- A mixed pack: essays, a writing book, poetry, and the software books together.
+- Show in `sagerag packs` how much of each book's text is in the pack. Head First is the one to watch, at 85%.
+- Try Docling's `do_code_enrichment`, which rereads code listings with a model.

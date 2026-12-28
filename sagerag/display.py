@@ -87,7 +87,8 @@ def passages(pack_name: str, rows: list[dict]) -> Group:
     parts = [Text.assemble((pack_name, "bold"), (f"  {_count(len(rows), 'passage')}", "dim")), Text()]
     for n, row in enumerate(rows, 1):
         parts.append(Text.assemble((f"{n:>2}  ", "bold cyan"), (_clean(row["rel_path"]), "bold cyan")))
-        place = [f"p.{row['page']}"] if row.get("page") is not None else []
+        place = [f"p.{row['page']}"] if row.get("page") is not None else (
+            [f"part {row['part']}"] if row.get("part") is not None else [])
         place += [_clean(row["section"])] if row.get("section") else []
         if place:
             parts.append(Padding(Text(" · ".join(place), style="dim"), (0, 0, 0, INDENT)))
@@ -95,11 +96,25 @@ def passages(pack_name: str, rows: list[dict]) -> Group:
     return Group(*parts)
 
 
+def page(p) -> Group:
+    """One page of a document: where it is, then its text."""
+    place = f"p.{p.number} of {p.last}" if p.unit == "page" else f"part {p.number} of {p.last}"
+    return Group(Text(_clean(p.rel_path), style="bold cyan"), Text(place, style="dim"), Text(),
+                 _body({"text": p.text, "rel_path": p.rel_path}), Text())
+
+
+def show_page(p, *, pager: bool = True) -> None:
+    _draw(page(p), MEASURE, pager)
+
+
 def show_passages(pack_name: str, rows: list[dict], *, pager: bool = True) -> None:
     """Draw passages on the screen, through the pager when they overflow it."""
+    _draw(passages(pack_name, rows), MEASURE + INDENT, pager)
+
+
+def _draw(drawn, width: int, pager: bool) -> None:
     console = out()
-    width = min(console.width, MEASURE + INDENT)
-    drawn = passages(pack_name, rows)
+    width = min(console.width, width)
     if not (pager and sys.stdin.isatty()):
         console.print(drawn, width=width)
         return
@@ -125,6 +140,24 @@ def show_packs(rows: list[tuple[str, str, str, str]]) -> None:
     for row in rows:
         table.add_row(*(Text(c) for c in (row if noted else row[:3])))
     out().print(table)
+
+
+def show_check(reports) -> None:
+    """Each file on a line, and under it what a person should look at."""
+    from sagerag.checking import ranges
+
+    table = _table(("FILE", "left"), ("PAGES", "right"), ("BOOKMARKS", "right"), ("LEVELS", "right"), ("INDEX LEFT OUT", "left"))
+    for r in reports:
+        blank = not r.pages
+        table.add_row(Text(r.name, style="bold"), "" if blank else str(r.pages), "" if blank else str(r.bookmarks),
+                      "" if blank else str(r.depth), f"p.{ranges(r.left_out)}" if r.left_out else "")
+    out().print(table)
+    for r in reports:
+        if r.notes:
+            out().print()
+            out().print(Text(r.name, style="bold"))
+            for note in r.notes:
+                out().print(Padding(Text(note), (0, 0, 0, 2)))
 
 
 def show_trace(trace: dict) -> None:

@@ -1,8 +1,9 @@
 """pack.py -- where a pack lives on disk.
 
 A pack builds into `packs/<name>/`. Packs built before sprint 035 sit in
-`packs/<name>.knowledge/` or `packs/<name>.style/`; they are found, served, and
-updated where they are, so no pack needs a rebuild for the change of layout.
+`packs/<name>.knowledge/` or `packs/<name>.style/`; they are found and served where
+they are until the pack is built again. A build writes to `packs/<name>/` and leaves the
+old one alone.
 """
 from __future__ import annotations
 

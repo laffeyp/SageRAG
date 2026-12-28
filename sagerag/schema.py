@@ -36,7 +36,18 @@ def create_schema(conn, dim):
           char_end    INTEGER NOT NULL,
           section     TEXT,
           kind        TEXT,
-          page        INTEGER
+          page        INTEGER,
+          title       TEXT,            -- the title path: book > part > chapter > section
+          part        INTEGER          -- for a source without pages: its numbered part
+        );
+
+        -- Every page of a source, whole; or, for a source without pages, its numbered
+        -- parts of about a page each.
+        CREATE TABLE pages (
+          source_id  INTEGER NOT NULL REFERENCES sources(id),
+          number     INTEGER NOT NULL,
+          text       TEXT NOT NULL,
+          PRIMARY KEY (source_id, number)
         );
 
         CREATE TABLE figures (
@@ -54,6 +65,7 @@ def create_schema(conn, dim):
         );
 
         CREATE VIRTUAL TABLE fts_chunks USING fts5(
+          title,
           text,
           content='chunks',
           content_rowid='id'

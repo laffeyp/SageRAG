@@ -8,8 +8,8 @@ template, never here.
 
 Each passage is a citation line and the chunk text. Citation format:
 `[n] <rel_path> p.<page> > <section>`. `p.<page>` is omitted when the row's page
-is None (a text-format source has no pages); ` > <section>` is omitted when the
-row has no section. So the four forms are `[n] f p.4 > S`, `[n] f > S`,
+is None; ` > <section>` is omitted when the row has no section. A text-format
+source has no pages, and is cited by its numbered part: `[n] f part 7 > S`. So the four forms are `[n] f p.4 > S`, `[n] f > S`,
 `[n] f p.4`, `[n] f`. The page is the page of the chunk's first character.
 """
 from __future__ import annotations
@@ -46,7 +46,11 @@ def load_template(path=None) -> str:
 def _provenance(row: dict) -> str:
     section = row.get("section")
     page = row.get("page")
-    cite = row["rel_path"] if page is None else f"{row['rel_path']} p.{page}"
+    cite = row["rel_path"]
+    if page is not None:
+        cite += f" p.{page}"
+    elif row.get("part") is not None:
+        cite += f" part {row['part']}"
     return f"{cite} > {section}" if section else cite
 
 

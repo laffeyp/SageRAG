@@ -121,20 +121,24 @@ def _fetch(conn, fused):
         return []
     ids = [f["id"] for f in fused]
     marks = ",".join("?" * len(ids))
+    # A pack built before schema 3 has neither column; it is searched without them.
+    has = {r[1] for r in conn.execute("PRAGMA table_info(chunks)")}
+    title, part = (c if c in has else "NULL" for c in ("title", "part"))
     found = {
         r[0]: r
         for r in conn.execute(
-            "SELECT c.id, c.text, c.section, c.kind, s.rel_path, c.page FROM chunks c "
+            f"SELECT c.id, c.text, c.section, c.kind, s.rel_path, c.page, {title}, {part} FROM chunks c "
             f"JOIN sources s ON c.source_id = s.id WHERE c.id IN ({marks})",
             ids,
         )
     }
     out = []
     for f in fused:
-        cid, text, section, kind, rel_path, page = found[f["id"]]
+        cid, text, section, kind, rel_path, page, title, part = found[f["id"]]
         out.append(
             {"id": cid, "text": text, "section": section, "kind": kind,
-             "rel_path": rel_path, "page": page, "score": f["score"]}
+             "rel_path": rel_path, "page": page, "title": title, "part": part,
+             "score": f["score"]}
         )
     return out
 
@@ -207,7 +211,8 @@ def retrieve(
             emit("RESULTS_FUSED", pack_name=pack_name, fused_count=len(fused_all), top_m=top_m)
             rows = _fetch(conn, fused)
             if reranker is not None and rows:
-                scores = reranker(query, [r["text"] for r in rows])
+                # The reranker reads what was indexed: the title path, then the passage.
+                scores = reranker(query, [f"{r['title']}\n{r['text']}" if r["title"] else r["text"] for r in rows])
                 ranked = sorted(zip(scores, rows), key=lambda sr: -sr[0])
                 kept = [
                     {**r, "rerank_score": float(s)}
@@ -226,7 +231,7 @@ def retrieve(
         # plain reranker, which scores query-echo and drops answers.
         if compress_min_score is not None and compressor is not None:
             rows = [
-                {**r, "text": compressor.prune(query, r["text"], compress_min_score)}
+                {**r, "text": compressor.prune(query, r["text"], compress_min_score, title=r["title"])}
                 for r in rows
             ]
 

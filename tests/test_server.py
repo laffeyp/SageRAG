@@ -20,7 +20,7 @@ pytest.importorskip("mcp")
 from mcp import types  # noqa: E402
 
 from sagerag.embedding import OllamaEmbedder  # noqa: E402
-from sagerag.server import NO_PACK_TEXT, ServerState, build_server  # noqa: E402
+from sagerag.server import PAGE_LIMIT, ServerState, build_server  # noqa: E402
 from sagerag.signals import assert_no_signal, assert_signal, new_emitter  # noqa: E402
 from test_retrieval import NOTES_FILES, QUERY, StubEmbedder, _build  # noqa: E402
 
@@ -73,21 +73,32 @@ def kn(tmp_path):
     return tmp_path
 
 
-def test_list_tools_returns_one_retrieve_tool_with_spec_schema(kn):
+def test_the_tools_tell_a_model_which_packs_exist(kn):
+    reg = json.loads((kn / "registry.json").read_text())
+    reg["kn"]["label"] = "notes on storage"
+    reg["ghost"] = {"dir": "y"}  # registered, not built
+    (kn / "registry.json").write_text(json.dumps(reg))
     em, state, server = _server(kn)
-    res = _list(server)
-    assert [t.name for t in res.tools] == ["retrieve"]
-    tool = res.tools[0]
-    assert tool.description == "Retrieve context from SageRAG packs for the current task."
-    assert tool.inputSchema == {
-        "type": "object",
-        "properties": {
-            "query": {"type": "string"},
-            "packs": {"type": "array", "items": {"type": "string"}},
-        },
-        "required": ["query"],
-    }
-    assert_signal(em, "TOOLS_LISTED", tool_count=1)
+    retrieve, opens = _list(server).tools
+    assert (retrieve.name, opens.name) == ("retrieve", "open_page")
+    assert "- kn: notes on storage. Holds: a; b; c; d" in retrieve.description
+    assert "ghost" not in retrieve.description
+    assert set(retrieve.inputSchema["properties"]) == {"query", "packs", "top", "sentences"}
+    assert retrieve.inputSchema["required"] == ["query"]
+    assert opens.inputSchema["required"] == ["pack", "document", "page"]
+    assert f"open {PAGE_LIMIT} pages for each question" in opens.description
+    assert_signal(em, "TOOLS_LISTED", tool_count=2)
+
+
+def test_a_long_shelf_is_cut_short_in_the_description(kn, monkeypatch):
+    import sagerag.server as server
+    monkeypatch.setattr(server, "DOCUMENTS_SHOWN", 2)
+    assert "Holds: a; b; and 2 more" in _list(_server(kn)[2]).tools[0].description
+
+
+def test_the_command_line_and_the_server_agree_on_the_page_limit():
+    from sagerag.cli import DEFAULT_PAGES
+    assert DEFAULT_PAGES == PAGE_LIMIT
 
 
 def test_pack_count_counts_built_packs(kn):
@@ -119,11 +130,11 @@ def test_call_retrieve_returns_the_filled_template_and_trace(kn):
     assert (kn / "last_trace.json").is_file()
 
 
-def test_call_retrieve_without_packs_says_no_pack_active(kn):
+def test_call_retrieve_without_packs_names_the_packs(kn):
     em, state, server = _server(kn)
     res = _call(server, "retrieve", {"query": QUERY})
     assert not res.isError
-    assert res.content[0].text == NO_PACK_TEXT
+    assert res.content[0].text == "No pack was named, so nothing was searched. Name one or more in `packs`: kn"
     assert [s.tag for s in em.snapshot()] == ["TOOL_CALLED", "QUERY_RECEIVED", "QUERY_UNANSWERED"]
     assert_signal(em, "TOOL_CALLED", tool_name="retrieve", packs=[])
     assert_signal(em, "QUERY_RECEIVED", packs=[])
@@ -133,7 +144,7 @@ def test_call_retrieve_without_packs_says_no_pack_active(kn):
 def test_call_retrieve_with_unbuilt_pack_is_unanswered(kn):
     em, state, server = _server(kn)
     res = _call(server, "retrieve", {"query": QUERY, "packs": ["nope"]})
-    assert res.content[0].text == NO_PACK_TEXT
+    assert res.content[0].text == "No pack is named 'nope'. Packs: kn"
     assert_signal(em, "TOOL_CALLED", packs=["nope"])
     assert_signal(em, "QUERY_RECEIVED", packs=["nope"])
     assert_signal(em, "QUERY_UNANSWERED")
@@ -200,6 +211,98 @@ def test_served_call_honors_top_and_sentences(kn):
     assert_signal(em, "CONTEXT_BLOCK_BUILT", chunk_count=2)
 
 
+def test_one_wrong_name_among_right_ones_is_said(kn):
+    res = _call(_server(kn)[2], "retrieve", {"query": QUERY, "packs": ["kn", "typo"]})
+    assert res.content[0].text.startswith("Commentary (pack: kn)")
+    assert res.content[1].text == "No pack is named 'typo'. Packs: kn"
+
+
+def test_a_call_may_set_top_and_sentences(kn):
+    em, state, server = _server(kn, reranker=StubReranker("storage"))
+    _call(server, "retrieve", {"query": QUERY, "packs": ["kn"], "top": 1, "sentences": 1})
+    assert_signal(em, "CONTEXT_BLOCK_BUILT", chunk_count=1)
+    assert _call(server, "retrieve", {"query": QUERY, "packs": ["kn"], "top": 0}).isError
+
+
+# ---- opening pages ----
+
+def _open(server, page=1, document="b.md", pack="kn"):
+    return _call(server, "open_page", {"pack": pack, "document": document, "page": page})
+
+
+def test_pages_open_up_to_the_limit_and_a_new_question_starts_again(kn):
+    em = new_emitter()
+    server = build_server(ServerState(em.emit, kn / "registry.json", embedder=StubEmbedder(), page_limit=2))
+    _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
+    first = _open(server).content[0].text
+    assert first.startswith("b.md, part 1 of 1 (1 more may be opened for this question)\n\n# Beta")
+    assert "(0 more" in _open(server, document="a.md").content[0].text
+    refused = _open(server, document="c.md")
+    assert not refused.isError and "2 is the limit" in refused.content[0].text and "gamma" not in refused.content[0].text
+    _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
+    assert "gamma notes" in _open(server, document="c.md").content[0].text
+    opened = [(s.payload["opened"], s.payload["limit"]) for s in em.snapshot() if s.tag == "PAGE_OPENED"]
+    assert opened == [(1, 2), (2, 2), (1, 2)]
+    assert_signal(em, "PAGE_REFUSED", reason="limit", rel_path="c.md")
+
+
+def test_a_page_that_cannot_be_opened_costs_nothing_and_says_what_can(kn):
+    em, state, server = _server(kn)
+    assert "a.md; b.md; c.md; d.md" in _open(server, document="zzz").content[0].text
+    assert "b.md has parts 1 to 1" in _open(server, page=9).content[0].text
+    assert "Packs: kn" in _open(server, pack="nope").content[0].text
+    assert state.pages_opened == 0
+    assert [s.payload["reason"] for s in em.snapshot() if s.tag == "PAGE_REFUSED"] == [
+        "unknown_document", "unknown_page", "unknown_pack"]
+
+
+def test_opening_can_be_turned_off(kn):
+    em = new_emitter()
+    server = build_server(ServerState(em.emit, kn / "registry.json", embedder=StubEmbedder(), page_limit=0))
+    tools = _list(server).tools
+    assert [t.name for t in tools] == ["retrieve"] and "open_page" not in tools[0].description
+    assert _open(server).isError
+    assert_no_signal(em, "PAGE_OPENED")
+
+
+# ---- prompts and resources ----
+
+def _ask(server, request):
+    return asyncio.run(server.request_handlers[type(request)](request)).root
+
+
+def test_each_pack_is_a_resource_that_lists_its_documents(kn):
+    em, state, server = _server(kn)
+    [res] = _ask(server, types.ListResourcesRequest(method="resources/list")).resources
+    assert (res.name, str(res.uri)) == ("kn", "sagerag://pack/kn")
+    read = types.ReadResourceRequest(method="resources/read", params=types.ReadResourceRequestParams(uri=res.uri))
+    body = json.loads(_ask(server, read).contents[0].text)
+    assert body["pack"] == "kn" and body["documents"][1] == {"document": "b.md", "title": "b", "parts": 1}
+    assert_signal(em, "RESOURCE_LISTED", resource_count=1)
+    assert_signal(em, "RESOURCE_READ", uri="sagerag://pack/kn")
+
+
+def test_choosing_a_packs_prompt_makes_it_the_one_searched(kn):
+    em, state, server = _server(kn)
+    [prompt] = _ask(server, types.ListPromptsRequest(method="prompts/list")).prompts
+    assert prompt.name == "kn" and [a.name for a in prompt.arguments] == ["question"]
+    get = types.GetPromptRequest(method="prompts/get", params=types.GetPromptRequestParams(
+        name="kn", arguments={"question": "how is storage laid out"}))
+    text = _ask(server, get).messages[0].content.text
+    assert '"kn"' in text and text.endswith("how is storage laid out")
+    _ask(server, get)
+    assert len([s for s in em.snapshot() if s.tag == "SESSION_PACKS_CHANGED"]) == 1  # only when it changed
+    res = _call(server, "retrieve", {"query": QUERY})
+    assert res.content[0].text.startswith("Commentary (pack: kn)")
+    assert_signal(em, "TOOL_CALLED", packs=["kn"])
+
+
+def test_packs_named_in_a_call_win_over_the_active_ones(kn):
+    em, state, server = _server(kn)
+    state.active = ["kn"]
+    assert "No pack is named 'other'" in _call(server, "retrieve", {"query": QUERY, "packs": ["other"]}).content[0].text
+
+
 def test_unknown_tool_is_an_error_and_emits_no_tool_called(kn):
     em, state, server = _server(kn)
     res = _call(server, "inspect", {"query": "x"})
@@ -209,8 +312,10 @@ def test_unknown_tool_is_an_error_and_emits_no_tool_called(kn):
 
 def test_server_module_emits_only_serve_tags():
     src = (PROJECT_ROOT / "sagerag" / "server.py").read_text(encoding="utf-8")
-    emitted = {t for t in ("SERVER_STARTED", "TOOLS_LISTED", "TOOL_CALLED", "SERVER_STOPPED") if f'"{t}"' in src}
-    assert emitted == {"SERVER_STARTED", "TOOLS_LISTED", "TOOL_CALLED", "SERVER_STOPPED"}
+    from sagerag.signals import load_vocabulary
+    vocab = load_vocabulary()
+    emitted = {t for t in vocab.tags() if f'"{t}"' in src}
+    assert emitted == {t for t in vocab.tags() if vocab.category_of(t) == "serve"} | {"PAGE_OPENED", "PAGE_REFUSED"}
     assert "print(" not in src
 
 
@@ -271,7 +376,7 @@ def test_real_client_session_over_stdio_through_real_server(tmp_path):
     sink = tmp_path / "signals.jsonl"
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "sagerag.server", "--signals-out", str(sink)],
+        args=["-m", "sagerag", "serve", "--pages", "1", "--signals-out", str(sink)],
         env={**os.environ, "PYTHONPATH": str(PROJECT_ROOT)},
         cwd=str(tmp_path),
     )
@@ -284,10 +389,21 @@ def test_real_client_session_over_stdio_through_real_server(tmp_path):
                 call = await asyncio.wait_for(
                     session.call_tool("retrieve", {"query": "quasarflux", "packs": ["real"]}), 120
                 )
-                return tools, call
+                page = {"pack": "real", "document": "orbits.md", "page": 1}
+                opened = [await asyncio.wait_for(session.call_tool("open_page", page), 30) for _ in range(2)]
+                resources = (await session.list_resources()).resources
+                body = await session.read_resource(resources[0].uri)
+                prompts = (await session.list_prompts()).prompts
+                await session.get_prompt(prompts[0].name, {"question": "q"})
+                again = await asyncio.wait_for(session.call_tool("retrieve", {"query": "quasarflux"}), 120)
+                return tools, call, opened, body, again
 
-    tools, call = asyncio.run(drive())
-    assert [t.name for t in tools.tools] == ["retrieve"]
+    tools, call, opened, body, again = asyncio.run(drive())
+    assert [t.name for t in tools.tools] == ["retrieve", "open_page"]
+    assert "- real: Holds: baking; gardens; ocean; orbits" in tools.tools[0].description
+    assert "heliopause" in opened[0].content[0].text and "1 is the limit" in opened[1].content[0].text
+    assert json.loads(body.contents[0].text)["pack"] == "real"
+    assert "quasarflux anomaly" in again.content[0].text  # the prompt made the pack active
     assert not call.isError
     text = call.content[0].text
     assert text.startswith("Commentary (pack: real)")
@@ -298,10 +414,13 @@ def test_real_client_session_over_stdio_through_real_server(tmp_path):
     assert tags == [
         "SERVER_STARTED", "TOOLS_LISTED", "TOOL_CALLED", "QUERY_RECEIVED", "QUERY_EMBEDDED",
         "DENSE_RANKED", "KEYWORD_RANKED", "RESULTS_FUSED", "CONTEXT_BLOCK_BUILT",
-        "RETRIEVE_COMPLETE", "SERVER_STOPPED",
+        "RETRIEVE_COMPLETE", "TOOL_CALLED", "PAGE_OPENED", "TOOL_CALLED", "PAGE_REFUSED",
+        "RESOURCE_LISTED", "RESOURCE_READ", "PROMPT_LISTED", "PROMPT_ACTIVATED", "SESSION_PACKS_CHANGED",
+        "TOOL_CALLED", "QUERY_RECEIVED", "QUERY_EMBEDDED", "DENSE_RANKED", "KEYWORD_RANKED",
+        "RESULTS_FUSED", "CONTEXT_BLOCK_BUILT", "RETRIEVE_COMPLETE", "SERVER_STOPPED",
     ]
     by_tag = {r["tag"]: r for r in rows}
     assert by_tag["SERVER_STARTED"]["pack_count"] == 1
-    assert by_tag["TOOLS_LISTED"]["tool_count"] == 1
+    assert by_tag["TOOLS_LISTED"]["tool_count"] == 2
     assert by_tag["TOOL_CALLED"]["packs"] == by_tag["QUERY_RECEIVED"]["packs"] == ["real"]
-    assert by_tag["SERVER_STOPPED"]["retrieves_served"] == 1
+    assert by_tag["SERVER_STOPPED"]["retrieves_served"] == 2

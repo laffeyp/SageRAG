@@ -220,10 +220,10 @@ def test_no_captioner_or_failing_captioner_keeps_figure_uncaptioned(tmp_path, mo
     finally:
         conn.close()
 
-    # captioner=None falls back to default_captioner(); patch it to None to model "none configured".
-    monkeypatch.setattr("sagerag.build.default_captioner", lambda: None)
+    # With no captioner and captions not asked for, no vision model is ever made.
+    monkeypatch.setattr("sagerag.build.default_captioner", lambda: pytest.fail("a captioner was made"))
     em2, _, _ = _build(tmp_path / "n", FigureExtractor(), None)
-    assert_signal(em2, "FIGURE_UNCAPTIONED", reason="no_captioner")
+    assert_signal(em2, "FIGURE_UNCAPTIONED", reason="captions_off")
 
 
 def test_caption_timeout_default_override_and_env(monkeypatch):

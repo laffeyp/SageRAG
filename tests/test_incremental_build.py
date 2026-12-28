@@ -139,9 +139,9 @@ def test_fresh_build_writes_meta_marker(tmp_path):
         meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
     finally:
         conn.close()
-    assert meta["schema_version"] == "2"
+    assert meta["schema_version"] == "3"
     assert meta["embedding_model"] == "stub"
-    assert meta["vocab_version"] == "0.6"
+    assert meta["vocab_version"] == "0.7"
 
 
 @pytest.mark.through_real

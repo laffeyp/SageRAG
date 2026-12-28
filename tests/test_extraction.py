@@ -116,9 +116,26 @@ def test_kleppmann_pdf_ingests_through_docling(tmp_path):
         n_vec = conn.execute("SELECT count(*) FROM vec_chunks").fetchone()[0]
         assert n_chunks == chunked["chunk_count"] and n_vec == n_chunks
         hits = conn.execute(
-            "SELECT c.text FROM fts_chunks f JOIN chunks c ON c.id = f.rowid "
+            "SELECT c.title || ' ' || c.text FROM fts_chunks f JOIN chunks c ON c.id = f.rowid "
             "WHERE fts_chunks MATCH 'replication'"
         ).fetchall()
         assert len(hits) > 0 and all("replication" in t.lower() for (t,) in hits)
     finally:
         conn.close()
+
+
+def test_outline_is_empty_when_there_is_none_to_read(tmp_path):
+    from sagerag.extraction import pdf_outline
+    (tmp_path / "broken.pdf").write_bytes(b"not a pdf")
+    (tmp_path / "a.txt").write_text("x")
+    assert pdf_outline(tmp_path / "broken.pdf") == pdf_outline(tmp_path / "a.txt") == []
+
+
+def test_outline_of_a_real_book():
+    from sagerag.extraction import pdf_outline
+    book = ROOT / "corpora" / "sw-arch" / "Patterns of Enterprise Application Architecture.pdf"
+    if not book.is_file():
+        pytest.skip("Patterns of Enterprise Application Architecture is not in corpora/sw-arch")
+    outline = pdf_outline(book)
+    assert len(outline) == 122
+    assert [p for _, t, p in outline if t == "Lazy Load"] == [200]

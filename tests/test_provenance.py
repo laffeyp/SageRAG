@@ -102,12 +102,12 @@ def test_pages_in_chunk_rows_and_retrieval(tmp_path):
     em = new_emitter()
     res = retrieve([pack_dir], "alpha beta figure", emit=em.emit, embedder=StubEmbedder(),
                    trace_path=tmp_path / "t.json", top_m=10)
-    got = {r["section"] or "fig": r["page"] for r in res.packs[0].rows}
+    got = {"fig" if r["kind"] == "figure_caption" else r["section"]: r["page"] for r in res.packs[0].rows}
     assert got == {"One": 4, "Two": 5, "fig": 7}
     block = res.blocks[0]
     assert "[1] doc.pdf p." in block
     assert "doc.pdf p.4 > One\n" in block and "doc.pdf p.5 > Two\n" in block
-    assert "doc.pdf p.7\n" in block  # figure caption: page, no section
+    assert "doc.pdf p.7 > Two\n" in block  # a figure takes the section its page falls in
     assert_signal(em, "RETRIEVE_COMPLETE", block_count=1)
 
 

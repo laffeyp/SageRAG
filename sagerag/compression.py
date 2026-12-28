@@ -38,7 +38,7 @@ class Compressor(Protocol):
     model: str
     adapter: str
 
-    def prune(self, query: str, text: str, floor: float) -> str: ...
+    def prune(self, query: str, text: str, floor: float, title: str | None = None) -> str: ...
 
 
 class XProvenceCompressor:
@@ -60,8 +60,10 @@ class XProvenceCompressor:
         self.model = model
         self._m = AutoModel.from_pretrained(model, trust_remote_code=True)
 
-    def prune(self, query: str, text: str, floor: float) -> str:
-        out = self._m.process(query, text, threshold=floor)
+    def prune(self, query: str, text: str, floor: float, title: str | None = None) -> str:
+        # The title path tells the model what "it" is in a passage that does not say.
+        # Without one the model takes the first sentence for a title, its own default.
+        out = self._m.process(query, text, title=title or "first_sentence", threshold=floor)
         pruned = out.get("pruned_context") if isinstance(out, dict) else out
         return pruned if isinstance(pruned, str) and pruned.strip() else text
 

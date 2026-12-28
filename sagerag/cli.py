@@ -33,11 +33,14 @@ from sagerag.embedding import (
     SentenceTransformerEmbedder,
     default_embedder,
 )
+from sagerag.extraction import STRUCTURES
 from sagerag.pack import pack_dir
+from sagerag.reading import PageError, open_page
 from sagerag.signals import dump_jsonl, new_emitter
 
 REGISTRY_FILE = "registry.json"
 DEFAULT_TOP = 8
+DEFAULT_PAGES = 5  # server.PAGE_LIMIT, not imported here: `mcp` is needed only to serve
 ADD_HINT = "Add one: sagerag add ~/docs --name mydocs"
 EMBED_HELP = (
     "embedding backend as <adapter:model>, split on the first colon: "
@@ -133,6 +136,10 @@ def _cmd_add(args) -> int:
     noted = {"label": label} if label else {}
     registry = _read_registry()
     entry = {"dir": abs_dir, "profile": args.profile, **noted}
+    if getattr(args, "captions", False):
+        entry["captions"] = True
+    if getattr(args, "structure", None) not in (None, STRUCTURES[0]):
+        entry["structure"] = args.structure
     registry[args.name] = entry
     _write_registry(registry)
     em = new_emitter()
@@ -140,6 +147,24 @@ def _cmd_add(args) -> int:
     display.say(f"Added {args.name}: {abs_dir}\nBuild it: sagerag build {args.name}")
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
+    return 0
+
+
+def _cmd_check(args) -> int:
+    """Say what to look at in each book before the slow step of building it."""
+    from sagerag.checking import check, ranges
+
+    if not Path(args.path).exists():
+        display.error(f"not a file or directory: {args.path}")
+        return 1
+    with display.working("Reading"):
+        reports = check(args.path)
+    if display.on_screen():
+        display.show_check(reports)
+    else:
+        for r in reports:
+            print("\t".join([r.name, f"{r.pages} pages", f"{r.bookmarks} bookmarks", f"{r.depth} levels",
+                             f"index left out {ranges(r.left_out) or 'none'}", *r.notes]))
     return 0
 
 
@@ -204,11 +229,14 @@ def _cmd_build(args) -> int:
                 build_pack(
                     pack_name=name,
                     source_dir=entry["dir"],
-                    pack_path=pack_dir("packs", name) / "pack.db",
+                    # Always the new layout: a build never writes over a pack an older version made.
+                    pack_path=Path("packs") / name / "pack.db",
                     emit=display.BuildProgress(em.emit, name, status),
                     embedder=embedder,
                     profile=entry.get("profile", DEFAULT_PROFILE),
                     label=entry.get("label"),
+                    captions=bool(entry.get("captions")),
+                    structure=entry.get("structure", STRUCTURES[0]),
                 )
             )
     if args.signals_out:
@@ -297,6 +325,39 @@ def _cmd_inspect(args) -> int:
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     return 0
+
+
+def _open(emit, directory, document: str, number: int, args):
+    """Show one page; return it, or None with the reason on stderr."""
+    try:
+        page = open_page(directory, document, number)
+    except PageError as exc:
+        emit("PAGE_REFUSED", reason=exc.reason, **exc.where)
+        display.error(str(exc))
+        return None
+    emit("PAGE_OPENED", pack_name=page.pack_name, rel_path=page.rel_path, page=page.number)
+    if display.on_screen():
+        display.show_page(page, pager=not getattr(args, "no_pager", False))
+    else:
+        print(page.text)
+    return page
+
+
+def _cmd_open(args) -> int:
+    """Print one page of a document in a pack, whole."""
+    registry = _read_registry()
+    if args.pack not in registry:
+        display.error(f"unknown pack name: {args.pack}", _known(registry))
+        return 1
+    directory = pack_dir("packs", args.pack)
+    if not (directory / "pack.db").is_file():
+        display.error(f"pack not built: {args.pack}", f"Build it: sagerag build {args.pack}")
+        return 1
+    em = new_emitter()
+    page = _open(em.emit, directory, args.document, args.page, args)
+    if args.signals_out:
+        dump_jsonl(em, args.signals_out)
+    return 0 if page else 1
 
 
 def _cmd_query(args) -> int:
@@ -406,6 +467,8 @@ def _cmd_repl(args) -> int:
             compress = None
 
     em = new_emitter()
+    rows: list[dict] = []  # the passages last shown
+    page = None  # the page last opened, and the pack it is in
 
     def hints(console=None):
         # One list for the opening screen and `:help`, so neither says less.
@@ -417,6 +480,8 @@ def _cmd_repl(args) -> int:
                     "Commands:", console)
         display.show_commands([
             (":<pack>", "switch to another pack"),
+            (":open <n>", "read the whole page passage n came from"),
+            (":next, :back", "turn the page"),
             (":packs", "list the packs"),
             (":top <k>", f"return k passages per question (now {top_m})"),
             (":sentences <n>|off", "keep the n most relevant sentences of each passage "
@@ -454,6 +519,23 @@ def _cmd_repl(args) -> int:
                 print("  " + "  ".join(f"*{n}" if n == active else n for n in built))
             elif cmd in ("help", "h", "?"):
                 hints()
+            elif cmd == "open":
+                if arg1 and arg1.isdigit() and 1 <= int(arg1) <= len(rows):
+                    row = rows[int(arg1) - 1]
+                    opened = _open(em.emit, found_in, row["rel_path"], row["page"] or row["part"] or 1, args)
+                    page = (found_in, opened) if opened else page
+                else:
+                    print(f"  usage: :open <n>, 1 to {len(rows)}" if rows else "  ask a question first, then :open <n>")
+            elif cmd in ("next", "back"):
+                if page is None:
+                    print("  open a page first: :open <n>")
+                else:
+                    where, at = page
+                    number = at.number + (1 if cmd == "next" else -1)
+                    if 1 <= number <= at.last:
+                        page = (where, _open(em.emit, where, at.rel_path, number, args) or at)
+                    else:
+                        print(f"  that is the {'last' if cmd == 'next' else 'first'} {at.unit}")
             elif cmd == "top":
                 if arg1 and arg1.isdigit() and int(arg1) > 0:
                     top_m = int(arg1)
@@ -498,6 +580,7 @@ def _cmd_repl(args) -> int:
                                compressor=(compressor if compress is not None else None),
                                compress_min_score=compress, max_sentences=max_sentences,
                                template=template, trace_path=Path("last_trace.json"), top_m=top_m)
+            rows, found_in = (res.packs[0].rows if res.packs else []), built_dir(active)
             _show(res, args, getattr(args, "template", None) is not None)
         except KeyboardInterrupt:
             print()
@@ -524,7 +607,8 @@ def _cmd_serve(args) -> int:
     if getattr(args, "dir", None):
         os.chdir(args.dir)
     asyncio.run(serve(args.signals_out, compress_min_score=getattr(args, "compress", None),
-                      max_sentences=args.sentences, top_m=args.top, template=template))
+                      max_sentences=args.sentences, top_m=args.top, template=template,
+                      page_limit=args.pages))
     return 0
 
 
@@ -534,11 +618,15 @@ usage: sagerag <command> [options]
 Search your own documents and read the passages that match.
 
 Commands:
+  check <folder|file>        say what to look at in each book before building it
   add <folder|file>          name a folder of documents, or add a file to a pack
       --name <pack>          the pack's name (required)
       --profile <kind>       prose, technical, or code; sets the chunk size
                              (default {DEFAULT_PROFILE})
-      --for <note>           what the pack is for; shown by packs
+      --for <note>           what the pack is for; shown by packs and to a model
+      --captions             let a vision model describe the figures (slow)
+      --structure <kind>     docling, or own: what divides and titles a PDF
+                             (default docling)
   build [<pack>]             read, chunk, and embed one pack, or all of them
       --embed <model>        another embedding model: ollama:<name> or st:<name>
   packs                      list your packs
@@ -551,10 +639,14 @@ Commands:
                              try 0.3 to 0.5
       --template <file>      set the passages into your text, at {{{{passages}}}}
       --no-pager             print long results straight to the terminal
+  open <pack> <document> <page>
+                             read one page whole
   repl [<pack>]              keep asking; switch packs and settings as you go
       (same options as query)
   serve                      give a model your packs, as an MCP server
       --dir <folder>         where registry.json and packs/ are (default: here)
+      --pages <n>            let the model open n pages per question; 0 for none
+                             (default {DEFAULT_PAGES})
       (same options as query, except --no-pager)
 
   inspect last               show how the last search ranked its passages
@@ -611,8 +703,18 @@ def main(argv=None) -> int:
                        help="chunking profile for the pack's text kind (default: %(default)s)")
     p_add.add_argument("--for", dest="label", metavar="LABEL",
                        help="a note on what the pack is for, shown by `packs`; it changes nothing else")
+    p_add.add_argument("--captions", action="store_true",
+                       help="have a vision model describe each figure and make the description "
+                            "searchable; it is the model's text, not the book's, and it is slow")
+    p_add.add_argument("--structure", choices=STRUCTURES, default=STRUCTURES[0],
+                       help="how a PDF is divided and titled: by Docling's own structure, or by "
+                            "SageRAG's earlier rules (default: %(default)s)")
     p_add.add_argument("--signals-out", metavar="PATH")
     p_add.set_defaults(func=_cmd_add)
+
+    p_check = sub.add_parser("check", help="say what to look at in each book before building it")
+    p_check.add_argument("path", help="a folder of documents, or one file")
+    p_check.set_defaults(func=_cmd_check)
 
     p_remove = sub.add_parser("remove", help="drop one document from a built pack")
     p_remove.add_argument("pack")
@@ -648,6 +750,15 @@ def main(argv=None) -> int:
     p_query.add_argument("--signals-out", metavar="PATH")
     p_query.set_defaults(func=_cmd_query)
 
+    p_open = sub.add_parser("open", help="read one page of a document whole")
+    p_open.add_argument("pack")
+    p_open.add_argument("document", help="its file name as cited, or enough of it to tell it from the others")
+    p_open.add_argument("page", type=_positive, help="the page number as cited (p.42), or the part number")
+    p_open.add_argument("--no-pager", action="store_true",
+                        help="print a long page straight to the terminal, not through the pager")
+    p_open.add_argument("--signals-out", metavar="PATH")
+    p_open.set_defaults(func=_cmd_open)
+
     p_repl = sub.add_parser("repl", help="a read loop over the packs; switch packs with :<pack>")
     p_repl.add_argument("pack", nargs="?", help="pack to start on (default: the first built pack)")
     _add_search_options(p_repl, pager=True)
@@ -657,6 +768,9 @@ def main(argv=None) -> int:
     p_serve = sub.add_parser("serve", help="run the MCP stdio server (stdout is the protocol)")
     p_serve.add_argument("--dir", metavar="PATH",
                          help="run in this directory, where registry.json and packs/ live (default: current directory)")
+    p_serve.add_argument("--pages", type=int, default=DEFAULT_PAGES, metavar="<n>",
+                         help="let the model open up to n pages for each question; 0 turns opening off "
+                              "(default %(default)s)")
     _add_search_options(p_serve, pager=False)
     p_serve.add_argument("--signals-out", metavar="PATH")
     p_serve.set_defaults(func=_cmd_serve)

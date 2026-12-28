@@ -109,7 +109,7 @@ def test_repl_opens_with_every_hint_and_help_repeats_them(one_pack, monkeypatch,
     got = capsys.readouterr()
     for screen in (got.err, got.out):
         text = " ".join(screen.split())
-        for hint in ("Type a question", "Current pack: p", ":<pack>", ":packs", ":top <k>", ":sentences <n>|off",
+        for hint in ("Type a question", "Current pack: p", ":<pack>", ":open <n>", ":next, :back", ":packs", ":top <k>", ":sentences <n>|off",
                      ":compress <score>|off", "0 to 1", ":help", ":q"):
             assert hint in text
     assert "(now 8)" in got.err and "(now 3)" in got.out

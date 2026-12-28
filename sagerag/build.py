@@ -31,13 +31,15 @@ from pathlib import Path
 import sqlite_vec
 
 from sagerag.captioning import Captioner, default_captioner
-from sagerag.chunking import chunk_document
+from sagerag.chunking import SECTION_SEP, chunk_document
 from sagerag.embedding import Embedder
 from sagerag.extraction import Extractor, NoExtractor, default_extractor, page_at
 from sagerag.schema import connect, create_schema
+from sagerag.titles import at_an_end, in_contents_or_index, is_page_list, is_toc_like, path_at, title_paths
 
-VOCAB_VERSION = "0.6"
-SCHEMA_VERSION = "2"  # UNIQUE(rel_path) + written meta; pre-018 packs lack the marker and rebuild fresh
+VOCAB_VERSION = "0.7"
+SCHEMA_VERSION = "3"  # titles indexed, pages stored; a pack at an older version rebuilds fresh
+PART_CHARS = 2500  # a source without pages is kept in parts about as long as a printed page
 BATCH_SIZE = 64
 
 # Chunking parameters by content profile, from published defaults (the
@@ -50,19 +52,6 @@ PROFILES = {
     "code": {"target": 200, "overlap": 0.0},
 }
 DEFAULT_PROFILE = "technical"
-
-# A table-of-contents page extracts as dot-leader runs before page numbers
-# ("5.2 Circuit Breaker . . . . . 115"). Indexed as a chunk, such a page ranks as
-# an answer because it names the topic, pushing the real passage down. Three or
-# more dot-leader runs marks the page as contents; normal prose has essentially
-# none, so the filter drops front-matter without touching real text.
-_DOT_LEADER = re.compile(r"(?:\.\s*){4,}")
-
-
-def is_toc_like(text: str) -> bool:
-    """True when a chunk is table-of-contents boilerplate, not content."""
-    return len(_DOT_LEADER.findall(text)) >= 3
-
 
 @dataclass
 class _FigureRec:
@@ -84,6 +73,7 @@ class _Item:
     kind: str
     figure: _FigureRec | None
     page: int | None = None  # page of the chunk's first char; None for a pageless source
+    part: int | None = None  # numbered part, for a pageless source
 
 
 def _handle_figures(result, rel_path, figures_dir, n, captioner, emit, items):
@@ -99,7 +89,7 @@ def _handle_figures(result, rel_path, figures_dir, n, captioner, emit, items):
         rec = _FigureRec(fig.page, fig.bbox, fig.caption, f"figures/{n}.png")
         recs.append(rec)
         if captioner is None:
-            emit("FIGURE_UNCAPTIONED", rel_path=rel_path, page=fig.page, reason="no_captioner")
+            emit("FIGURE_UNCAPTIONED", rel_path=rel_path, page=fig.page, reason="captions_off")
             continue
         try:
             caption = captioner(fig.image_png, fig.caption)
@@ -123,6 +113,50 @@ def _handle_figures(result, rel_path, figures_dir, n, captioner, emit, items):
     return n, recs
 
 
+def book_title(rel_path: str) -> str:
+    """The book's name as its file gives it, with the file's punctuation taken out."""
+    return " ".join(re.sub(r"[_-]+", " ", Path(rel_path).stem).split())
+
+
+def split_parts(text: str) -> list[tuple[int, int, str]]:
+    """(number, char_start, text) of a pageless source, cut between paragraphs into
+    parts of about PART_CHARS. The parts join back into the whole text."""
+    parts, start = [], 0
+    while start < len(text):
+        end = len(text)
+        if end - start > PART_CHARS * 1.5:
+            near = [m.end() for m in re.finditer(r"\n\s*\n", text[start:start + PART_CHARS * 2])]
+            end = start + (min(near, key=lambda e: abs(e - PART_CHARS)) if near else PART_CHARS)
+        parts.append((len(parts) + 1, start, text[start:end]))
+        start = end
+    return parts
+
+
+def _is_front_or_back(text: str, path, page, last_page) -> bool:
+    """True for a contents page or a back index: it names every topic and explains none."""
+    if is_toc_like(text) or in_contents_or_index(path, page, last_page):
+        return True
+    return is_page_list(text) and at_an_end(page, last_page)
+
+
+def _page_start(result, page) -> int:
+    """Where `page` begins in the Markdown: the start of the last page at or before it."""
+    return max((o for o, p in result.page_map or [] if p <= (page or 0)), default=0)
+
+
+def _table_offset(result, table) -> int:
+    """Where in the Markdown a lifted table stood: its page's start, plus the text of
+    that page before it."""
+    start = _page_start(result, table.page)
+    page = dict(result.pages).get(table.page, "")
+    at = page.find(table.markdown)
+    before = page[:at] if at > 0 else ""
+    for other in result.tables:
+        if other.page == table.page:
+            before = before.replace(other.markdown + "\n\n", "")
+    return start + len(before)
+
+
 def _read_source(path: Path) -> tuple[bytes, str]:
     data = path.read_bytes()
     return data, hashlib.sha256(data).hexdigest()
@@ -131,10 +165,15 @@ def _read_source(path: Path) -> tuple[bytes, str]:
 _WORKER_EXTRACTOR = None
 
 
-def _worker_init() -> None:
+def _worker_init(*reading) -> None:
     """Build one default Extractor per pool worker, reused across its files."""
     global _WORKER_EXTRACTOR
-    _WORKER_EXTRACTOR = default_extractor()
+    try:
+        from transformers.utils import logging as hf_logging
+        hf_logging.disable_progress_bar()  # a loading bar from every worker says nothing useful
+    except ImportError:
+        pass
+    _WORKER_EXTRACTOR = default_extractor(*reading)
 
 
 def _extract_file(path_str: str) -> dict:
@@ -184,6 +223,7 @@ def _delete_source_rows(conn, source_id: int) -> None:
     for cid in chunk_ids:
         conn.execute("DELETE FROM vec_chunks WHERE rowid = ?", (cid,))
     conn.execute("DELETE FROM figures WHERE source_id = ?", (source_id,))
+    conn.execute("DELETE FROM pages WHERE source_id = ?", (source_id,))
     conn.execute("DELETE FROM chunks WHERE source_id = ?", (source_id,))
     conn.execute("DELETE FROM sources WHERE id = ?", (source_id,))
 
@@ -231,6 +271,8 @@ def build_pack(
     label: str | None = None,
     extractor: Extractor | None = None,
     captioner: Captioner | None = None,
+    captions: bool = False,
+    structure: str = "docling",
     workers: int | None = None,
 ) -> int:
     """Build one pack; emit the build_run trace; return the exit code."""
@@ -244,8 +286,14 @@ def build_pack(
     chunk_tokenizer = embedder.chunk_tokenizer() if hasattr(embedder, "chunk_tokenizer") else None
     chunk_tokenizer_name = getattr(chunk_tokenizer, "name", None) or "cl100k_base"
     injected_extractor = extractor
-    extractor = extractor or default_extractor()
-    captioner = captioner or default_captioner()
+    # How a PDF is read: by Docling's structure, or by ours (sagerag/extraction.py).
+    reading = (structure, embedder.model, target_tokens)
+    extractor = extractor or default_extractor(*reading)
+    # A vision model's caption is not the book's text, so it is made only when asked
+    # for. The figure and the book's own caption are kept either way.
+    if captioner is None and captions:
+        captioner = default_captioner()
+    captions = captioner is not None
     figures_dir = pack_path.parent / "figures"
     figure_n = 0
 
@@ -293,6 +341,8 @@ def build_pack(
                 if (emb.get("model") == embedder.model
                         and marker.get("schema_version") == SCHEMA_VERSION
                         and chunk_meta.get("profile") == profile
+                        and bool(meta.get("captions")) == captions
+                        and meta.get("structure", "own") == structure
                         and chunk_meta.get("tokenizer") == chunk_tokenizer_name):
                     existing = {
                         rel: (sid, ch)
@@ -322,7 +372,7 @@ def build_pack(
     # process pool sized to the machine; an injected extractor runs serially.
     if to_build and injected_extractor is None and len(to_build) > 1 and (workers is None or workers > 1):
         n = workers or min(len(to_build), os.cpu_count() or 1)
-        with ProcessPoolExecutor(max_workers=n, initializer=_worker_init) as pool:
+        with ProcessPoolExecutor(max_workers=n, initializer=_worker_init, initargs=reading) as pool:
             outcomes = list(pool.map(_extract_file, [str(p) for p in to_build]))
     else:
         outcomes = [_extract_file_serial(p, extractor) for p in to_build]
@@ -331,8 +381,8 @@ def build_pack(
     # rebuild never overwrites a kept figure.
     figure_n = _max_figure_number(figures_dir)
 
-    # sources: (abs_path, rel_path, content_hash, [_Item], [_FigureRec])
-    sources: list[tuple[str, str, str, list[_Item], list[_FigureRec]]] = []
+    # sources: (abs_path, rel_path, content_hash, [_Item], [_FigureRec], [(page or part, text)])
+    sources: list[tuple[str, str, str, list[_Item], list[_FigureRec], list[tuple[int, str]]]] = []
     skipped = 0
     for path, rel_path, oc in zip(to_build, to_build_rels, outcomes):
         emit("SOURCE_READ", rel_path=rel_path, content_hash=oc["content_hash"], byte_count=oc["byte_count"])
@@ -356,35 +406,73 @@ def build_pack(
         figure_n, recs = _handle_figures(
             result, rel_path, figures_dir, figure_n, captioner, emit, items
         )
-        chunks = chunk_document(
+        chunks = [] if result.passages is not None else chunk_document(
             result.markdown, target_tokens=target_tokens, overlap=overlap,
             markdown=True, tokenizer=chunk_tokenizer,
         )
-        chunks = [ch for ch in chunks if not is_toc_like(ch.text)]  # drop TOC/front-matter pages
+        paths = title_paths(result.markdown, result.page_map, result.outline) if result.page_map else []
+        last_page = result.pages[-1][0] if result.pages else None
+        kept = []
+        for ch in chunks:
+            page = page_at(result.page_map, ch.char_start)
+            if not _is_front_or_back(ch.text, path_at(paths, ch.char_start), page, last_page):
+                kept.append(ch)
+        tables = [
+            td for td in result.tables
+            if not _is_front_or_back(td.markdown, path_at(paths, _table_offset(result, td)), td.page, last_page)
+        ]
+        dropped = len(chunks) - len(kept) + len(result.tables) - len(tables) + result.left_out
+        chunks = kept
+        # Docling's headings are nearly all one level, so a paged source takes its
+        # section from the title path; Markdown's own levels are real and are kept.
+        parts = [] if result.pages else split_parts(result.markdown)
+
+        def section_at(offset: int) -> str | None:
+            return SECTION_SEP.join(path_at(paths, offset)) or None
+
+        def page_section(page: int | None) -> str | None:
+            if result.passages is None:
+                return section_at(_page_start(result, page))
+            here = [p for p in result.passages if p.page is not None and p.page <= (page or 0)]
+            return SECTION_SEP.join(here[-1].headings) or None if here else None
+
+        for it in items:  # figure descriptions, placed by their page
+            it.section = page_section(it.page)
         items = [
             _Item(
-                ch.text, ch.char_start, ch.char_end, ch.section, "paragraph", None,
+                ch.text, ch.char_start, ch.char_end,
+                section_at(ch.char_start) if paths else ch.section, "paragraph", None,
                 page_at(result.page_map, ch.char_start),
+                next((n for n, start, _ in reversed(parts) if start <= ch.char_start), None)
+                if len(parts) > 1 else None,
             )
             for ch in chunks
         ] + items
         items += [
-            _Item(td.markdown, 0, len(td.markdown), None, "table", None, td.page)
-            for td in result.tables
+            _Item(td.markdown, 0, len(td.markdown), section_at(_table_offset(result, td)), "table", None, td.page or None)
+            for td in tables
         ]
+        items = [
+            _Item(p.text, 0, len(p.text), SECTION_SEP.join(p.headings) or None, p.kind, None, p.page)
+            for p in result.passages or []
+        ] + items
         # chunk_count includes this source's figure_caption and table chunks.
-        emit("SOURCE_CHUNKED", rel_path=rel_path, chunk_count=len(items))
-        sources.append((str(path.resolve()), rel_path, oc["content_hash"], items, recs))
+        emit("SOURCE_CHUNKED", rel_path=rel_path, chunk_count=len(items), dropped_count=dropped)
+        sources.append((str(path.resolve()), rel_path, oc["content_hash"], items, recs,
+                        result.pages or [(n, text) for n, _, text in parts]))
 
     built = len(sources)
     flat: list[tuple[int, _Item]] = [
-        (src_idx, it) for src_idx, (_, _, _, items, _) in enumerate(sources) for it in items
+        (src_idx, it) for src_idx, (_, _, _, items, _, _) in enumerate(sources) for it in items
     ]
 
     # Embed only the new or changed chunks (unchanged sources keep their stored
     # vectors). The pipeline emits the batch tags; the embedder is transport.
     vectors: list[list[float]] = []
-    texts = [it.text for _, it in flat]
+    # What is indexed is the title path and then the passage, so search can match on
+    # where a passage sits as well as on what it says.
+    titles = [SECTION_SEP.join(filter(None, (book_title(sources[i][1]), it.section))) for i, it in flat]
+    texts = [f"{title}\n{it.text}" for title, (_, it) in zip(titles, flat)]
     for i in range(0, len(texts), BATCH_SIZE):
         batch = texts[i : i + BATCH_SIZE]
         emit("EMBED_BATCH_REQUESTED", batch_size=len(batch), model=embedder.model)
@@ -419,18 +507,20 @@ def build_pack(
                 emit("SOURCE_REMOVED", rel_path=rel)
 
         source_ids: list[int] = []
-        for abs_path, rel_path, content_hash, _, _ in sources:
+        for abs_path, rel_path, content_hash, _, _, pages in sources:
             cur = conn.execute(
                 "INSERT INTO sources (path, rel_path, content_hash) VALUES (?, ?, ?)",
                 (abs_path, rel_path, content_hash),
             )
             source_ids.append(cur.lastrowid)
-        for (src_idx, it), vec in zip(flat, vectors):
+            conn.executemany("INSERT INTO pages (source_id, number, text) VALUES (?, ?, ?)",
+                             [(cur.lastrowid, n, text) for n, text in pages])
+        for (src_idx, it), title, vec in zip(flat, titles, vectors):
             cur = conn.execute(
-                "INSERT INTO chunks (source_id, text, char_start, char_end, section, kind, page) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO chunks (source_id, text, char_start, char_end, section, kind, page, title, part) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (source_ids[src_idx], it.text, it.char_start, it.char_end, it.section, it.kind,
-                 it.page),
+                 it.page, title, it.part),
             )
             if it.figure is not None:
                 it.figure.chunk_id = cur.lastrowid
@@ -438,7 +528,7 @@ def build_pack(
                 "INSERT INTO vec_chunks (rowid, embedding) VALUES (?, ?)",
                 (cur.lastrowid, sqlite_vec.serialize_float32(vec)),
             )
-        for src_idx, (_, _, _, _, recs) in enumerate(sources):
+        for src_idx, (_, _, _, _, recs, _) in enumerate(sources):
             for rec in recs:
                 conn.execute(
                     "INSERT INTO figures (source_id, page, bbox, caption, image_path, chunk_id) "
@@ -472,6 +562,8 @@ def build_pack(
             "overlap": overlap,
             "tokenizer": chunk_tokenizer_name,
         },
+        "captions": captions,
+        "structure": structure,
         "retrieval": {"dense_k": 30, "keyword_k": 30, "rrf_k": 60, "top_m": 8},
         "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source_count": total_sources,

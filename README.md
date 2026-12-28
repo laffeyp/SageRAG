@@ -37,7 +37,13 @@ Point SageRAG at a folder of documents — one file or a thousand, in PDF, EPUB,
 .venv/bin/sagerag add ~/docs --name mydocs --profile technical
 ```
 
-`--profile` matches the chunk size to the text: `prose` for essays and books, `technical` for manuals and papers, `code` for source files. `--for "a note"` records what the pack is for; `packs` shows it, and it changes nothing else.
+`--profile` matches the chunk size to the text: `prose` for essays and books, `technical` for manuals and papers, `code` for source files. `--for "a note"` records what the pack is for; `packs` shows it, and a model connected to the server sees it.
+
+Before building, check the books. It takes seconds and says which need care, such as a scan or a PDF with no bookmarks:
+
+```
+.venv/bin/sagerag check ~/docs
+```
 
 Build the pack, then ask it questions:
 
@@ -46,7 +52,7 @@ Build the pack, then ask it questions:
 .venv/bin/sagerag query mydocs "your question"
 ```
 
-`build` reads, chunks, and embeds every document; with Ollama running it also captions the figures in PDFs. `query` prints the passages that answer the question, each with its citation. `sagerag --help` lists every command with its options; `--top`, `--sentences`, `--compress` and `--template` work the same on `query`, `repl` and `serve`.
+`build` reads, chunks, and embeds every document. Contents pages and back indexes are kept out of the search. Add the pack with `--captions` to have a vision model describe its figures as well; that needs Ollama and is slow. `query` prints the passages that answer the question, each with its citation. `sagerag --help` lists every command with its options; `--top`, `--sentences`, `--compress` and `--template` work the same on `query`, `repl` and `serve`.
 
 To say what the passages are for, write a template: a text file with `{{passages}}` where they go, and `{{pack}}` for the pack's name if you want it.
 
@@ -64,6 +70,14 @@ Pass it to `query`, `repl`, or `serve`:
 
 Without `--template`, the passages come under a plain heading, "Commentary", with the pack's name.
 
+Every passage is cited by document and page. To read the page it came from:
+
+```
+.venv/bin/sagerag open mydocs "Some Book.pdf" 42
+```
+
+A text file has no pages, so it is kept in numbered parts of about a page each, and cited by part.
+
 `.venv/bin/sagerag packs` lists your packs, and `.venv/bin/sagerag remove mydocs old.pdf` drops a document.
 
 To keep querying by hand, run the loop:
@@ -72,7 +86,7 @@ To keep querying by hand, run the loop:
 .venv/bin/sagerag repl
 ```
 
-Type a question and read the passages that come back. `:<pack>` switches to that pack, `:top <k>` sets how many passages, `:sentences <n>` caps each passage to its n most relevant sentences (2 for a couple, about 6 for a paragraph), `:compress <score>` drops sentences scoring below that (0 to 1; higher keeps fewer), `:packs` lists them, `:q` quits. The models load once, so each query after the first is quick.
+Type a question and read the passages that come back. `:open <n>` opens the page that passage n came from, and `:next` and `:back` turn the page. `:<pack>` switches to that pack, `:top <k>` sets how many passages, `:sentences <n>` caps each passage to its n most relevant sentences (2 for a couple, about 6 for a paragraph), `:compress <score>` drops sentences scoring below that (0 to 1; higher keeps fewer), `:packs` lists them, `:q` quits. The models load once, so each query after the first is quick.
 
 At a terminal, long results open in your pager: space for the next page, `q` to go back. `--no-pager` turns that off. In a pipe or a file, `query` and `packs` print plain text.
 
@@ -82,7 +96,12 @@ At a terminal, long results open in your pager: space for the next page, `q` to 
 .venv/bin/sagerag serve --dir .
 ```
 
-This runs an MCP server with one tool, `retrieve(query, packs)`, which returns one part per pack: its passages, set into the template. Any MCP client can call it. `--template FILE` works here too.
+This runs an MCP server that any MCP client can use. The model is told which packs you have and what is in them, and gets two tools:
+
+- `retrieve(query, packs, top, sentences)` returns one part per pack: its passages, set into the template. With `sentences` at 2 it is a short list of places to look.
+- `open_page(pack, document, page)` returns one whole page, so the model can read on from a citation. It may open 5 pages for each question; `serve --pages <n>` changes that, and `--pages 0` turns it off.
+
+Each pack is also offered as a prompt and a resource. Choosing a pack's prompt makes it the one searched when none is named; its resource lists its documents. `--template FILE` works here too.
 
 To use it from Claude Code, register the server once, then restart the session:
 
@@ -90,7 +109,7 @@ To use it from Claude Code, register the server once, then restart the session:
 claude mcp add sagerag -- /path/to/sagerag/.venv/bin/sagerag serve --dir /path/to/sagerag
 ```
 
-The model then calls `retrieve` against your packs by name.
+The model then looks things up in your packs.
 
 To trim each passage, pass `--compress FLOOR` (0 to 1) to `query` or `serve`. It scores every sentence of a passage against the question with a trained reranker and keeps the ones scoring above FLOOR. It uses the compression extra from Install.
 

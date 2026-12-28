@@ -44,7 +44,7 @@ class StubCompressor:
     model = "stub"
     adapter = "stub"
 
-    def prune(self, query, text, floor):
+    def prune(self, query, text, floor, title=None):
         kept = " ".join(s for s in split_sentences(text) if "keep" in s.lower())
         return kept or text
 

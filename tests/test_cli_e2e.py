@@ -205,20 +205,17 @@ def test_label_is_recorded_and_shown_and_changes_nothing_else(tmp_path, monkeypa
 
 
 @pytest.mark.parametrize("suffix", ["knowledge", "style"])
-def test_pack_built_under_the_old_layout_is_found_and_updated_in_place(tmp_path, monkeypatch, capsys, suffix):
+def test_a_pack_of_the_old_layout_is_served_and_never_written_over(tmp_path, monkeypatch, capsys, suffix):
     cli = _built_workspace(tmp_path, monkeypatch, names=("old",))
-    (tmp_path / "packs" / "old").rename(tmp_path / "packs" / f"old.{suffix}")
-    reg = json.loads((tmp_path / "registry.json").read_text())
-    reg["old"]["type"] = suffix  # what an older `add` wrote
-    (tmp_path / "registry.json").write_text(json.dumps(reg), encoding="utf-8")
+    old = tmp_path / "packs" / f"old.{suffix}"
+    (tmp_path / "packs" / "old").rename(old)
+    before = (old / "pack.db").read_bytes()
     capsys.readouterr()
     assert cli.main(["packs"]) == 0
     assert " chunks\tbuilt " in capsys.readouterr().out
-    sink = tmp_path / "again.jsonl"
-    assert cli.main(["build", "old", "--signals-out", str(sink)]) in (0, 2)
-    assert not (tmp_path / "packs" / "old").exists()
-    tags = [l["tag"] for l in _tags(sink)]
-    assert "SOURCE_UNCHANGED" in tags and "SOURCE_CHUNKED" not in tags
+    assert cli.main(["build", "old"]) in (0, 2)
+    assert (tmp_path / "packs" / "old" / "pack.db").is_file()
+    assert (old / "pack.db").read_bytes() == before
 
 
 def test_packs_empty_registry(tmp_path, monkeypatch, capsys):

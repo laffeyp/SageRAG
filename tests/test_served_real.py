@@ -65,21 +65,37 @@ def test_multi_source_composition(backends):
     assert len(_docs(rows)) >= 2  # the broad pack composes across books, not one
 
 
-def test_figure_caption_is_retrievable(backends):
-    emb, rr = backends
-    rows = _rows(SW, "a class diagram showing the relationships between objects", emb, rr, top_m=20)
-    assert any(r.get("kind") == "figure_caption" for r in rows)
-
-
-def test_table_chunk_is_retrievable(backends):
+def test_the_pack_holds_only_the_book(backends):
+    # No model-written captions, and no contents page or back index in the results.
     import sqlite3
     con = sqlite3.connect(SW / "pack.db")
-    n_tables = con.execute("select count(*) from chunks where kind='table'").fetchone()[0]
+    kinds = {k for k, in con.execute("select distinct kind from chunks")}
     con.close()
-    assert n_tables > 0  # the extractor lifted tables into their own chunks
+    assert "figure_caption" not in kinds and {"paragraph", "table", "code"} == kinds
+
+
+def test_a_problem_in_plain_words_finds_the_pattern_it_describes(backends):
+    # The question names nothing. Lazy Load (Fowler) is the answer.
+    emb, rr = backends
+    rows = _rows(SW, "only go and get the rest of the data when somebody actually asks for it", emb, rr, top_m=8)
+    assert any("Lazy Load" in r["title"] for r in rows)
+
+
+def test_a_citation_opens_the_page_the_passage_is_on(backends):
+    from sagerag.reading import open_page
+    emb, rr = backends
+    for row in _rows(SW, "Which stability pattern stops calling a service after it keeps failing?", emb, rr):
+        page = open_page(SW, row["rel_path"], row["page"])
+        first = " ".join(row["text"].split())[:60]
+        assert first in " ".join(page.text.split())
+
+
+def test_a_table_is_retrievable_as_a_table(backends):
+    # Docling's chunker keeps a table whole, often joined to the text beside it, so what
+    # marks one is its rule line and not the passage's kind.
     emb, rr = backends
     rows = _rows(SW, "a table comparing the tradeoffs of architecture patterns", emb, rr, top_m=30)
-    assert any(r.get("kind") == "table" for r in rows)
+    assert any("|--" in r["text"] or "| --" in r["text"] for r in rows)
 
 
 def test_served_rows_carry_citation_fields(backends):
@@ -173,8 +189,8 @@ def _compress_rows(backends, query, floor):
     pruned = retrieve([SW], query, emit=new_emitter().emit, embedder=emb, reranker=rr,
                       compressor=comp, trace_path=PACKS / "last_trace.json", top_m=5,
                       compress_min_score=floor)
-    full_rows = {r["id"]: r["text"] for r in full.packs[0].rows}
-    comp_rows = {r["id"]: r["text"] for r in pruned.packs[0].rows}
+    full_rows = {r["id"]: f"{r['section']}\n{r['text']}" for r in full.packs[0].rows}
+    comp_rows = {r["id"]: f"{r['section']}\n{r['text']}" for r in pruned.packs[0].rows}
     return full_rows, comp_rows
 
 
@@ -189,6 +205,7 @@ def test_compression_keeps_the_answer(backends):
     # The trained head scores answer-support, so the answer survives a query that
     # does not echo it -- where the plain reranker dropped it at every floor.
     full_rows, comp_rows = _compress_rows(backends, _COMPRESS_Q, 0.3)
+    # The reader gets the citation and the text, and either may name the pattern.
     assert "circuit breaker" in " ".join(full_rows.values()).lower()
     assert "circuit breaker" in " ".join(comp_rows.values()).lower()
 

@@ -14,24 +14,24 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_packaged_vocab_matches_root():
-    assert (ROOT / "sagerag" / "vocab" / "0.6.json").read_bytes() == \
-           (ROOT / "signals" / "0.6.json").read_bytes()
+    assert (ROOT / "sagerag" / "vocab" / "0.7.json").read_bytes() == \
+           (ROOT / "signals" / "0.7.json").read_bytes()
 
 
 def test_load_vocabulary_dev_path_unchanged():
-    v = signals.load_vocabulary("signals/0.6.json")
-    assert len(v.tags()) == 32
+    v = signals.load_vocabulary("signals/0.7.json")
+    assert len(v.tags()) == 39
 
 
 def test_resolve_falls_back_to_packaged(tmp_path, monkeypatch):
     # Simulate an installed command: no repo root, no signals/ in cwd.
     monkeypatch.setattr(signals, "_PROJECT_ROOT", tmp_path)
     monkeypatch.chdir(tmp_path)
-    resolved = signals._resolve("signals/0.6.json")
-    assert resolved.name == "0.6.json"
+    resolved = signals._resolve("signals/0.7.json")
+    assert resolved.name == "0.7.json"
     assert "vocab" in resolved.parts
-    v = signals.load_vocabulary("signals/0.6.json")
-    assert len(v.tags()) == 32
+    v = signals.load_vocabulary("signals/0.7.json")
+    assert len(v.tags()) == 39
 
 
 def test_default_template_ships_with_the_package():
