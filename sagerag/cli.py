@@ -301,7 +301,7 @@ def _cmd_query(args) -> int:
 
 def _cmd_repl(args) -> int:
     """A read loop over the built packs. Type a line to retrieve against the
-    active pack. Commands: `:name` switch pack, `:packs` list, `:top N` set how
+    active pack. Commands: `:PACK` switch pack (`:books`), `:packs` list, `:top N` set how
     many results come back, `:compress FLOOR` / `:compress off` toggle knowledge
     compression, `:q` or Ctrl-D quit. The embedder and reranker load once and are
     reused. No model generates; the loop prints the cited passages.
@@ -356,10 +356,11 @@ def _cmd_repl(args) -> int:
             compress = None
 
     em = new_emitter()
-    print("StyleRAG REPL: type a line to search the active pack and read the passages it returns.", file=sys.stderr)
+    print("SageRAG REPL: type a line to search the active pack and read the passages it returns.", file=sys.stderr)
     print("No model answers; it is search over your own text. ':help' shows the commands.", file=sys.stderr)
     print(f"packs: {', '.join(built)}", file=sys.stderr)
-    print("query a line; commands: :name  :top N  :sentences N  :compress FLOOR|off (0-1, higher keeps fewer)  :packs  :q",
+    print(f"to switch packs, type a colon and the pack's name, e.g. :{built[-1]}", file=sys.stderr)
+    print("other commands: :top N  :sentences N  :compress FLOOR|off (0-1, higher keeps fewer)  :packs  :help  :q",
           file=sys.stderr)
     while True:
         try:
@@ -379,9 +380,9 @@ def _cmd_repl(args) -> int:
             if cmd in ("packs", "p", ""):
                 print("  " + "  ".join(built))
             elif cmd in ("help", "h", "?"):
-                print("  StyleRAG REPL: search the active pack and read the passages it returns; no model answers.")
+                print("  SageRAG REPL: search the active pack and read the passages it returns; no model answers.")
                 print("  A pack is a searchable database of your documents. Type a line to query it.")
-                print("  :name   switch to another pack")
+                print(f"  :PACK   switch to another pack by its name, e.g. :{built[-1]}")
                 print("  :top N  how many passages come back")
                 print("  :sentences N|off   cap each passage to its N most relevant sentences (2 for a couple, ~6 for a paragraph)")
                 print("  :compress FLOOR|off   trim passages to the sentences scoring >= FLOOR (0-1, higher keeps fewer)")
@@ -419,7 +420,8 @@ def _cmd_repl(args) -> int:
             elif cmd in built:
                 active = cmd
             else:
-                print(f"  no built pack: {cmd} (have: {', '.join(built)})")
+                print(f"  no command or built pack named '{cmd}'")
+                print(f"  to switch packs, type one of: {'  '.join(':' + n for n in built)}")
             continue
         res = retrieve([built_dir(active)], q, emit=em.emit, embedder=embedder, reranker=reranker,
                        compressor=(compressor if compress is not None else None),
@@ -499,7 +501,7 @@ def main(argv=None) -> int:
     p_query.add_argument("--signals-out", metavar="PATH")
     p_query.set_defaults(func=_cmd_query)
 
-    p_repl = sub.add_parser("repl", help="a read loop over the packs; switch packs with :name")
+    p_repl = sub.add_parser("repl", help="a read loop over the packs; switch packs with a colon and the pack's name, e.g. :books")
     p_repl.add_argument("pack", nargs="?", help="pack to start on (default: the first built pack)")
     p_repl.add_argument("--top", type=int, metavar="N", help="results per query (default 8; change with :top)")
     p_repl.add_argument("--compress", type=float, metavar="FLOOR",
