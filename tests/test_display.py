@@ -113,3 +113,47 @@ def test_repl_opens_with_every_hint_and_help_repeats_them(one_pack, monkeypatch,
                      ":compress <score>|off", "0 to 1", ":help", ":q"):
             assert hint in text
     assert "(now 8)" in got.err and "(now 3)" in got.out
+
+
+def _subparsers(monkeypatch):
+    import argparse
+    made = {}
+    real = argparse._SubParsersAction.add_parser
+
+    def add_parser(self, name, **kw):
+        made[name] = real(self, name, **kw)
+        return made[name]
+    monkeypatch.setattr(argparse._SubParsersAction, "add_parser", add_parser)
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    return made
+
+
+def test_main_help_shows_every_command_and_its_options(monkeypatch, capsys):
+    made = _subparsers(monkeypatch)
+    text = capsys.readouterr().out
+    # Left to `sagerag <command> --help`: the signal log, and three file paths
+    # nobody needs to change to use the tool.
+    detail = {"--help", "--signals-out", "--manifest", "--corpora-dir", "--trace-path"}
+    for name, parser in made.items():
+        assert f"\n  {name}" in text
+        options = {o for a in parser._actions for o in a.option_strings if o.startswith("--")}
+        assert options - detail <= set(text.split()), name
+    assert "{{passages}}" in text
+    assert max(map(len, text.splitlines())) <= 80
+
+
+def test_no_command_prints_the_help(monkeypatch, capsys):
+    assert cli.main([]) == 0
+    assert capsys.readouterr().out == cli.HELP
+
+
+def test_search_options_are_the_same_on_query_repl_and_serve(monkeypatch, capsys):
+    made = _subparsers(monkeypatch)
+    for name in ("query", "repl", "serve"):
+        given = vars(made[name].parse_args((["p"] if name == "query" else []) + ["--top", "3", "--sentences", "2"]))
+        assert (given["top"], given["sentences"]) == (3, 2)
+        assert {"compress", "template"} <= set(given)
+    with pytest.raises(SystemExit):
+        made["query"].parse_args(["p", "--top", "0"])
+    assert "whole number above 0" in capsys.readouterr().err

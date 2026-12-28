@@ -44,7 +44,7 @@ Build the pack, then ask it questions:
 .venv/bin/sagerag query mydocs "your question"
 ```
 
-`build` reads, chunks, and embeds every document; with Ollama running it also captions the figures in PDFs. `query` prints the passages that answer the question, each with its citation.
+`build` reads, chunks, and embeds every document; with Ollama running it also captions the figures in PDFs. `query` prints the passages that answer the question, each with its citation. `sagerag --help` lists every command with its options; `--top`, `--sentences`, `--compress` and `--template` work the same on `query`, `repl` and `serve`.
 
 To say what the passages are for, write a template: a text file with `{{passages}}` where they go, and `{{pack}}` for the pack's name if you want it.
 

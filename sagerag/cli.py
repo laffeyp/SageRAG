@@ -37,6 +37,7 @@ from sagerag.pack import pack_dir
 from sagerag.signals import dump_jsonl, new_emitter
 
 REGISTRY_FILE = "registry.json"
+DEFAULT_TOP = 8
 ADD_HINT = "Add one: sagerag add ~/docs --name mydocs"
 EMBED_HELP = (
     "embedding backend as <adapter:model>, split on the first colon: "
@@ -338,6 +339,7 @@ def _cmd_query(args) -> int:
             res = retrieve([built_at], question, emit=em.emit, embedder=embedder,
                            reranker=reranker, compressor=compressor, max_sentences=sentences,
                            compress_min_score=compress, template=template,
+                           top_m=getattr(args, "top", None) or DEFAULT_TOP,
                            trace_path=Path("last_trace.json"))
         _show(res, args, getattr(args, "template", None) is not None)
 
@@ -391,7 +393,7 @@ def _cmd_repl(args) -> int:
         return 1
     from sagerag.retrieval import retrieve
 
-    top_m = args.top if getattr(args, "top", None) else 8
+    top_m = getattr(args, "top", None) or DEFAULT_TOP
     compress = getattr(args, "compress", None)
     max_sentences = args.sentences if getattr(args, "sentences", None) else None
     compressor = None
@@ -522,21 +524,85 @@ def _cmd_serve(args) -> int:
     if getattr(args, "dir", None):
         os.chdir(args.dir)
     asyncio.run(serve(args.signals_out, compress_min_score=getattr(args, "compress", None),
-                      template=template))
+                      max_sentences=args.sentences, top_m=args.top, template=template))
     return 0
 
 
+HELP = f"""\
+usage: sagerag <command> [options]
+
+Search your own documents and read the passages that match.
+
+Commands:
+  add <folder|file>          name a folder of documents, or add a file to a pack
+      --name <pack>          the pack's name (required)
+      --profile <kind>       prose, technical, or code; sets the chunk size
+                             (default {DEFAULT_PROFILE})
+      --for <note>           what the pack is for; shown by packs
+  build [<pack>]             read, chunk, and embed one pack, or all of them
+      --embed <model>        another embedding model: ollama:<name> or st:<name>
+  packs                      list your packs
+  remove <pack> <document>   drop one document from a pack
+
+  query <pack> [<question>]  print the passages that match your question
+      --top <k>              return k passages (default {DEFAULT_TOP})
+      --sentences <n>        keep the n most relevant sentences of each passage
+      --compress <score>     drop sentences scoring below this, from 0 to 1;
+                             try 0.3 to 0.5
+      --template <file>      set the passages into your text, at {{{{passages}}}}
+      --no-pager             print long results straight to the terminal
+  repl [<pack>]              keep asking; switch packs and settings as you go
+      (same options as query)
+  serve                      give a model your packs, as an MCP server
+      --dir <folder>         where registry.json and packs/ are (default: here)
+      (same options as query, except --no-pager)
+
+  inspect last               show how the last search ranked its passages
+  fetch                      restore the documents listed in corpus.json
+
+Examples:
+  sagerag add ~/docs --name mydocs
+  sagerag build mydocs
+  sagerag query mydocs "your question" --top 3
+
+'sagerag <command> --help' has the full detail on one command.
+"""
+
+
+class _MainParser(argparse.ArgumentParser):
+    """The top-level help is written out: argparse would list the commands and
+    hide every option one level down."""
+
+    def format_help(self) -> str:
+        return HELP
+
+
+def _positive(text: str) -> int:
+    if not text.isdigit() or int(text) == 0:
+        raise argparse.ArgumentTypeError(f"must be a whole number above 0, got {text!r}")
+    return int(text)
+
+
+def _add_search_options(parser, *, pager: bool) -> None:
+    """The settings of a search, the same for `query`, `repl`, and `serve`."""
+    parser.add_argument("--top", type=_positive, default=DEFAULT_TOP, metavar="<k>",
+                        help="return k passages per question (default %(default)s)")
+    parser.add_argument("--sentences", type=_positive, metavar="<n>",
+                        help="keep the n most relevant sentences of each passage")
+    parser.add_argument("--compress", type=float, metavar="<score>",
+                        help="drop sentences scoring below this, 0 to 1; try 0.3 to 0.5")
+    parser.add_argument("--template", metavar="<file>",
+                        help="a text file with {{passages}} where the passages go, and {{pack}} for the "
+                             "pack's name; default: the commentary template")
+    if pager:
+        parser.add_argument("--no-pager", action="store_true",
+                            help="print long results straight to the terminal, not through the pager")
+
+
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="sagerag", formatter_class=argparse.RawDescriptionHelpFormatter,
-        description="Search your own documents and read the passages that match.",
-        epilog=("examples:\n"
-                "  sagerag add ~/docs --name mydocs      name a folder of documents\n"
-                "  sagerag build mydocs                  read, chunk, and embed it\n"
-                "  sagerag query mydocs \"your question\"  print the passages that match\n"
-                "  sagerag repl                          keep asking\n"),
-    )
-    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND", title="commands")
+    parser = _MainParser(prog="sagerag")
+    sub = parser.add_subparsers(dest="command", required=True, metavar="<command>",
+                                parser_class=argparse.ArgumentParser)
 
     p_add = sub.add_parser("add", help="register a source dir (no build)")
     p_add.add_argument("dir", help="a folder of documents, or one file")
@@ -578,41 +644,26 @@ def main(argv=None) -> int:
     p_query = sub.add_parser("query", help="query a built pack and print the cited result")
     p_query.add_argument("pack")
     p_query.add_argument("question", nargs="?", help="omit to open a read loop over the pack")
-    p_query.add_argument("--compress", type=float, metavar="FLOOR",
-                         help="prune passages to sentences scoring >= FLOOR (0-1, try 0.3-0.5); off if unset")
-    p_query.add_argument("--sentences", type=int, metavar="N",
-                         help="cap each passage to its N most relevant sentences")
-    p_query.add_argument("--template", metavar="FILE",
-                         help="a text file with {{passages}} where the passages go (and {{pack}} for the pack's name); default: the commentary template")
-    p_query.add_argument("--no-pager", action="store_true",
-                   help="print long results straight to the terminal, not through the pager")
+    _add_search_options(p_query, pager=True)
     p_query.add_argument("--signals-out", metavar="PATH")
     p_query.set_defaults(func=_cmd_query)
 
     p_repl = sub.add_parser("repl", help="a read loop over the packs; switch packs with :<pack>")
     p_repl.add_argument("pack", nargs="?", help="pack to start on (default: the first built pack)")
-    p_repl.add_argument("--top", type=int, metavar="N", help="results per query (default 8; change with :top)")
-    p_repl.add_argument("--compress", type=float, metavar="FLOOR",
-                        help="compress results at this floor, 0-1 (toggle with :compress)")
-    p_repl.add_argument("--sentences", type=int, metavar="N",
-                        help="cap each passage to its N most relevant sentences (toggle with :sentences)")
-    p_repl.add_argument("--template", metavar="FILE",
-                        help="a text file with {{passages}} where the passages go (and {{pack}} for the pack's name); default: the commentary template")
-    p_repl.add_argument("--no-pager", action="store_true",
-                   help="print long results straight to the terminal, not through the pager")
+    _add_search_options(p_repl, pager=True)
     p_repl.add_argument("--signals-out", metavar="PATH")
     p_repl.set_defaults(func=_cmd_repl)
 
     p_serve = sub.add_parser("serve", help="run the MCP stdio server (stdout is the protocol)")
     p_serve.add_argument("--dir", metavar="PATH",
                          help="run in this directory, where registry.json and packs/ live (default: current directory)")
-    p_serve.add_argument("--compress", type=float, metavar="FLOOR",
-                         help="prune passages to sentences scoring >= FLOOR (0-1, try 0.3-0.5); off if unset")
-    p_serve.add_argument("--template", metavar="FILE",
-                         help="a text file with {{passages}} where the passages go (and {{pack}} for the pack's name); default: the commentary template")
+    _add_search_options(p_serve, pager=False)
     p_serve.add_argument("--signals-out", metavar="PATH")
     p_serve.set_defaults(func=_cmd_serve)
 
+    if not (sys.argv[1:] if argv is None else argv):
+        parser.print_help()
+        return 0
     args = parser.parse_args(argv)
     try:
         return args.func(args)

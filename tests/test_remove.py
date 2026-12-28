@@ -121,6 +121,17 @@ def test_query_prints_cited_block(tmp_path, monkeypatch, capsys):
     assert "Commentary (pack: demo)" in out   # the pack answered, cited, no model
 
 
+def test_query_top_sets_the_number_of_passages(tmp_path, monkeypatch, capsys):
+    src, _ = _build_two_doc(tmp_path)
+    _registry(tmp_path, src)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "_load_models", lambda: (StubEmbedder(), None))
+    assert cli.main(["query", "demo", "text"]) == 0
+    assert "[2] " in capsys.readouterr().out
+    assert cli.main(["query", "demo", "text", "--top", "1"]) == 0
+    assert "[2] " not in capsys.readouterr().out
+
+
 def test_query_unknown_pack_returns_1(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "registry.json").write_text("{}", encoding="utf-8")

@@ -58,7 +58,7 @@ class ServerState:
 
     def __init__(self, emit, registry_path=REGISTRY_FILE, embedder=None, trace_path=None,
                  reranker=None, rerank_min_score=None, compress_min_score=None, compressor=None,
-                 template=None):
+                 template=None, max_sentences=None, top_m=8):
         self.emit = emit
         self.registry_path = Path(registry_path)
         self.embedder = embedder
@@ -67,6 +67,8 @@ class ServerState:
         self.compress_min_score = compress_min_score
         self.compressor = compressor
         self.template = template
+        self.max_sentences = max_sentences
+        self.top_m = top_m
         root = self.registry_path.resolve().parent
         self.packs_root = root / "packs"
         self.trace_path = Path(trace_path) if trace_path else root / "last_trace.json"
@@ -109,6 +111,7 @@ def handle_call_tool(state: ServerState, name: str, arguments: dict | None) -> l
         embedder=state.embedder, reranker=state.reranker, compressor=state.compressor,
         rerank_min_score=state.rerank_min_score,
         compress_min_score=state.compress_min_score, template=state.template,
+        max_sentences=state.max_sentences, top_m=state.top_m,
         trace_path=state.trace_path,
     )
     # One content part per pack, not one joined string, so a client can place
@@ -146,7 +149,7 @@ def build_server(state: ServerState) -> Server:
 
 async def serve(signals_out: str | None = None, registry_path=REGISTRY_FILE, embedder=None,
                 reranker=None, rerank_min_score=None, compress_min_score=None,
-                template=None) -> None:
+                template=None, max_sentences=None, top_m=8) -> None:
     em = new_emitter(max_buffer=500)  # long-lived process: bound the buffer
     if reranker is None:
         try:
@@ -170,7 +173,8 @@ async def serve(signals_out: str | None = None, registry_path=REGISTRY_FILE, emb
             )
     state = ServerState(em.emit, registry_path, embedder, reranker=reranker,
                         rerank_min_score=rerank_min_score, compress_min_score=compress_min_score,
-                        compressor=compressor, template=template)
+                        compressor=compressor, template=template,
+                        max_sentences=max_sentences, top_m=top_m)
     server = build_server(state)
     started = time.monotonic()
     em.emit("SERVER_STARTED", vocab_version=VOCAB_VERSION, pack_count=state.built_pack_count())

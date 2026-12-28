@@ -121,7 +121,7 @@ Run from source with `.venv/bin/python -m sagerag <command>`. Edit the package u
 ## Tests only
 
 ```
-.venv/bin/python -m pytest -q -k "not through_real and not real_ollama and not kleppmann"   # fast, stub-backed; 169 passed (2026-12-27)
+.venv/bin/python -m pytest -q -k "not through_real and not real_ollama and not kleppmann"   # fast, stub-backed; 174 passed (2026-12-27)
 .venv/bin/python -m pytest -m through_real -q                                                # real backends; 15 tests; the whole-book page test takes minutes
 .venv/bin/python eval/run.py                                                                  # score both packs; writes eval/metrics.json
 .venv/bin/python -m pytest tests/test_served_real.py::test_answer_present_in_served_block -v  # one real gate
@@ -146,7 +146,7 @@ Requests are recorded as task cards under `process/tasks/` before work starts, a
 | `Warning: You are sending unauthenticated requests to the HF Hub` | No `HF_TOKEN` | Harmless; set `HF_TOKEN` to raise the download rate limit |
 | A retrieve returns the fused order, not reranked, with a stderr line | torch or `sentence-transformers` absent | Install the deps; the server degrades loudly rather than crash |
 
-**Known failures on the current tree (checked 2026-12-27):** the tests pass: 169 quick, and the real-backend tests. `eval/acceptance.py` was not run; its two README-recall checks will fail, because the README has not stated the recall figures since 2026-12-11.
+**Known failures on the current tree (checked 2026-12-27):** the tests pass: 174 quick, and the real-backend tests. `eval/acceptance.py` was not run; its two README-recall checks will fail, because the README has not stated the recall figures since 2026-12-11.
 
 ---
 

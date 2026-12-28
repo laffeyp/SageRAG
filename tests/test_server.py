@@ -192,6 +192,14 @@ def test_served_call_uses_the_user_template(kn):
     assert res.content[0].text.startswith("From kn:\n[1] b.md > Beta\n")
 
 
+def test_served_call_honors_top_and_sentences(kn):
+    em = new_emitter()
+    state = ServerState(em.emit, kn / "registry.json", embedder=StubEmbedder(),
+                        reranker=StubReranker("storage"), top_m=2, max_sentences=1)
+    _call(build_server(state), "retrieve", {"query": QUERY, "packs": ["kn"]})
+    assert_signal(em, "CONTEXT_BLOCK_BUILT", chunk_count=2)
+
+
 def test_unknown_tool_is_an_error_and_emits_no_tool_called(kn):
     em, state, server = _server(kn)
     res = _call(server, "inspect", {"query": "x"})
