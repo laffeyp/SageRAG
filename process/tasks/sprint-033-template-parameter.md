@@ -74,7 +74,7 @@ The user's file decides what the passages are for.
 
 ## outcome (closed 2026-12-27)
 
-`query`, `repl` and `serve` take `--template FILE`. A bad file exits 1 on all three before a model loads. `serve` reads the file before `--dir` moves the process. A real client over stdio got a user's template filled for two packs in one call. The five sprints were tested together: 158 quick tests and 19 real-backend and whole-book tests pass; the captioning result is in `LOG.md`.
+`query`, `repl` and `serve` take `--template FILE`. A bad file exits 1 on all three before a model loads. `serve` reads the file before `--dir` moves the process. A real client over stdio got a user's template filled for two packs in one call. The five sprints were tested together: 158 quick tests and 19 real-backend and whole-book tests pass; the captioning result is in `BLACKBOARD.md`.
 
 ## notes
 

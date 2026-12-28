@@ -78,11 +78,11 @@ The locked vocabulary is 0.6 and the code emits against it.
 
 ## outcome (closed 2026-12-27)
 
-`signals/0.6.json` has 32 tags and matches `sagerag/vocab/0.6.json` byte for byte; no tag declares `pack_type`. The question of label or nothing went to a free optional `label` (decision in `LOG.md`, 2026-12-27). The five sprints were tested together: 158 quick tests and 19 real-backend and whole-book tests pass; the captioning result is in `LOG.md`.
+`signals/0.6.json` has 32 tags and matches `sagerag/vocab/0.6.json` byte for byte; no tag declares `pack_type`. The question of label or nothing went to a free optional `label` (decision in `BLACKBOARD.md`, 2026-12-27). The five sprints were tested together: 158 quick tests and 19 real-backend and whole-book tests pass; the captioning result is in `BLACKBOARD.md`.
 
 ## notes
 
-- The design left one question to this sprint: keep `pack_type` as a free label or drop it. Resolved in `LOG.md`: a free `label`, optional, that no code branches on.
+- The design left one question to this sprint: keep `pack_type` as a free label or drop it. Resolved in `BLACKBOARD.md`: a free `label`, optional, that no code branches on.
 
 ---
 

@@ -74,7 +74,7 @@ There is one block format and it lives in a text file.
 
 ## outcome (closed 2026-12-27)
 
-`fill_template(passages, template, pack_name=...)` replaced `build_block`. Both markers are filled in one pass, so marker text inside a passage is left alone. A wheel built from the tree carries `templates/commentary.txt`. The five sprints were tested together: 158 quick tests and 19 real-backend and whole-book tests pass; the captioning result is in `LOG.md`.
+`fill_template(passages, template, pack_name=...)` replaced `build_block`. Both markers are filled in one pass, so marker text inside a passage is left alone. A wheel built from the tree carries `templates/commentary.txt`. The five sprints were tested together: 158 quick tests and 19 real-backend and whole-book tests pass; the captioning result is in `BLACKBOARD.md`.
 
 ## notes
 

@@ -47,7 +47,7 @@ class XProvenceCompressor:
     Unlike `prune_text` below -- which scores a sentence by how it echoes the
     query and so drops an answer the question does not repeat -- this head is
     fine-tuned to keep the sentences that support the answer. It is the fix for
-    that defect (LOG.md). The model is `naver/xprovence-reranker-bgem3-v2`
+    that defect (BLACKBOARD.md). The model is `naver/xprovence-reranker-bgem3-v2`
     (the bge-reranker-v2-m3 backbone with the trained head), CC BY-NC-ND;
     loading it runs the model repo's own code (`trust_remote_code=True`) and
     needs spacy plus the `xx_sent_ud_sm` sentence model.

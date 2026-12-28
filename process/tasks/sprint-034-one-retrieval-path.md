@@ -75,7 +75,7 @@ No pack skips the search.
 
 ## outcome (closed 2026-12-27)
 
-The style branch and `_style_sample` are gone. On one question to each of the five packs, the old and new code returned the same passages, order and scores. The five sprints were tested together: 158 quick tests and 19 real-backend and whole-book tests pass; the captioning result is in `LOG.md`.
+The style branch and `_style_sample` are gone. On one question to each of the five packs, the old and new code returned the same passages, order and scores. The five sprints were tested together: 158 quick tests and 19 real-backend and whole-book tests pass; the captioning result is in `BLACKBOARD.md`.
 
 ## notes
 

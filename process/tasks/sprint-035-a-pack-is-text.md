@@ -78,7 +78,7 @@ pass_kind: functional
 
 ## outcome (closed 2026-12-27)
 
-`sagerag add <dir> --name N [--for LABEL]`. New packs build into `packs/<name>/`; the five older ones answer from `packs/<name>.knowledge/`, and an old pack rebuilt in a test was updated in place with no file re-chunked. `--description` and `--description-file` are gone. The five sprints were tested together: 158 quick tests and 19 real-backend and whole-book tests pass; the captioning result is in `LOG.md`.
+`sagerag add <dir> --name N [--for LABEL]`. New packs build into `packs/<name>/`; the five older ones answer from `packs/<name>.knowledge/`, and an old pack rebuilt in a test was updated in place with no file re-chunked. `--description` and `--description-file` are gone. The five sprints were tested together: 158 quick tests and 19 real-backend and whole-book tests pass; the captioning result is in `BLACKBOARD.md`.
 
 ## notes
 

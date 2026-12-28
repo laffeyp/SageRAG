@@ -52,7 +52,7 @@ A person can read the output; a script sees no change.
 
 ## outcome (closed 2026-12-27)
 
-Both observations hold. The quick suite is 169 passed, 11 of them new. The decisions are in `LOG.md`.
+Both observations hold. The quick suite is 169 passed, 11 of them new. The decisions are in `BLACKBOARD.md`.
 
 ## self-review checklist
 

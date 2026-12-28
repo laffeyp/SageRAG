@@ -19,10 +19,10 @@
 Read the whole of each file named here, unless a line says otherwise.
 
 - **The method:** `CLAUDE.md` at the root loads it; it points at `sdd-kit-3/AGENTS.md`, the working agreement, read in full at session start.
-- **The records:** `README.md`, `CLAUDE.md`, `WORKING_AGREEMENT.md`, and the decision log `LOG.md`:
+- **The records:** `README.md`, `CLAUDE.md`, `WORKING_AGREEMENT.md`, and the decision log `BLACKBOARD.md`:
   ```
-  grep -nE '^- \*\*[0-9-]{10} agent-resolved|^- \*\*[0-9-]{10} user' LOG.md   # the decisions
-  tail -n 80 LOG.md                                                          # the recent record
+  grep -nE '^- \*\*[0-9-]{10} agent-resolved|^- \*\*[0-9-]{10} user' BLACKBOARD.md   # the decisions
+  tail -n 80 BLACKBOARD.md                                                          # the recent record
   tail -n 60 LESSONS.md                                                      # lessons about the method
   ```
 - **The current direction:** `process/planning/README.md` (the planning index) and the folders it marks open; the task cards under `process/tasks/`.
@@ -133,7 +133,7 @@ The fast suite runs on stub embedders and needs no backend. The `through_real` s
 
 ## Working with the owner
 
-Requests are recorded as task cards under `process/tasks/` before work starts, and decisions in `LOG.md`. The method resolves most questions on three grounds (project, SDD practice, engineering practice) and records them; only the closed list of user-only questions waits on the owner (`sdd-kit-3/AGENTS.md`). A change stays as narrow as the request. Committed prose follows the writing standard: plain register, every sentence a fact, no tool or model attribution.
+Requests are recorded as task cards under `process/tasks/` before work starts, and decisions in `BLACKBOARD.md`. The method resolves most questions on three grounds (project, SDD practice, engineering practice) and records them; only the closed list of user-only questions waits on the owner (`sdd-kit-3/AGENTS.md`). A change stays as narrow as the request. Committed prose follows the writing standard: plain register, every sentence a fact, no tool or model attribution.
 
 ---
 
@@ -161,14 +161,14 @@ Requests are recorded as task cards under `process/tasks/` before work starts, a
 
 ## Escalation
 
-Questions only the owner answers, from the method's closed list: product intent the documents do not contain; anything that spends money or needs a secret; outward-facing or irreversible acts (publishing, pushing); risk only the owner can accept. A newly found defect is recorded the same day in `LOG.md` (a `drift` or an agent-resolved entry). On a bad retrieve, read `last_trace.json` (`sagerag inspect last`) first.
+Questions only the owner answers, from the method's closed list: product intent the documents do not contain; anything that spends money or needs a secret; outward-facing or irreversible acts (publishing, pushing); risk only the owner can accept. A newly found defect is recorded the same day in `BLACKBOARD.md` (a `drift` or an agent-resolved entry). On a bad retrieve, read `last_trace.json` (`sagerag inspect last`) first.
 
 ---
 
 ## Conventions
 
 - The signal vocabulary is the contract; tags are never invented inline (`sdd-kit-3/AGENTS.md` hard rule 2).
-- `LOG.md` is append-only, newest entry last; `LESSONS.md` likewise.
+- `BLACKBOARD.md` is append-only, newest entry last; `LESSONS.md` likewise.
 - Documents are not edited in place once finished; a new round supersedes, the old round moves to a `superseded/` folder.
 - Nothing committed is deleted; generated output (`packs/`, `build/`, `pack.db`) is git-ignored, not tracked.
 - No emoji in committed files; no tool or model attribution in commits, PRs, or docs.
@@ -178,7 +178,7 @@ Questions only the owner answers, from the method's closed list: product intent 
 
 ## References
 
-- Inside the repository: `pyproject.toml`, `pytest.ini`, `corpus.json`, `eval/`, `process/planning/2026-12-09-productionization/`, `LOG.md`, `sdd-kit-3/`.
+- Inside the repository: `pyproject.toml`, `pytest.ini`, `corpus.json`, `eval/`, `process/planning/2026-12-09-productionization/`, `BLACKBOARD.md`, `sdd-kit-3/`.
 - On runbook form: the project runbook guide the owner supplied; the document-organization guide that sets this repository's layout.
 
 ---
@@ -189,8 +189,8 @@ Paste at the start of a session. `CLAUDE.md` has already loaded the method; the 
 
 ```
 # method: sdd-kit-3/AGENTS.md (read in full)
-tail -n 80 LOG.md                                                            # recent record, newest last
-grep -nE '^- \*\*[0-9-]{10} (agent-resolved|user)' LOG.md                    # the decisions
+tail -n 80 BLACKBOARD.md                                                            # recent record, newest last
+grep -nE '^- \*\*[0-9-]{10} (agent-resolved|user)' BLACKBOARD.md                    # the decisions
 cat WORKING_AGREEMENT.md
 cat process/planning/README.md                                               # the planning index; read the open folders
 cat signals/0.6.json                                                         # the live locked vocabulary

@@ -1,4 +1,4 @@
-# BLACKBOARD.md — StyleRAG
+# BLACKBOARD.md — SageRAG
 
 *The project's working record. Seven sections, single-writer per section (discipline, not code-enforced). Everything written here that matters to the Architect is also said in chat the same turn. Per `sdd-kit-3/templates/BLACKBOARD.md`.*
 
@@ -648,3 +648,41 @@ Sprints 015-030 closed (027 skipped on its entry condition). StyleRAG is a packa
 - **2026-12-27 user** — A pack at one or two sentences a passage is a way to look things up across books, not only to feed a prompt, and it is where the name comes from: the commentary tradition. It wants a second step that opens a reference, "give me that page", for a person and for a model, switchable on the server. Not to be worked on now. Recorded in `process/planning/2026-12-27-lookup-and-reading-on/`.
 - **2026-12-27 user** — Search ranks passages, not books, and that is right; one entry per book is not wanted. The lookup is to be worked out for a model that must not go down a rabbit hole or overflow its context. The ground for it is computer science and information science, not what model vendors publish.
 - **2026-12-27 user** — A model's web search is mostly confirming: its query already names the author, the title and the concept. That is a different act from finding. The document now separates the two and gives the known names for the system, fetch and browse and lazy loading, with a proposed three-step form and its measured cost.
+- **2026-12-27 user** — The lookup is simple: ask, get the short list, open one page, go back to the list, with a server limit on pages per question. The direction document is rewritten to say that and to list the options. Its first version claimed a closed list of leads was enough to prevent a rabbit hole; that was wrong, since a model can keep asking, and the page limit replaces it.
+- **2026-12-27 user** — Better packs are part of the lookup direction, and are noted in its document: index each passage with its full title path, and leave out contents pages, back indexes and model-written captions. The five packs on disk are ad hoc test packs.
+- **Correction (2026-12-27):** a rebuild would not clear every contents page. `is_toc_like` runs on paragraph chunks only; contents pages that Docling extracts as tables pass through.
+
+### Open: a model is not told which packs exist (2026-12-27)
+- **What works:** SageRAG supports MCP. `sagerag serve` runs an MCP server with one tool, `retrieve(query, packs)`, and Claude Code connects to it.
+- **The gap:** nothing tells the model the packs' names. The tool describes itself as "Retrieve context from SageRAG packs for the current task." and lists no packs. `packs` is optional in its schema, but a call without it searches nothing. A call with no name, or with only wrong names, gets "No pack is active: name at least one built pack", which does not say what the names are. If one name is right and another wrong, the wrong one is dropped without a word.
+- **The effect:** a model finds the packs only if the user types their names or it guesses them. Otherwise it cannot use the tool.
+- **What it needs:** the model has to see each pack's name, and what is in it, before it calls. The label from `sagerag add --for` can say what a pack is for; none of the five packs has one. How the list reaches the model is not decided. The founding design's MCP resources, one per pack, are one way (`signals/proposals.json`, `RESOURCE_LISTED`); not built.
+- **Status:** open, not started. **2026-12-27 user** — this is really important.
+
+### The log is the blackboard again (2026-12-27)
+- **2026-12-27 user** — `LOG.md` is renamed `BLACKBOARD.md`, the name the method gives it. Changing it on 2026-12-10 was an oversight. Every link in the repository now uses the new name; earlier entries here that say `LOG.md` mean this file.
+
+### What is still to do, from every planning section (2026-12-27)
+
+**Lookup** (`process/planning/2026-12-27-lookup-and-reading-on/`)
+- Tell a model which packs exist, and what is in each. First.
+- Open a page from a reference.
+- Limit how many pages a model may open for one question.
+- Turn opening on or off for a model.
+- Better packs: index each passage with its full title path; leave out contents pages, back indexes, and model-written captions; then rebuild.
+
+**Usage and fidelity** (`process/planning/2026-12-11-rag-usage-and-fidelity/`)
+- The always-on commentary: a sentence or two from the books on every turn.
+- A short standing summary of a whole pack.
+- Show in `sagerag packs` how much of each pack is the book's own text.
+- Captions: the same item as under Lookup.
+
+**Reshape follow-ons** (`process/planning/2026-12-11-sagerag-reshape/`)
+- A mixed pack: essays, a writing book, poetry, and the software books together.
+- The always-on commentary and the captions: the same items as above.
+
+**Blackboard, open questions**
+- Have a model write a short brief from the passages.
+
+**MCP proposals** (`signals/proposals.json`)
+- Offer the packs to a client as MCP prompts and resources. This is one way to do the first item under Lookup.
