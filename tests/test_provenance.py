@@ -19,7 +19,7 @@ from sagerag.schema import connect
 from sagerag.signals import assert_signal, new_emitter
 
 ROOT = Path(__file__).resolve().parent.parent
-PDFS = sorted(ROOT.glob("Martin-Kleppmann*.pdf"))
+PDFS = sorted((ROOT / "corpora" / "books").glob("Martin-Kleppmann*.pdf"))
 
 MARKERS = {"alpha": [1, 0, 0, 0], "beta": [0, 1, 0, 0], "figure": [0, 0, 1, 0]}
 
@@ -138,7 +138,7 @@ def test_block_citation_forms():
 def test_kleppmann_pages_through_real_docling(tmp_path):
     pytest.importorskip("docling")
     if not PDFS:
-        pytest.skip("Kleppmann PDF not present at repo root")
+        pytest.skip("Kleppmann PDF not in corpora/books")
     from sagerag.extraction import DoclingExtractor
 
     src = tmp_path / "src"

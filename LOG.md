@@ -622,3 +622,14 @@ Sprints 015-030 closed (027 skipped on its entry condition). StyleRAG is a packa
 - **Seen, not changed:** `eval/acceptance.py` requires the README to state the recall figures (0.98, 0.96). The README has not stated them since its 2026-12-11 rewrite, so that check fails, as it did before this work.
 - **Tests:** all 178 pass: 158 quick, 20 on real models and the whole Kleppmann book. The captioning test took 29 minutes, at 10 to 26 seconds a caption.
 - **Closed:** clean; sprints 031–035.
+
+### The last of the old name (2026-12-27)
+- **2026-12-27 user** — The local folder is renamed too. It is now `~/sagerag`; this supersedes the 2026-12-11 choice to keep `~/stylerag`.
+- **Changed:** the environment variables are `SAGERAG_VLM` and `SAGERAG_CAPTION_TIMEOUT` (were `STYLERAG_*`); `pytest.ini`, `corpus.json`, `WORKING_AGREEMENT.md` and one test docstring say SageRAG. The `stylerag` package entry is uninstalled, and its generated `stylerag.egg-info/`, tracked by mistake, is removed. The virtual environment's scripts, `registry.json`, the `sagerag` command link and the Claude Code server entry point at the new folder.
+- **2026-12-27 agent-resolved** — Which old names stay? Decision: `LOG.md`, `LESSONS.md`, the task cards, the planning documents with their file names, and vocabularies 0.1–0.5. Grounds: project — these are the record of work done under that name, the log is append-only, and the runbook keeps file names so citations resolve; SDD — a locked vocabulary is not edited (hard rule 2). Revisit if: the owner wants the history rewritten.
+- **Left:** `sources.path` in the five built packs holds the old folder's path. No code reads that column; a rebuild rewrites it.
+
+### The root cleaned (2026-12-27)
+- **Moved to the Trash:** the three loose PDFs, `clean-code.pdf`, `design-patterns.pdf` and the Kleppmann book, each byte-identical to its copy in `corpora/books/`; and the generated `build/` and `sagerag.egg-info/`. None was tracked in git.
+- **Changed with them:** three test files read the Kleppmann PDF from the root and would have skipped in silence without it; they now read `corpora/books/`. `sagerag fetch` reports all 18 documents present.
+- **Kept at the root:** `registry.json` and `last_trace.json`, which the command reads and writes in the folder it runs from, and the runbook, whose place `CLAUDE.md` sets.

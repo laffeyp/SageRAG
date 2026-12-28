@@ -21,7 +21,7 @@ from sagerag.schema import connect
 from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 
 ROOT = Path(__file__).resolve().parent.parent
-PDFS = sorted(ROOT.glob("Martin-Kleppmann*.pdf"))
+PDFS = sorted((ROOT / "corpora" / "books").glob("Martin-Kleppmann*.pdf"))
 MODEL = "embeddinggemma-2:latest"
 
 
@@ -84,7 +84,7 @@ def _ollama_up():
 def test_kleppmann_pdf_ingests_through_docling(tmp_path):
     pytest.importorskip("docling")
     if not PDFS:
-        pytest.skip("Kleppmann PDF not present at repo root")
+        pytest.skip("Kleppmann PDF not in corpora/books")
     if not _ollama_up():
         pytest.skip(f"Ollama unreachable or {MODEL} not installed")
     from sagerag.embedding import OllamaEmbedder

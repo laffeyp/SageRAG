@@ -1,4 +1,4 @@
-"""Knowledge compression: Provence's method on the reranker StyleRAG ships.
+"""Compression: Provence's method on the reranker SageRAG ships.
 
 Unit tests on prune_text, then one wiring test that a retrieve with a
 compression floor prunes the returned chunk to its query-relevant sentences.

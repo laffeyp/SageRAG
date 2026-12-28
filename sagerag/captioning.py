@@ -13,7 +13,7 @@ Timeout (sprint 010): `OllamaVLMCaptioner` defaults to 90.0 s per figure, down f
 600.0 s. A warm figure takes ~1.3 s (sprint-009 run: 89 figures in 122.94 s), so 90 s is
 ~70x headroom for a cold model load while capping a stuck generation at 90 s instead of
 ten minutes. Override with the `timeout` constructor argument or env
-`STYLERAG_CAPTION_TIMEOUT` (float seconds); the argument wins over the env var. A timeout
+`SAGERAG_CAPTION_TIMEOUT` (float seconds); the argument wins over the env var. A timeout
 surfaces in `build_pack` as FIGURE_UNCAPTIONED and the build continues.
 """
 from __future__ import annotations
@@ -46,7 +46,7 @@ class OllamaVLMCaptioner:
             base_url or os.environ.get("OLLAMA_BASE_URL") or DEFAULT_OLLAMA_URL
         ).rstrip("/")
         if timeout is None:
-            timeout = float(os.environ.get("STYLERAG_CAPTION_TIMEOUT") or DEFAULT_CAPTION_TIMEOUT)
+            timeout = float(os.environ.get("SAGERAG_CAPTION_TIMEOUT") or DEFAULT_CAPTION_TIMEOUT)
         self.timeout = timeout
 
     def __call__(self, image_png: bytes, context: str) -> str:
@@ -82,5 +82,5 @@ class StubCaptioner:
 
 
 def default_captioner() -> Captioner | None:
-    """The configured VLM (env STYLERAG_VLM, else qwen2.5vl:7b) over Ollama."""
-    return OllamaVLMCaptioner(os.environ.get("STYLERAG_VLM") or DEFAULT_VLM)
+    """The configured VLM (env SAGERAG_VLM, else qwen2.5vl:7b) over Ollama."""
+    return OllamaVLMCaptioner(os.environ.get("SAGERAG_VLM") or DEFAULT_VLM)

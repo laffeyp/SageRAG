@@ -27,7 +27,7 @@ from sagerag.schema import connect
 from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 
 ROOT = Path(__file__).resolve().parent.parent
-PDFS = sorted(ROOT.glob("Martin-Kleppmann*.pdf"))
+PDFS = sorted((ROOT / "corpora" / "books").glob("Martin-Kleppmann*.pdf"))
 EMBED_MODEL = "embeddinggemma-2:latest"
 VLM = "qwen2.5vl:7b"
 PNG = b"\x89PNG\r\n\x1a\nfake-image-bytes"
@@ -227,11 +227,11 @@ def test_no_captioner_or_failing_captioner_keeps_figure_uncaptioned(tmp_path, mo
 
 
 def test_caption_timeout_default_override_and_env(monkeypatch):
-    monkeypatch.delenv("STYLERAG_CAPTION_TIMEOUT", raising=False)
+    monkeypatch.delenv("SAGERAG_CAPTION_TIMEOUT", raising=False)
     assert captioning.DEFAULT_CAPTION_TIMEOUT == 90.0
     assert OllamaVLMCaptioner("m").timeout == 90.0
     assert OllamaVLMCaptioner("m", timeout=5.0).timeout == 5.0
-    monkeypatch.setenv("STYLERAG_CAPTION_TIMEOUT", "12.5")
+    monkeypatch.setenv("SAGERAG_CAPTION_TIMEOUT", "12.5")
     assert OllamaVLMCaptioner("m").timeout == 12.5
     assert OllamaVLMCaptioner("m", timeout=5.0).timeout == 5.0  # argument beats env
 
@@ -341,7 +341,7 @@ def _ollama_models():
 def test_kleppmann_figures_captioned_by_real_vlm(tmp_path):
     pytest.importorskip("docling")
     if not PDFS:
-        pytest.skip("Kleppmann PDF not present at repo root")
+        pytest.skip("Kleppmann PDF not in corpora/books")
     models = _ollama_models()
     if EMBED_MODEL not in models:
         pytest.skip(f"Ollama unreachable or {EMBED_MODEL} not installed")
