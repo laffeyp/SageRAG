@@ -82,7 +82,7 @@ def test_remove_drops_one_document(tmp_path, monkeypatch):
     assert _fts_hits(pack_db, "replication") >= 1
 
     trace = tmp_path / "rm.jsonl"
-    code = cli._cmd_remove(argparse.Namespace(pack="demo", doc="a.md", signals_out=str(trace)))
+    code = cli._cmd_remove(argparse.Namespace(pack="demo", doc="a.md", yes=True, signals_out=str(trace)))
     assert code == 0
 
     after, after_vec = _counts(pack_db)
@@ -91,10 +91,59 @@ def test_remove_drops_one_document(tmp_path, monkeypatch):
     assert after_vec == before_vec - before["a.md"]  # exactly a.md's vectors gone
     assert _fts_hits(pack_db, "replication") == 0    # FTS rebuilt: a.md's word gone
     assert _fts_hits(pack_db, "indexing") >= 1       # b.md's word still found
-    assert not (src / "a.md").exists()               # dropped from the folder too
+    assert (src / "a.md").exists()                   # the user's own file is not touched
     assert (src / "b.md").exists()
     tags = [json.loads(line)["tag"] for line in trace.read_text().splitlines()]
     assert "SOURCE_REMOVED" in tags
+
+
+def test_a_removed_document_stays_out_until_it_is_added_again(tmp_path, monkeypatch):
+    src, pack_db = _build_two_doc(tmp_path)
+    _registry(tmp_path, src)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "resolve_embedder", lambda spec: StubEmbedder())
+    assert cli.main(["remove", "demo", "a.md", "--yes"]) == 0
+    assert cli.main(["build", "demo"]) == 0
+    assert set(_counts(pack_db)[0]) == {"b.md"} and (src / "a.md").exists()
+    assert cli.main(["add", str(src), "--name", "demo"]) == 0
+    assert cli.main(["build", "demo"]) == 0
+    assert set(_counts(pack_db)[0]) == {"a.md", "b.md"}
+
+
+def test_remove_asks_first(tmp_path, monkeypatch, capsys):
+    src, pack_db = _build_two_doc(tmp_path)
+    _registry(tmp_path, src)
+    monkeypatch.chdir(tmp_path)
+    before = _counts(pack_db)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False, raising=False)
+    assert cli.main(["remove", "demo", "a.md"]) == 1 and _counts(pack_db) == before
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    assert cli.main(["remove", "demo", "a.md"]) == 0 and _counts(pack_db) == before
+    monkeypatch.setattr("builtins.input", lambda prompt: "y")
+    assert cli.main(["remove", "demo", "a.md"]) == 0 and set(_counts(pack_db)[0]) == {"b.md"}
+
+
+def test_an_emptied_folder_leaves_the_pack_as_it_was(tmp_path, monkeypatch, capsys):
+    src, _ = _build_two_doc(tmp_path)
+    _registry(tmp_path, src)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "resolve_embedder", lambda spec: StubEmbedder())
+    before = _counts(tmp_path / "packs/demo/pack.db")
+    for f in src.iterdir():
+        f.rename(tmp_path / f.name)
+    assert cli.main(["build", "demo"]) == 0
+    assert _counts(tmp_path / "packs/demo/pack.db") == before
+    assert "2 no longer in" in capsys.readouterr().err
+
+
+def test_a_pack_is_not_pointed_at_another_folder(tmp_path, monkeypatch):
+    src, _ = _build_two_doc(tmp_path)
+    _registry(tmp_path, src)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "other").mkdir()
+    assert cli.main(["add", str(tmp_path / "other"), "--name", "demo"]) == 1
+    assert json.loads((tmp_path / "registry.json").read_text())["demo"]["dir"] == str(src)
 
 
 def test_remove_unknown_document_returns_1_and_changes_nothing(tmp_path, monkeypatch):
@@ -125,7 +174,7 @@ def test_query_top_sets_the_number_of_passages(tmp_path, monkeypatch, capsys):
     src, _ = _build_two_doc(tmp_path)
     _registry(tmp_path, src)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cli, "_load_models", lambda: (StubEmbedder(), None))
+    monkeypatch.setattr(cli, "_load_search", lambda: (StubEmbedder(), None, None))
     assert cli.main(["query", "demo", "text"]) == 0
     assert "[2] " in capsys.readouterr().out
     assert cli.main(["query", "demo", "text", "--top", "1"]) == 0

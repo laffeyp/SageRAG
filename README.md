@@ -9,7 +9,7 @@ Building a pack reads each document with Docling, splits the text into chunks, a
 ## Requirements
 
 - A Homebrew Python, version 3.11 or later. The macOS and python.org builds cannot load the SQLite extension a pack uses.
-- Room for PyTorch and the embedding and reranker models. The install pulls PyTorch; the first run downloads the models.
+- Room for PyTorch, which the install pulls, and for the embedding model (Qwen3-Embedding-0.6B, 1.2 GB) and the reranker (bge-reranker-v2-m3, 2.3 GB). The first run downloads them. Both run on your computer.
 
 ## Install
 
@@ -39,7 +39,7 @@ Point SageRAG at a folder of documents — one file or a thousand, in PDF, EPUB,
 
 `--profile` matches the chunk size to the text: `prose` for essays and books, `technical` for manuals and papers, `code` for source files. `--for "a note"` records what the pack is for; `packs` shows it, and a model connected to the server sees it.
 
-Before building, check the books. It takes seconds and says which need care, such as a scan or a PDF with no bookmarks:
+Before building, check the books. It takes seconds and says which need care, such as a scan or a PDF with no bookmarks. Scans are read by text recognition, on a Mac by Apple's own:
 
 ```
 .venv/bin/sagerag check ~/docs
@@ -52,7 +52,7 @@ Build the pack, then ask it questions:
 .venv/bin/sagerag query mydocs "your question"
 ```
 
-`build` reads, chunks, and embeds every document. Contents pages and back indexes are kept out of the search. Add the pack with `--captions` to have a vision model describe its figures as well; that needs Ollama and is slow. `query` prints the passages that answer the question, each with its citation. `sagerag --help` lists every command with its options; `--top`, `--sentences`, `--compress` and `--template` work the same on `query`, `repl` and `serve`.
+`build` reads, chunks, and embeds every document. It saves each one as it finishes, so a build that is stopped goes on from there. Contents pages and back indexes are kept out of the search. Add the pack with `--captions` to have a vision model describe its figures as well; that needs Ollama and is slow. `query` prints the passages that answer the question, each with its citation. `sagerag --help` lists every command with its options; `--top`, `--sentences`, `--compress` and `--template` work the same on `query`, `repl` and `serve`.
 
 To say what the passages are for, write a template: a text file with `{{passages}}` where they go, and `{{pack}}` for the pack's name if you want it.
 
@@ -78,7 +78,7 @@ Every passage is cited by document and page. To read the page it came from:
 
 A text file has no pages, so it is kept in numbered parts of about a page each, and cited by part.
 
-`.venv/bin/sagerag packs` lists your packs, and `.venv/bin/sagerag remove mydocs old.pdf` drops a document.
+`.venv/bin/sagerag packs` lists your packs, and `.venv/bin/sagerag remove mydocs old.pdf` takes a document out of the pack, after asking; the file itself is kept. Nothing else takes one out: if a file goes missing from the folder, the pack keeps what it read. When a pack is rebuilt with other settings, the one before it stays beside it as `pack.previous.db`.
 
 To keep querying by hand, run the loop:
 
@@ -90,7 +90,7 @@ Type a question and read the passages that come back. `:open <n>` opens the page
 
 At a terminal, long results open in your pager: space for the next page, `q` to go back. `--no-pager` turns that off. In a pipe or a file, `query` and `packs` print plain text.
 
-## Serve to a model
+## Let an AI assistant search your packs
 
 ```
 .venv/bin/sagerag serve --dir .

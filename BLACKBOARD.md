@@ -761,3 +761,11 @@ This replaces the list of 2026-12-27. Lookup, the MCP prompts and resources, and
   2. **Code quality.** The layout of the package, the imports and Python standards, so that a person who opens the repository finds a well-structured modern Python project. No anti-patterns.
   3. **The core against best practice.** Look for anything copied without a reason.
   4. **A way to build on AWS,** as infrastructure as code, for someone with a large library and a small computer. They run it in their own account and pay for it.
+
+### Scans, and nothing lost (sprints 056–059) (2026-12-30)
+- **2026-12-30 user** — SageRAG must not delete a source. Losing a pack can cost hours, so that is to be guarded as well.
+- **Fault, mine (agent):** `sagerag remove` was run on the pack made from `~/pdfs` without reading its code. It deleted three source PDFs, as it had been written to do since sprint 028. They were restored from another copy and match the hashes the build had recorded.
+- **Now:** no command deletes a source. `remove` takes one document out of a pack, after asking. A document whose file goes missing stays in the pack; this replaces the rule of sprint 018. A rebuilt pack leaves the last one beside it. `add` does not point a pack at another folder.
+- **Scans** are read by Apple's recognizer on a Mac (`docling[ocrmac]`): 8 to 10 times faster than RapidOCR and more accurate on the three books compared.
+- **2026-12-30 user** — "Model" alone means a chat AI to most people. Use the specific term: embedding model, reranker.
+- **Now:** every message says embedding model, reranker, sentence pruner or vision model, and never a bare "model". The REPL's prompt no longer waits for search to start.

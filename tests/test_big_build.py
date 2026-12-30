@@ -93,11 +93,18 @@ def test_the_old_pack_is_whole_until_the_new_one_is(place):
     assert json.loads(place[1].with_name("pack.json").read_text())["chunking"]["profile"] == "technical"
 
 
+def test_a_rebuilt_pack_leaves_the_one_before_it(place):
+    run(place, Embedder())
+    run(place, Embedder(), profile="prose")
+    before = place[1].with_name("pack.previous.db")
+    assert found(before, "gammaword") == ["gamma.md"]
+    assert json.loads(before.with_suffix(".json").read_text())["chunking"]["profile"] == "technical"
+
+
 def test_the_keyword_index_follows_a_changed_and_a_removed_document(place):
     run(place, Embedder())
     (place[0] / "beta.md").write_text("# beta\n\nnow about deltaword.\n", encoding="utf-8")
-    (place[0] / "alpha.md").unlink()
-    code, _ = run(place, Embedder())
+    code, _ = run(place, Embedder(), leave_out=("alpha.md",))
     assert code == 0
     assert [found(place[1], w) for w in ("alphaword", "betaword", "deltaword")] == [[], [], ["beta.md"]]
     check_index(place[1])

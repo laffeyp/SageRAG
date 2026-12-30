@@ -105,7 +105,7 @@ def test_build_reports_skips_failures_and_a_last_line(capsys):
 def test_repl_opens_with_every_hint_and_help_repeats_them(one_pack, monkeypatch, capsys):
     typed = iter([":top 3", ":help", ":q"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(typed))
-    monkeypatch.setattr(cli, "_load_models", lambda: (object(), None))
+    monkeypatch.setattr(cli, "_load_search", lambda: (object(), None, None))
     assert cli.main(["repl"]) == 0
     got = capsys.readouterr()
     for screen in (got.err, got.out):
@@ -158,3 +158,20 @@ def test_search_options_are_the_same_on_query_repl_and_serve(monkeypatch, capsys
     with pytest.raises(SystemExit):
         made["query"].parse_args(["p", "--top", "0"])
     assert "whole number above 0" in capsys.readouterr().err
+
+
+def test_a_download_names_each_part(monkeypatch, capsys):
+    monkeypatch.setattr(display, "missing_parts", lambda *names: list(names))
+    with display.starting("Qwen/Qwen3-Embedding-0.6B", "BAAI/bge-reranker-v2-m3"):
+        pass
+    said = capsys.readouterr().err
+    assert said.splitlines() == [
+        "Downloading, once:",
+        "  embedding model   Qwen3-Embedding-0.6B          1.2 GB",
+        "  reranker          bge-reranker-v2-m3            2.3 GB"]
+
+
+def test_the_help_never_says_a_bare_model(capsys):
+    cli.main([])
+    lines = [line for line in capsys.readouterr().out.splitlines() if "model" in line]
+    assert lines and all("embedding model" in line or "vision model" in line for line in lines)

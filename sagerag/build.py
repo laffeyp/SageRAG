@@ -397,8 +397,10 @@ def build_pack(
     captions: bool = False,
     structure: str = "docling",
     workers: int | None = None,
+    leave_out=(),
 ) -> int:
-    """Build one pack; emit the build_run trace; return the exit code."""
+    """Build one pack; emit the build_run trace; return the exit code. `leave_out` names
+    documents, by path relative to `source_dir`, that are passed over."""
     if profile not in PROFILES:
         raise ValueError(f"profile must be one of {sorted(PROFILES)}, got {profile!r}")
     started = time.monotonic()
@@ -439,7 +441,8 @@ def build_pack(
     if not source_dir.is_dir():
         return complete(0, 0, 0, 0, 0, 1)
 
-    files = sorted(p for p in source_dir.rglob("*") if p.is_file())
+    files = sorted(p for p in source_dir.rglob("*")
+                   if p.is_file() and p.relative_to(source_dir).as_posix() not in leave_out)
     rels = [p.relative_to(source_dir).as_posix() for p in files]
     hashes = {rel: _read_source(p)[1] for p, rel in zip(files, rels)}
     pack_json_path = pack_path.parent / "pack.json"
@@ -496,8 +499,9 @@ def build_pack(
         else:
             to_build.append(path)
             to_build_rels.append(rel)
-    current = set(rels)
-    removed = [rel for rel in existing if rel not in current]
+    # A document that is no longer in the folder stays in the pack: the folder may be on a
+    # drive that is not plugged in. Only one the caller leaves out is dropped.
+    removed = [rel for rel in existing if rel in leave_out]
 
     # A pack in place is updated where it is. A new one is written beside the old and takes
     # its place when it is whole; one left unfinished by a stopped build is gone on with.
@@ -535,11 +539,7 @@ def build_pack(
         if result is None:
             emit("SOURCE_SKIPPED", rel_path=rel_path, reason=oc["skip"])
             skipped += 1
-            if old_id is not None:  # the file has changed, so what the pack held of it is wrong
-                _unindex(conn, old_id)
-                _delete_source_rows(conn, old_id)
-                conn.commit()
-            continue
+            continue  # what the pack held of it before, if anything, is kept
         emit(
             "SOURCE_EXTRACTED",
             rel_path=rel_path,
@@ -666,6 +666,9 @@ def build_pack(
     if in_place:
         unfinished.unlink(missing_ok=True)  # left by a stopped build with settings since given up
     else:
+        for made in (pack_path, pack_json_path):  # the pack as it was, in case it is wanted back
+            if made.exists():
+                os.replace(made, made.with_name(f"pack.previous{made.suffix}"))
         os.replace(work_path, pack_path)
 
     pack_json = {

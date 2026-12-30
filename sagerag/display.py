@@ -203,32 +203,54 @@ def working(message: str):
         yield status
 
 
-@contextmanager
-def loading_models(*names: str):
-    """Load models without the libraries' own chatter.
+# What each downloaded part is, and its size in GB. Never a bare "model": to most people
+# that means a chat AI.
+PARTS = {
+    "Qwen/Qwen3-Embedding-0.6B": ("embedding model", 1.2),
+    "BAAI/bge-reranker-v2-m3": ("reranker", 2.3),
+    "naver/xprovence-reranker-bgem3-v2": ("sentence pruner", 2.3),
+}
 
-    Hugging Face prints a login warning and a bar for every load. Both are
-    hidden, except when a model still has to be downloaded: that takes minutes,
-    so its progress bars stay and the spinner gives way to them.
-    """
+
+def missing_parts(*names: str) -> list[str]:
+    """Those of `names` that are not on this computer yet."""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except ImportError:
+        return []  # the loader reports what is missing
+    return [n for n in names if not isinstance(try_to_load_from_cache(n, "config.json"), str)]
+
+
+def quiet_libraries(downloading: bool = False) -> None:
+    """Hide the login warning and the bar Hugging Face prints at every start. While a part
+    is being downloaded its bar stays, since that takes minutes."""
     os.environ.setdefault("HF_HUB_VERBOSITY", "error")
     os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
     try:
-        from huggingface_hub import try_to_load_from_cache
         from huggingface_hub.utils import enable_progress_bars
         from transformers.utils import logging as hf_logging
-        cached = all(isinstance(try_to_load_from_cache(n, "config.json"), str) for n in names)
         hf_logging.disable_progress_bar()  # turns the download bars off as well
-        if not cached:
+        if downloading:
             enable_progress_bars()
     except ImportError:
-        cached = True  # nothing to quiet; the loader reports what is missing
-    if cached:
-        with working("Loading models"):
+        pass
+
+
+@contextmanager
+def starting(*names: str):
+    """Load the parts of search named, saying what is downloaded if any has to be."""
+    kinds = " and ".join(PARTS.get(n, (n, None))[0] for n in names)
+    missing = missing_parts(*names)
+    quiet_libraries(downloading=bool(missing))
+    if not missing:
+        with working(f"Loading {kinds}"):
             yield
-    else:
-        say("Downloading models. This happens once.")
-        yield
+        return
+    say("Downloading, once:")
+    for name in missing:
+        kind, size = PARTS.get(name, ("embedding model", None))
+        say(f"  {kind:<18}{name.split('/')[-1]:<30}{f'{size} GB' if size else ''}".rstrip())
+    yield
 
 
 class BuildProgress:

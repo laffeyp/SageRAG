@@ -29,11 +29,11 @@ def _write(src: Path, files: dict) -> None:
         (src / name).write_text(body, encoding="utf-8")
 
 
-def _build(src: Path, pack_db: Path):
+def _build(src: Path, pack_db: Path, leave_out=()):
     em = new_emitter()
     code = build_pack(
         pack_name="p", source_dir=src, pack_path=pack_db,
-        emit=em.emit, embedder=StubEmbedder(), workers=1,
+        emit=em.emit, embedder=StubEmbedder(), workers=1, leave_out=leave_out,
     )
     return em, code
 
@@ -109,9 +109,14 @@ def test_build_syncs_pack_to_its_documents(tmp_path):
     assert set(r4) == {"a.md", "b.md", "c.md"}
     assert r4["a.md"] == a_rows
 
-    # 5. remove b: its rows dropped, SOURCE_REMOVED emitted, nothing embedded.
+    # 5. b's file goes missing: the pack keeps what it holds of it.
     (src / "b.md").unlink()
     em, code = _build(src, pack_db)
+    assert code == 0 and _rows_by_rel(pack_db) == r4
+    assert_no_signal(em, "SOURCE_REMOVED")
+
+    # 6. leave b out: its rows dropped, SOURCE_REMOVED emitted, nothing embedded.
+    em, code = _build(src, pack_db, leave_out=("b.md",))
     assert code == 0
     assert_signal(em, "SOURCE_REMOVED", rel_path="b.md")
     assert_signal(em, "BUILD_COMPLETE", sources_built=0, sources_unchanged=2, sources_removed=1)

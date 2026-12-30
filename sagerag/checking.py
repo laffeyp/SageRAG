@@ -63,7 +63,7 @@ def check_file(path) -> Report:
         report.notes.append(f"cannot be opened ({type(exc).__name__}); it will be skipped")
         return report
     if _pdf_needs_ocr(path):
-        report.notes.append("scanned: it has no text of its own, so it will be read by OCR, which is slow")
+        report.notes.append("scanned: it has no text of its own, so it will be read by OCR")
     outline = pdf_outline(path)
     report.bookmarks = len(outline)
     report.depth = len({level for level, _, _ in outline})

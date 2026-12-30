@@ -21,6 +21,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 from pathlib import Path
 
 from sagerag import display
@@ -35,7 +36,8 @@ from sagerag.embedding import (
 )
 from sagerag.extraction import STRUCTURES
 from sagerag.pack import pack_dir
-from sagerag.reading import PageError, open_page
+from sagerag.reading import PageError, documents, is_built, open_page
+from sagerag.reranking import DEFAULT_RERANKER_MODEL
 from sagerag.signals import dump_jsonl, new_emitter
 
 REGISTRY_FILE = "registry.json"
@@ -64,33 +66,66 @@ def _known(registry: dict) -> str:
     return f"Packs: {', '.join(registry)}" if registry else ADD_HINT
 
 
-def _load_models():
-    """The query embedder and the reranker, loaded once for `query` and `repl`.
-    (None, None) when there is no embedder; the reranker alone may be None."""
-    from sagerag.reranking import DEFAULT_RERANKER_MODEL
-    reranker = None
-    failed = None
-    with display.loading_models(DEFAULT_MODEL, DEFAULT_RERANKER_MODEL):
-        try:
-            embedder = default_embedder()
-        except Exception as exc:  # noqa: BLE001 - surface a clean error, not a stack trace
-            embedder, failed = None, exc
-        if embedder is not None:
-            try:
-                from sagerag.reranking import default_reranker
-                reranker = default_reranker()
-            except Exception as exc:  # noqa: BLE001
-                failed = exc
+SEARCH_PARTS = (DEFAULT_MODEL, DEFAULT_RERANKER_MODEL)
+
+
+def _load_search():
+    """(embedder, reranker, what went wrong). No embedder means no search; without a
+    reranker the passages come in the order they were found."""
+    try:
+        embedder = default_embedder()
+    except Exception as exc:  # noqa: BLE001 - surface a clean error, not a stack trace
+        return None, None, exc
+    try:
+        from sagerag.reranking import default_reranker
+        return embedder, default_reranker(), None
+    except Exception as exc:  # noqa: BLE001
+        return embedder, None, exc
+
+
+def _report(embedder, reranker, failed):
     if embedder is None:
-        display.error(f"embedder unavailable: {failed}")
-    elif reranker is None:
-        display.say(f"sagerag: reranker unavailable, returning the un-reranked order ({failed})")
+        display.error(f"embedding model unavailable: {failed}")
+    elif reranker is None and failed is not None:
+        display.say(f"sagerag: reranker unavailable; results are not reranked ({failed})")
     return embedder, reranker
+
+
+def _start_search():
+    """The embedder and the reranker, for `query`. (None, None) when search cannot start."""
+    with display.starting(*SEARCH_PARTS):
+        loaded = _load_search()
+    return _report(*loaded)
+
+
+class _SearchInBackground:
+    """Search starting while the person reads the hints and types. A download is not hidden
+    this way: it takes minutes and is announced."""
+
+    def __init__(self):
+        self._loaded = None
+        self._thread = None
+        if display.missing_parts(*SEARCH_PARTS):
+            self._loaded = _start_search()
+        else:
+            display.quiet_libraries()
+            self._thread = threading.Thread(target=self._load, daemon=True)
+            self._thread.start()
+
+    def _load(self):
+        self._found = _load_search()
+
+    def get(self):
+        if self._loaded is None:
+            with display.working("Loading embedding model and reranker"):
+                self._thread.join()
+            self._loaded = _report(*self._found)
+        return self._loaded
 
 
 def _load_compressor():
     from sagerag.compression import DEFAULT_COMPRESSOR_MODEL, default_compressor
-    with display.loading_models(DEFAULT_COMPRESSOR_MODEL):
+    with display.starting(DEFAULT_COMPRESSOR_MODEL):
         return default_compressor()
 
 
@@ -120,6 +155,11 @@ def resolve_embedder(spec: str | None):
 
 def _cmd_add(args) -> int:
     src = Path(args.dir)
+    held = _read_registry().get(args.name, {}).get("dir")
+    wanted = Path("corpora") / args.name if src.is_file() else src
+    if held and src.exists() and Path(held) != wanted.resolve():
+        display.error(f"the pack {args.name} is already made from {held}", "Give this one another name.")
+        return 1
     if src.is_file():
         # Document grain: add one file to the pack's folder (created if new), so
         # the unit a user adds is the unit `remove` drops.
@@ -140,6 +180,10 @@ def _cmd_add(args) -> int:
         entry["captions"] = True
     if getattr(args, "structure", None) not in (None, STRUCTURES[0]):
         entry["structure"] = args.structure
+    # Adding a folder brings back all that was removed from the pack; adding one file, that one.
+    left_out = [d for d in registry.get(args.name, {}).get("left_out", []) if src.is_file() and d != src.name]
+    if left_out:
+        entry["left_out"] = left_out
     registry[args.name] = entry
     _write_registry(registry)
     em = new_emitter()
@@ -178,20 +222,36 @@ def _cmd_remove(args) -> int:
     if not pack_path.is_file():
         display.error(f"pack not built: {args.pack}", f"Build it: sagerag build {args.pack}")
         return 1
-    # Drop the document from the pack's folder too, so a later build does not
-    # resurrect it (a build syncs the pack to its folder, sprint 018).
-    doc_path = Path(entry["dir"]) / args.doc
-    if doc_path.is_file():
-        doc_path.unlink()
+    found = {d.rel_path for d in documents(pack_path.parent)}
+    if args.doc in found and not getattr(args, "yes", False):
+        display.say(f"This takes {args.doc} out of {args.pack}. The file itself is kept. "
+                    "To bring it back it has to be read again.")
+        if not sys.stdin.isatty():
+            display.error("not removed: say --yes to remove without being asked")
+            return 1
+        if input("Take it out? [y/N] ").strip().lower() not in ("y", "yes"):
+            display.say("Nothing was changed.")
+            return 0
     em = new_emitter()
     code = remove_source(pack_path, args.doc, em.emit)
     if code != 0:
         display.error(f"document not in pack {args.pack}: {args.doc}")
     else:
-        display.say(f"Removed {args.doc} from {args.pack}")
+        # The file is the user's and stays where it is. A build syncs the pack to its
+        # folder, so the registry says to pass this one over.
+        entry["left_out"] = sorted({*entry.get("left_out", []), args.doc})
+        _write_registry(registry)
+        display.say(f"Removed {args.doc} from {args.pack}. The file itself is kept.")
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     return code
+
+
+def _not_in_folder(pack: Path, folder: Path) -> list[str]:
+    """The documents a pack holds whose files are no longer in its folder."""
+    if not is_built(pack):
+        return []
+    return [d.rel_path for d in documents(pack) if not (folder / d.rel_path).is_file()]
 
 
 def _cmd_build(args) -> int:
@@ -208,7 +268,7 @@ def _cmd_build(args) -> int:
             return 1
     try:
         if args.embed is None:
-            with display.loading_models(DEFAULT_MODEL):
+            with display.starting(DEFAULT_MODEL):
                 embedder = resolve_embedder(None)
         else:
             embedder = resolve_embedder(args.embed)
@@ -237,8 +297,14 @@ def _cmd_build(args) -> int:
                     label=entry.get("label"),
                     captions=bool(entry.get("captions")),
                     structure=entry.get("structure", STRUCTURES[0]),
+                    leave_out=entry.get("left_out", ()),
                 )
             )
+        gone = _not_in_folder(Path("packs") / name, Path(entry["dir"]))
+        if gone:
+            display.say(f"{len(gone)} no longer in {entry['dir']}, and kept in {name}: {'; '.join(gone[:5])}"
+                        + (f"; and {len(gone) - 5} more" if len(gone) > 5 else "")
+                        + f"\nTo take one out: sagerag remove {name} <document>")
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     if 1 in codes:
@@ -379,7 +445,7 @@ def _cmd_query(args) -> int:
     except ValueError as exc:
         display.error(f"{exc}")
         return 1
-    embedder, reranker = _load_models()
+    embedder, reranker = _start_search()
     if embedder is None:
         return 1
     compress = getattr(args, "compress", None)
@@ -389,7 +455,7 @@ def _cmd_query(args) -> int:
         try:
             compressor = _load_compressor()
         except Exception as exc:  # noqa: BLE001
-            display.say(f"sagerag: compression unavailable, serving uncompressed; install "
+            display.say(f"sagerag: --compress is not installed, so passages are shown whole; install "
                   f"'sagerag[compress]' and run 'python -m spacy download xx_sent_ud_sm' ({exc})")
     from sagerag.retrieval import retrieve
 
@@ -449,9 +515,7 @@ def _cmd_repl(args) -> int:
     except ValueError as exc:
         display.error(f"{exc}")
         return 1
-    embedder, reranker = _load_models()
-    if embedder is None:
-        return 1
+    search = _SearchInBackground()
     from sagerag.retrieval import retrieve
 
     top_m = getattr(args, "top", None) or DEFAULT_TOP
@@ -463,7 +527,7 @@ def _cmd_repl(args) -> int:
         try:
             compressor = _load_compressor()
         except Exception as exc:  # noqa: BLE001
-            display.say(f"sagerag: compression unavailable ({exc}); install 'sagerag[compress]'")
+            display.say(f"sagerag: --compress is not installed ({exc}); install 'sagerag[compress]'")
             compress = None
 
     em = new_emitter()
@@ -474,7 +538,8 @@ def _cmd_repl(args) -> int:
         # One list for the opening screen and `:help`, so neither says less.
         # <angle brackets> mark what the person supplies, as in git's help.
         console = console or display.out()
-        display.say("Type a question to get the passages that match it. No model writes an answer.\n\n"
+        display.say("Type a question to get the passages that match it. They are the documents' own\n"
+                    "words; no LLM writes an answer.\n\n"
                     f"Packs:         {', '.join(built)}\n"
                     f"Current pack:  {active}\n\n"
                     "Commands:", console)
@@ -545,7 +610,7 @@ def _cmd_repl(args) -> int:
             elif cmd == "compress":
                 if arg1 is None or arg1 in ("off", "none"):
                     compress = None
-                    print("  compression off")
+                    print("  passages are shown whole")
                 else:
                     try:
                         floor = float(arg1)
@@ -556,9 +621,9 @@ def _cmd_repl(args) -> int:
                         if compressor is None:
                             compressor = _load_compressor()
                         compress = floor
-                        print(f"  compression on, floor {floor}")
+                        print(f"  sentences scoring below {floor} are dropped")
                     except Exception as exc:  # noqa: BLE001
-                        print(f"  compression unavailable ({exc}); install 'sagerag[compress]'")
+                        print(f"  :compress is not installed ({exc}); install 'sagerag[compress]'")
             elif cmd == "sentences":
                 if arg1 is None or arg1 in ("off", "none", "0"):
                     max_sentences = None
@@ -575,6 +640,9 @@ def _cmd_repl(args) -> int:
                 print(f"  to switch packs, type one of: {'  '.join(':' + n for n in built)}")
             continue
         try:
+            embedder, reranker = search.get()
+            if embedder is None:
+                return 1
             with display.working("Searching"):
                 res = retrieve([built_dir(active)], q, emit=em.emit, embedder=embedder, reranker=reranker,
                                compressor=(compressor if compress is not None else None),
@@ -623,14 +691,15 @@ Commands:
       --name <pack>          the pack's name (required)
       --profile <kind>       prose, technical, or code; sets the chunk size
                              (default {DEFAULT_PROFILE})
-      --for <note>           what the pack is for; shown by packs and to a model
-      --captions             let a vision model describe the figures (slow)
+      --for <note>           what the pack is for; shown by packs and over MCP
+      --captions             have a vision model describe the figures (slow)
       --structure <kind>     docling, or own: what divides and titles a PDF
                              (default docling)
   build [<pack>]             read, chunk, and embed one pack, or all of them
       --embed <model>        another embedding model: ollama:<name> or st:<name>
   packs                      list your packs
-  remove <pack> <document>   drop one document from a pack
+  remove <pack> <document>   take one document out; the file itself is kept
+      --yes                  do not ask first
 
   query <pack> [<question>]  print the passages that match your question
       --top <k>              return k passages (default {DEFAULT_TOP})
@@ -643,9 +712,9 @@ Commands:
                              read one page whole
   repl [<pack>]              keep asking; switch packs and settings as you go
       (same options as query)
-  serve                      give a model your packs, as an MCP server
+  serve                      let an AI assistant search your packs, over MCP
       --dir <folder>         where registry.json and packs/ are (default: here)
-      --pages <n>            let the model open n pages per question; 0 for none
+      --pages <n>            let it open n pages per question; 0 for none
                              (default {DEFAULT_PAGES})
       (same options as query, except --no-pager)
 
@@ -705,7 +774,7 @@ def main(argv=None) -> int:
                        help="a note on what the pack is for, shown by `packs`; it changes nothing else")
     p_add.add_argument("--captions", action="store_true",
                        help="have a vision model describe each figure and make the description "
-                            "searchable; it is the model's text, not the book's, and it is slow")
+                            "searchable; it is the vision model's text, not the book's, and it is slow")
     p_add.add_argument("--structure", choices=STRUCTURES, default=STRUCTURES[0],
                        help="how a PDF is divided and titled: by Docling's own structure, or by "
                             "SageRAG's earlier rules (default: %(default)s)")
@@ -716,9 +785,10 @@ def main(argv=None) -> int:
     p_check.add_argument("path", help="a folder of documents, or one file")
     p_check.set_defaults(func=_cmd_check)
 
-    p_remove = sub.add_parser("remove", help="drop one document from a built pack")
+    p_remove = sub.add_parser("remove", help="take one document out of a pack; the file itself is kept")
     p_remove.add_argument("pack")
     p_remove.add_argument("doc", help="the document's path relative to the pack's dir")
+    p_remove.add_argument("--yes", action="store_true", help="do not ask first")
     p_remove.add_argument("--signals-out", metavar="PATH")
     p_remove.set_defaults(func=_cmd_remove)
 
@@ -769,7 +839,7 @@ def main(argv=None) -> int:
     p_serve.add_argument("--dir", metavar="PATH",
                          help="run in this directory, where registry.json and packs/ live (default: current directory)")
     p_serve.add_argument("--pages", type=int, default=DEFAULT_PAGES, metavar="<n>",
-                         help="let the model open up to n pages for each question; 0 turns opening off "
+                         help="let the assistant open up to n pages for each question; 0 turns opening off "
                               "(default %(default)s)")
     _add_search_options(p_serve, pager=False)
     p_serve.add_argument("--signals-out", metavar="PATH")

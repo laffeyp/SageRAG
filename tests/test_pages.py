@@ -132,7 +132,7 @@ def test_a_pack_from_before_pages_says_to_rebuild(pack):
 def workspace(pack, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "registry.json").write_text(json.dumps({"p": {"dir": str(pack["src"])}}))
-    monkeypatch.setattr(cli, "_load_models", lambda: (Stub(), None))
+    monkeypatch.setattr(cli, "_load_search", lambda: (Stub(), None, None))
     return tmp_path
 
 
