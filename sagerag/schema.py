@@ -60,6 +60,8 @@ def create_schema(conn, dim):
           chunk_id   INTEGER REFERENCES chunks(id)
         );
 
+        CREATE INDEX chunks_source ON chunks(source_id);
+
         CREATE VIRTUAL TABLE vec_chunks USING vec0(
           embedding FLOAT[{dim}]
         );

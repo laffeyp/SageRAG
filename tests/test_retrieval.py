@@ -71,7 +71,7 @@ def _build(tmp, name, files, embedder):
     pack_dir = tmp / "packs" / name
     code = build_pack(
         pack_name=name, source_dir=src, pack_path=pack_dir / "pack.db",
-        emit=new_emitter().emit, embedder=embedder,
+        emit=new_emitter().emit, embedder=embedder, workers=1,  # in file order, so the ids below hold
     )
     assert code == 0
     return pack_dir

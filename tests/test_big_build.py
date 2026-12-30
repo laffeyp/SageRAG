@@ -1,0 +1,163 @@
+"""test_big_build.py (sprint 053): a build saves each document as it finishes.
+
+Offline: a stub embedder and text files. The pool test runs real worker processes, one of
+which is killed.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+import sagerag.build as build
+from sagerag.build import build_pack
+from sagerag.schema import connect
+from sagerag.signals import assert_signal, new_emitter
+
+
+class Embedder:
+    model = adapter = "stub"
+
+    def __init__(self, stop_at=None):
+        self.stop_at, self.texts = stop_at, []
+
+    def __call__(self, texts):
+        if self.stop_at and any(self.stop_at in t for t in texts):
+            raise ConnectionError("down")
+        self.texts += texts
+        return [[float(len(t) % 7), float(sum(map(ord, t)) % 11), 1.0] for t in texts]
+
+
+@pytest.fixture
+def place(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    for name in ("alpha", "beta", "gamma"):
+        (src / f"{name}.md").write_text(f"# {name}\n\nnotes on {name}word here.\n", encoding="utf-8")
+    return src, tmp_path / "packs" / "p" / "pack.db"
+
+
+def run(place, embedder, **kw):
+    em = new_emitter()
+    return build_pack(pack_name="p", source_dir=place[0], pack_path=place[1], emit=em.emit,
+                      embedder=embedder, **{"workers": 1, **kw}), em
+
+
+def found(db, word):
+    conn = connect(db)
+    try:
+        return [r[0] for r in conn.execute(
+            "SELECT s.rel_path FROM fts_chunks f JOIN chunks c ON c.id = f.rowid "
+            "JOIN sources s ON s.id = c.source_id WHERE fts_chunks MATCH ?", (word,))]
+    finally:
+        conn.close()
+
+
+def check_index(db):
+    conn = connect(db)
+    try:  # FTS5 compares its index with the rows it was made from, and raises if they differ
+        conn.execute("INSERT INTO fts_chunks(fts_chunks, rank) VALUES ('integrity-check', 1)")
+    finally:
+        conn.close()
+
+
+def test_a_stopped_build_goes_on_from_the_documents_it_saved(place):
+    unfinished = place[1].with_name("pack.building.db")
+    code, _ = run(place, Embedder(stop_at="gamma"))
+    assert code == 1 and unfinished.exists() and not place[1].exists()
+
+    again = Embedder()
+    code, em = run(place, again)
+    assert code == 0 and len(again.texts) == 1 and "gamma" in again.texts[0]
+    assert_signal(em, "BUILD_COMPLETE", sources_built=1, sources_unchanged=2, chunk_count=3)
+    assert not unfinished.exists() and json.loads(place[1].with_name("pack.json").read_text())["source_count"] == 3
+    assert [found(place[1], f"{n}word") for n in ("alpha", "beta", "gamma")] == [["alpha.md"], ["beta.md"], ["gamma.md"]]
+    check_index(place[1])
+
+
+def test_an_unfinished_pack_built_with_other_settings_is_started_again(place):
+    run(place, Embedder(stop_at="gamma"))
+    embedder = Embedder()
+    code, _ = run(place, embedder, profile="prose")
+    assert code == 0 and len(embedder.texts) == 3
+
+
+def test_the_old_pack_is_whole_until_the_new_one_is(place):
+    run(place, Embedder())
+    code, _ = run(place, Embedder(stop_at="gamma"), profile="prose")
+    assert code == 1 and found(place[1], "gammaword") == ["gamma.md"]
+    assert json.loads(place[1].with_name("pack.json").read_text())["chunking"]["profile"] == "technical"
+
+
+def test_the_keyword_index_follows_a_changed_and_a_removed_document(place):
+    run(place, Embedder())
+    (place[0] / "beta.md").write_text("# beta\n\nnow about deltaword.\n", encoding="utf-8")
+    (place[0] / "alpha.md").unlink()
+    code, _ = run(place, Embedder())
+    assert code == 0
+    assert [found(place[1], w) for w in ("alphaword", "betaword", "deltaword")] == [[], [], ["beta.md"]]
+    check_index(place[1])
+
+
+def test_an_empty_document_read_first_is_kept(place):
+    (place[0] / "a.md").write_text("", encoding="utf-8")
+    code, em = run(place, Embedder())
+    assert code == 0
+    assert_signal(em, "PACK_WRITTEN", source_count=4)
+
+
+class DiesOnBeta:
+    def extract(self, path):
+        if "beta" in str(path):
+            os.kill(os.getpid(), signal.SIGKILL)
+        from sagerag.extraction import TextExtractor
+
+        return TextExtractor().extract(path)
+
+
+def _dying_worker(*_):
+    build._WORKER_EXTRACTOR = DiesOnBeta()
+
+
+def test_a_document_that_kills_its_worker_is_skipped_and_the_rest_are_built(place, monkeypatch):
+    monkeypatch.setattr(build, "_worker_init", _dying_worker)
+    code, em = run(place, Embedder(), workers=3)
+    assert code == 2
+    assert_signal(em, "SOURCE_SKIPPED", rel_path="beta.md", reason="extractor_error")
+    assert_signal(em, "BUILD_COMPLETE", sources_built=2, sources_skipped=1, chunk_count=2)
+
+
+def test_workers_are_bounded_by_memory(monkeypatch):
+    monkeypatch.setattr(build.os, "cpu_count", lambda: 18)
+    for gigabytes, workers in ((8, 1), (16, 1), (64, 2), (128, 5), (512, 18)):
+        monkeypatch.setattr(build.os, "sysconf", lambda key, g=gigabytes: 4096 if key == "SC_PAGE_SIZE" else g * 2**18)
+        assert build._worker_count() == workers
+
+
+def test_workers_leave_when_the_build_is_killed(tmp_path):
+    script = tmp_path / "hold.py"
+    script.write_text(
+        "import os, time\n"
+        "from concurrent.futures import ProcessPoolExecutor\n"
+        "from sagerag.build import _worker_init\n"
+        "if __name__ == '__main__':\n"
+        "    pool = ProcessPoolExecutor(1, initializer=_worker_init, initargs=('docling', None, 700))\n"
+        "    print(pool.submit(os.getpid).result(), flush=True)\n"
+        "    time.sleep(60)\n")
+    held = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, text=True,
+                            env={**os.environ, "PYTHONPATH": str(Path(build.__file__).parents[1])})
+    worker = int(held.stdout.readline())
+    held.kill()
+    held.wait()
+    for _ in range(100):
+        try:
+            os.kill(worker, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    os.kill(worker, signal.SIGKILL)
+    pytest.fail("the worker outlived its build")

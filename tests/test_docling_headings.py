@@ -10,7 +10,7 @@ from docling_core.types.doc import BoundingBox, ContentLayer, DocItemLabel, Docl
 from docling_core.types.doc.document import TableCell, TableData  # noqa: E402
 
 from sagerag.docling_headings import BookHeadings  # noqa: E402
-from sagerag.extraction import _chunk_tokenizer, docling_passages  # noqa: E402
+from sagerag.extraction import Passage, _chunk_tokenizer, _markdown_with_pages, docling_passages, join_short  # noqa: E402
 from sagerag.titles import index_pages  # noqa: E402
 
 
@@ -125,3 +125,69 @@ def test_a_label_in_a_picture_is_kept_as_words_and_heads_nothing():
     passages, _ = docling_passages(d, _chunk_tokenizer(None, 200))
     assert [(p.headings, p.text) for p in passages] == [
         (("Chapter Nine",), "Figure 9.12."), (("Chapter Ten",), "Supple design.")]
+
+
+def test_what_kind_of_picture_it_is_does_not_become_the_books_text():
+    from docling_core.types.doc.document import (
+        PictureClassificationMetaField,
+        PictureClassificationPrediction,
+        PictureMeta,
+    )
+
+    d = DoclingDocument(name="b")
+    d.add_page(1, Size(width=100, height=700))
+    d.add_heading("Structure", prov=at(1, 600))
+    picture = d.add_picture(prov=at(1, 500))
+    picture.meta = PictureMeta(classification=PictureClassificationMetaField(
+        predictions=[PictureClassificationPrediction(class_name="flow_chart", confidence=0.9)]))
+    assert "Flow chart" in d.export_to_markdown()  # Docling's default, which is the fault
+    d.add_text(DocItemLabel.TEXT, "The client holds a strategy.", prov=at(1, 400))
+    passages, _ = docling_passages(d, _chunk_tokenizer(None, 200))
+    assert [p.text for p in passages] == ["The client holds a strategy."]
+    markdown, _, _, pages = _markdown_with_pages(d)
+    assert "low chart" not in markdown and not any("low chart" in text for _, text in pages)
+
+
+LONG = "A family of algorithms, each in a class of its own, so that one can be put in the place of another. " * 3
+
+
+def cut(*rows, limit=200):
+    return [(p.headings, p.text, p.page) for p in join_short(
+        [Passage(text, tuple(path.split(">")), n, "paragraph") for n, (path, text) in enumerate(rows, 1)],
+        _chunk_tokenizer(None, limit))]
+
+
+def test_a_short_section_joins_its_neighbor_and_keeps_its_heading():
+    assert cut(("Strategy>Intent", LONG), ("Strategy>Also Known As", "Policy"), ("State>Intent", LONG)) == [
+        (("Strategy",), f"Intent\n{LONG}\nAlso Known As\nPolicy", 1), (("State", "Intent"), LONG, 3)]
+
+
+def test_a_line_that_opens_a_section_joins_its_first_part():
+    assert cut(("Git>Tips", "A few things help."), ("Git>Tips>Foreach", LONG)) == [
+        (("Git", "Tips"), f"A few things help.\nForeach\n{LONG}", 1)]
+
+
+def test_a_short_passage_stands_alone_when_nothing_belongs_with_it_or_has_room():
+    apart = [("Strategy>Also Known As", "Policy"), ("State>Intent", LONG)]
+    assert len(cut(*apart)) == 2
+    assert len(cut(("Preface", "Thanks."), ("Chapter 1", LONG))) == 2  # two chapters share no parent
+    assert len(cut(("A>B", "Policy"), ("A>C", LONG), limit=40)) == 2
+
+
+def test_a_run_of_short_sections_becomes_one_passage():
+    [(headings, text, page)] = cut(("A>B", "One."), ("A>C", "Two."), ("A>D", "Three."))
+    assert headings == ("A",) and page == 1 and text.split("\n") == ["B", "One.", "C", "Two.", "D", "Three."]
+
+
+def test_pages_from_one_walk_match_a_walk_for_each_page():
+    from sagerag.extraction import _pages, _parts
+
+    d = DoclingDocument(name="b")
+    for n in (1, 2, 3):
+        d.add_page(n, Size(width=100, height=700))
+    d.add_heading("Ducks", prov=at(1, 600))
+    d.add_text(DocItemLabel.TEXT, "They fly.", prov=at(1, 500))
+    picture = d.add_picture(prov=at(3, 500))
+    d.add_text(DocItemLabel.TEXT, "Rubber ducks do not.", prov=at(3, 450), parent=picture)
+    each = [(n, d.export_to_markdown(page_no=n, traverse_pictures=True)) for n in (1, 2, 3)]
+    assert _pages(_parts(d, traverse_pictures=True)) == [(n, t) for n, t in each if t.strip()]

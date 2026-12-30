@@ -124,6 +124,36 @@ def page_at(page_map: list[tuple[int, int]] | None, offset: int) -> int | None:
     return hit
 
 
+def _parts(doc, **params) -> list[tuple[object, int | None]]:
+    """Every non-empty part of `doc` as Markdown, with the page it starts on.
+
+    Docling's own `export_to_markdown(page_no=n)` walks the whole document for each page,
+    which for a long book takes minutes; this walks it once. A part with no page of its own
+    is on the page of the part before it."""
+    from docling_core.transforms.serializer.markdown import MarkdownDocSerializer, MarkdownParams
+
+    captured: list = []
+
+    class _Capture(MarkdownDocSerializer):
+        def serialize_doc(self, *, parts, **kwargs):
+            captured.extend(parts)
+            return super().serialize_doc(parts=parts, **kwargs)
+
+    _Capture(doc=doc, params=MarkdownParams(include_picture_classification=False, **params)).serialize()
+    return [(p, next((pr.page_no for sp in p.spans for pr in sp.item.prov), None)) for p in captured if p.text]
+
+
+def _pages(parts) -> list[tuple[int, str]]:
+    """The text of each page: the parts that start on it."""
+    pages: dict[int, list[str]] = {}
+    last = None
+    for part, page in parts:
+        last = page if page is not None else last
+        if last is not None:
+            pages.setdefault(last, []).append(part.text)
+    return [(n, "\n\n".join(t)) for n, t in sorted(pages.items())]
+
+
 def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableData"], list[tuple[int, str]]]:
     """Serialize `doc`, splitting tables out and recording each part's start page.
 
@@ -141,29 +171,15 @@ def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableDa
     page it starts on. The fourth value is the text of each page, tables included,
     made of the parts that start on it.
     """
-    from docling_core.transforms.serializer.markdown import MarkdownDocSerializer, MarkdownParams
     from docling_core.types.doc import TableItem
 
-    captured: list = []
-
-    class _Capture(MarkdownDocSerializer):
-        def serialize_doc(self, *, parts, **kwargs):
-            captured.extend(parts)
-            return super().serialize_doc(parts=parts, **kwargs)
-
-    _Capture(doc=doc, params=MarkdownParams()).serialize()
-
+    parts = _parts(doc)
     texts: list[str] = []
     page_map: list[tuple[int, int]] = []
     tables: list[TableData] = []
-    pages: dict[int, list[str]] = {}
     offset = 0
     last_page = None
-    for part in (p for p in captured if p.text):
-        page = next((pr.page_no for sp in part.spans for pr in sp.item.prov), None)
-        on_page = page if page is not None else last_page
-        if on_page is not None:
-            pages.setdefault(on_page, []).append(part.text)
+    for part, page in parts:
         if any(isinstance(getattr(sp, "item", None), TableItem) for sp in part.spans):
             tables.append(TableData(part.text, page if page is not None else 0, ""))
             continue
@@ -172,7 +188,7 @@ def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableDa
             last_page = page
         texts.append(part.text)
         offset += len(part.text) + 2
-    return "\n\n".join(texts), page_map, tables, [(n, "\n\n".join(t)) for n, t in sorted(pages.items())]
+    return "\n\n".join(texts), page_map, tables, _pages(parts)
 
 
 class Extractor(Protocol):
@@ -265,6 +281,52 @@ def _chunk_tokenizer(model: str | None, max_tokens: int):
     return OpenAITokenizer(tokenizer=tiktoken.get_encoding("cl100k_base"), max_tokens=max_tokens)
 
 
+SHORT_PASSAGE = 25  # tokens; below this a passage says too little to be found or used alone
+
+
+def join_short(passages: list[Passage], tokenizer) -> list[Passage]:
+    """Join each short passage to the one before or after it, where the two belong together.
+
+    Docling's chunker joins neighbors only under the same headings, so a one-line section
+    ("Also Known As": "Policy") always stands alone. Two passages belong together when they
+    share a parent heading, or when one is the text of the other's parent section. The
+    joined passage falls under what they share, and each part keeps its own heading in its
+    text."""
+    limit = tokenizer.get_max_tokens()
+    out = list(passages)
+    sizes = [tokenizer.count_tokens(p.text) for p in out]
+
+    def joined(short: int, other: int) -> Passage | None:
+        mine, theirs = out[short].headings, out[other].headings
+        shared = 0
+        while shared < min(len(mine), len(theirs)) and mine[shared] == theirs[shared]:
+            shared += 1
+        belong = shared and len(mine) - shared <= 1 and (len(theirs) - shared <= 1 or shared == len(mine))
+        if not belong:
+            return None
+        a, b = out[min(short, other)], out[max(short, other)]
+        text = "\n".join("\n".join((*p.headings[shared:], p.text)) for p in (a, b))
+        if tokenizer.count_tokens("\n".join((*mine[:shared], text))) > limit:
+            return None
+        page = a.page if a.page is not None else b.page
+        return Passage(text, mine[:shared], page, a.kind if a.kind == b.kind else "paragraph")
+
+    i = 0
+    while i < len(out):
+        if sizes[i] < SHORT_PASSAGE:
+            for j in sorted((j for j in (i - 1, i + 1) if 0 <= j < len(out)), key=lambda j: sizes[j]):
+                both = joined(i, j)
+                if both is not None:
+                    i = min(i, j)
+                    out[i:i + 2], sizes[i:i + 2] = [both], [tokenizer.count_tokens(both.text)]
+                    break
+            else:
+                i += 1
+        else:
+            i += 1
+    return out
+
+
 def docling_passages(doc, tokenizer, skip_pages=frozenset()) -> tuple[list[Passage], int]:
     """Cut `doc` with Docling's HybridChunker. Returns the passages, and how many contents or
     index items were left out: what Docling labels `document_index`, what stands directly
@@ -281,13 +343,17 @@ def docling_passages(doc, tokenizer, skip_pages=frozenset()) -> tuple[list[Passa
 
     # traverse_pictures keeps the words inside a picture. In a book laid out as pictures
     # (Head First Design Patterns) they are a third of the text.
+    # include_picture_classification would write what kind of picture it is ("Flow chart")
+    # into the text, as if the book said so.
     params = ChunkingDocSerializer.model_fields["params"].default
     labels = params.labels - {DocItemLabel.DOCUMENT_INDEX}
 
     class Provider(ChunkingSerializerProvider):
         def get_serializer(self, doc):
             return ChunkingDocSerializer(doc=doc, table_serializer=MarkdownTableSerializer(),
-                                         params=params.model_copy(update={"labels": labels, "traverse_pictures": True}))
+                                         params=params.model_copy(update={
+                                             "labels": labels, "traverse_pictures": True,
+                                             "include_picture_classification": False}))
 
     left_out = sum(i.label == DocItemLabel.DOCUMENT_INDEX for i, _ in doc.iterate_items())
     out = []
@@ -301,7 +367,7 @@ def docling_passages(doc, tokenizer, skip_pages=frozenset()) -> tuple[list[Passa
         kinds = {i.label for i in items}
         kind = "table" if kinds == {DocItemLabel.TABLE} else "code" if kinds == {DocItemLabel.CODE} else "paragraph"
         out.append(Passage(chunk.text, headings, page, kind))
-    return out, left_out
+    return join_short(out, tokenizer), left_out
 
 
 class DoclingExtractor:
@@ -328,11 +394,11 @@ class DoclingExtractor:
         from docling.datamodel.pipeline_options import PdfPipelineOptions, TableFormerMode
         from docling.document_converter import PdfFormatOption
 
-        # generate_picture_images is off by default; without it get_image() is None.
-        # do_picture_classification labels each picture (logo, icon, chart, ...) so
+        # Pictures are cut out by PicturePdfPipeline, not by generate_picture_images, which
+        # holds every page of the book in memory. do_picture_classification labels each picture (logo, icon, chart, ...) so
         # decoratives can be dropped before captioning.
         opts = PdfPipelineOptions(
-            generate_picture_images=True, images_scale=2.0, do_picture_classification=True
+            images_scale=2.0, do_picture_classification=True
         )
         # Parameters inspected from installed docling source (WORKING_AGREEMENT bridge
         # note): threads sized to the host, device auto, table mode ACCURATE always —
@@ -341,15 +407,15 @@ class DoclingExtractor:
             num_threads=os.cpu_count() or 4, device=AcceleratorDevice.AUTO
         )
         opts.table_structure_options.mode = TableFormerMode.ACCURATE
+        from sagerag.docling_headings import BookPdfPipeline, PicturePdfPipeline
+
         # OCR runs only for scanned PDFs, decided per document by _pdf_needs_ocr.
         opts.do_ocr = do_ocr
         if self.structure == "docling":
-            from sagerag.docling_headings import BookPdfPipeline
-
             opts.heading_hierarchy_options.enabled = True
             pdf = PdfFormatOption(pipeline_options=opts, pipeline_cls=BookPdfPipeline)
         else:
-            pdf = PdfFormatOption(pipeline_options=opts)
+            pdf = PdfFormatOption(pipeline_options=opts, pipeline_cls=PicturePdfPipeline)
         conv = DocumentConverter(format_options={InputFormat.PDF: pdf})
         self._converters[do_ocr] = conv
         return conv
@@ -360,8 +426,7 @@ class DoclingExtractor:
         passages, left_out = None, 0
         if self.structure == "docling":
             markdown, page_map, tables = "", None, [t for t in doc.tables if t.label.value == "table"]
-            pages = [(n, doc.export_to_markdown(page_no=n, traverse_pictures=True)) for n in sorted(doc.pages)]
-            pages = [(n, text) for n, text in pages if text.strip()]
+            pages = [(n, text) for n, text in _pages(_parts(doc, traverse_pictures=True)) if text.strip()]
             from sagerag.titles import index_pages
 
             passages, left_out = docling_passages(

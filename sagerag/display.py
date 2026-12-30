@@ -238,7 +238,7 @@ class BuildProgress:
     def __init__(self, emit, name: str, status=None):
         self._emit, self._name, self._status = emit, name, status
         self._console = status.console if status is not None else None
-        self._file, self._figures, self._done, self._embedded = "", 0, 0, 0
+        self._file, self._figures, self._done, self._embedded, self._read = "", 0, 0, 0, 0
         self._now("reading documents")
 
     def _now(self, doing: str) -> None:
@@ -249,6 +249,7 @@ class BuildProgress:
         result = self._emit(tag, **p)
         if tag == "SOURCE_EXTRACTED":
             self._file, self._figures, self._done = p["rel_path"], p["figure_count"], 0
+            self._read += 1
             self._now(f"{self._file}")
         elif tag in ("FIGURE_CAPTIONED", "FIGURE_UNCAPTIONED"):
             self._done += 1
@@ -257,12 +258,13 @@ class BuildProgress:
             say(f"skipped {p['rel_path']} ({p['reason'].replace('_', ' ')})", self._console)
         elif tag == "EMBED_BATCH_RETURNED":
             self._embedded += p["batch_size"]
-            self._now(f"{_count(self._embedded, 'chunk')} embedded")
+            self._now(f"{_count(self._read, 'document')} read, {_count(self._embedded, 'chunk')} embedded")
         elif tag == "EMBED_FAILED":
             error(f"cannot embed with {p['model']}: {p['reason']}", console=self._console)
         elif tag == "BUILD_COMPLETE":
             if p["exit_code"] == 1:
-                error(f"{self._name} was not built", console=self._console)
+                error(f"{self._name} was not built", "what was finished is kept; the next build goes on from it"
+                      if p["sources_built"] > 1 else None, console=self._console)
             else:
                 counts = [f"{p['sources_' + k]} {k}" for k in ("built", "unchanged", "removed", "skipped")
                           if p["sources_" + k]]

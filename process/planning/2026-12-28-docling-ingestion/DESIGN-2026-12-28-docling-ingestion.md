@@ -1,6 +1,6 @@
 # Design: let Docling do the ingestion
 
-*2026-12-28. Sprints 046–049.*
+*2026-12-28, amended 2026-12-29. Sprints 046–052.*
 
 ## The fault
 
@@ -41,5 +41,21 @@ Use what Docling has. Write our own only for what it does not do. Our earlier ve
 | 047 | The build uses them; the setting | `build.py`, `cli.py` |
 | 048 | `sagerag check` | `checking.py`, `cli.py`, `display.py` |
 | 049 | Rebuild and compare | `eval/` results |
+| 050 | Only the book's words: no picture labels | `extraction.py`, `build.py` |
+| 051 | Short sections are joined to a neighbor | `extraction.py` |
+| 052 | Rebuild and compare | `eval/` results |
 
 No new signal tag is needed.
+
+## Two faults found on 2026-12-29
+
+**Picture labels stored as text.** Docling labels each picture by type ("Flow chart", "Logo"), which the build needs to skip logos. Its Markdown writer also prints the label into the text, by default. The labels were in about 32% of the passages of `sw-arch`, 24% of `git` and 15% of `books`, and in the stored pages. Docling's own setting turns this off: `include_picture_classification=False`. It applies to the passages, the pages, and `--structure own`.
+
+**Passages too short to be worth returning.** `HybridChunker` joins neighbors only when their headings are the same, so a one-line section ("Also Known As: Policy") always stands alone. Under 25 tokens: 6% of the passages of `sw-arch` and `books`, 2% of `git`; they took 10% of the first five places in vector search over the `sw-arch` questions. Docling has no setting for this, so the joining is ours, after its chunker:
+
+- A passage under 25 tokens is joined to the passage before or after it when the two belong together: they share a parent heading, or one is the text of the other's parent section.
+- The joined passage falls under the heading the two share. Each part keeps its own heading, in the text.
+- It must fit in one passage. Where both neighbors fit, the smaller is taken.
+- A passage with no such neighbor is left as it is.
+
+A pack built before this is rebuilt at the next `sagerag build` (schema 4).

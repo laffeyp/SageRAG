@@ -98,7 +98,8 @@ def test_build_reports_skips_failures_and_a_last_line(capsys):
     assert seen == ["SOURCE_SKIPPED", "BUILD_COMPLETE", "EMBED_FAILED", "BUILD_COMPLETE"]
     assert capsys.readouterr().err.splitlines() == [
         "skipped j.bin (no extractor)", "p: 1 chunk; documents: 2 built, 1 skipped; 2m 5s",
-        "error: cannot embed with m: down", "error: p was not built"]
+        "error: cannot embed with m: down", "error: p was not built",
+        "what was finished is kept; the next build goes on from it"]
 
 
 def test_repl_opens_with_every_hint_and_help_repeats_them(one_pack, monkeypatch, capsys):

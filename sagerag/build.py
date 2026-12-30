@@ -10,8 +10,10 @@ Both collaborators are injected. This module imports no embedding backend and
 defaults to none: a caller that wants vectors passes an Embedder. The pipeline owns the SOURCE_* and EMBED_BATCH_* tags; the
 embedder is transport only.
 
-Not in this sprint: SOURCE_UNCHANGED / incremental rebuild (sources_unchanged
-is always 0), build_report.json.
+Each source is saved when it is done, in a transaction of its own, so memory does not grow
+with the pack and a stopped build loses only the sources in hand. A new pack is written to
+pack.building.db and takes the old one's place when it is whole; until then the old one can
+be searched, and the next build with the same settings goes on from the unfinished file.
 
 Exit codes: 0 clean, 2 a file was skipped, 1 unrecoverable (missing source
 dir, embed failure).
@@ -20,10 +22,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import multiprocessing
 import os
 import re
+import sqlite3
+import threading
 import time
-from concurrent.futures import ProcessPoolExecutor
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,9 +45,10 @@ from sagerag.schema import connect, create_schema
 from sagerag.titles import at_an_end, in_contents_or_index, is_page_list, is_toc_like, path_at, title_paths
 
 VOCAB_VERSION = "0.7"
-SCHEMA_VERSION = "3"  # titles indexed, pages stored; a pack at an older version rebuilds fresh
+SCHEMA_VERSION = "4"  # titles indexed, pages stored, no picture labels, short sections joined; a pack at an older version rebuilds fresh
 PART_CHARS = 2500  # a source without pages is kept in parts about as long as a printed page
 BATCH_SIZE = 64
+WORKER_MEMORY = 24 * 2**30  # for each worker reading a book: one of 1,100 to 1,300 pages takes 17 to 20 GB
 
 # Chunking parameters by content profile, from published defaults (the
 # 2026-12-10 content-profiles Decision). `target` is the per-chunk token budget,
@@ -165,9 +173,17 @@ def _read_source(path: Path) -> tuple[bytes, str]:
 _WORKER_EXTRACTOR = None
 
 
+def _leave_with_the_build() -> None:
+    """End this worker when the build that started it is gone. A build that is killed cannot
+    stop its workers, and each would keep its models in memory."""
+    multiprocessing.parent_process().join()
+    os._exit(1)
+
+
 def _worker_init(*reading) -> None:
     """Build one default Extractor per pool worker, reused across its files."""
     global _WORKER_EXTRACTOR
+    threading.Thread(target=_leave_with_the_build, daemon=True).start()
     try:
         from transformers.utils import logging as hf_logging
         hf_logging.disable_progress_bar()  # a loading bar from every worker says nothing useful
@@ -207,6 +223,113 @@ def _extract_file_serial(path: Path, extractor: Extractor) -> dict:
     return {"content_hash": content_hash, "byte_count": len(data), "result": result, "skip": None}
 
 
+def _worker_count() -> int:
+    """How many books to read at once: one for each WORKER_MEMORY of this machine's memory,
+    and no more than it has processors."""
+    try:
+        memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (ValueError, OSError, AttributeError):
+        memory = 0  # not known here, so one at a time
+    return max(1, min(os.cpu_count() or 1, memory // WORKER_MEMORY))
+
+
+def _extract_in_pool(paths: list[Path], reading: tuple, workers: int):
+    """Yield (index in `paths`, outcome) as each file is done. As many again as there are
+    workers wait their turn, so none is idle while the caller embeds and saves; no more than
+    that, so finished books do not pile up in memory.
+
+    A file can kill its worker, by using up the memory for one. The pool is lost with it, so
+    the files then in hand are tried again one at a time, and a file that kills a worker of
+    its own is skipped."""
+    waiting, suspects = deque(range(len(paths))), deque()
+    while waiting or suspects:
+        alone = bool(suspects)
+        queue, size = (suspects, 1) if alone else (waiting, min(workers, len(waiting)))
+        pool = ProcessPoolExecutor(max_workers=size, initializer=_worker_init, initargs=reading)
+        running: dict = {}
+        try:
+            while queue or running:
+                while queue and len(running) < size * (1 if alone else 2):
+                    future = pool.submit(_extract_file, str(paths[queue[0]]))  # may raise, so take it off after
+                    running[future] = queue.popleft()
+                for future in wait(running, return_when=FIRST_COMPLETED).done:
+                    outcome = future.result()  # raises BrokenProcessPool when a worker died
+                    yield running.pop(future), outcome
+        except BrokenProcessPool:
+            if alone:
+                for i in running.values():
+                    data, digest = _read_source(paths[i])
+                    yield i, {"content_hash": digest, "byte_count": len(data), "result": None,
+                              "skip": "extractor_error"}
+            else:
+                suspects.extend(running.values())
+        finally:
+            # Python waits at exit for workers to end what they are doing, which for a book is
+            # minutes. If the build is stopping, they are stopped.
+            busy = list((pool._processes or {}).values()) if running else []
+            pool.shutdown(wait=False, cancel_futures=True)
+            for worker in busy:
+                worker.terminate()
+
+
+def _unfinished_sources(path: Path, recipe: str) -> tuple[dict[str, tuple[int, str]], int]:
+    """The sources saved in an unfinished pack, and its vectors' dimension; none when it was
+    built with other settings or cannot be read."""
+    try:
+        conn = connect(path)
+        try:
+            meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+            if meta.get("recipe") != recipe:
+                return {}, 0
+            rows = conn.execute("SELECT id, rel_path, content_hash FROM sources").fetchall()
+            return {rel: (sid, ch) for sid, rel, ch in rows}, int(meta["embedding_dim"])
+        finally:
+            conn.close()
+    except (sqlite3.Error, KeyError, ValueError):
+        return {}, 0
+
+
+def _new_pack(path: Path, dim: int, recipe: str):
+    """An empty pack at `path`, marked with what it is being built with."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    conn = connect(path)
+    create_schema(conn, dim=dim)
+    conn.executemany("INSERT INTO meta (key, value) VALUES (?, ?)",
+                     [("recipe", recipe), ("embedding_dim", str(dim))])
+    conn.commit()
+    return conn
+
+
+def _save_source(conn, source: tuple[str, str, str], pages, items, titles, vectors, recs) -> None:
+    """Insert one source and all that belongs to it. The caller commits."""
+    source_id = conn.execute(
+        "INSERT INTO sources (path, rel_path, content_hash) VALUES (?, ?, ?)", source).lastrowid
+    conn.executemany("INSERT INTO pages (source_id, number, text) VALUES (?, ?, ?)",
+                     [(source_id, n, text) for n, text in pages])
+    for it, title, vec in zip(items, titles, vectors):
+        chunk_id = conn.execute(
+            "INSERT INTO chunks (source_id, text, char_start, char_end, section, kind, page, title, part) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (source_id, it.text, it.char_start, it.char_end, it.section, it.kind, it.page, title, it.part),
+        ).lastrowid
+        if it.figure is not None:
+            it.figure.chunk_id = chunk_id
+        conn.execute("INSERT INTO vec_chunks (rowid, embedding) VALUES (?, ?)",
+                     (chunk_id, sqlite_vec.serialize_float32(vec)))
+        conn.execute("INSERT INTO fts_chunks (rowid, title, text) VALUES (?, ?, ?)", (chunk_id, title, it.text))
+    conn.executemany(
+        "INSERT INTO figures (source_id, page, bbox, caption, image_path, chunk_id) VALUES (?, ?, ?, ?, ?, ?)",
+        [(source_id, r.page, r.bbox, r.caption, r.image_path, r.chunk_id) for r in recs])
+
+
+def _unindex(conn, source_id: int) -> None:
+    """Take one source out of the keyword index. An external-content FTS5 table is told the
+    values it indexed, so this comes before the rows themselves are deleted."""
+    conn.execute("INSERT INTO fts_chunks (fts_chunks, rowid, title, text) "
+                 "SELECT 'delete', id, title, text FROM chunks WHERE source_id = ?", (source_id,))
+
+
 def _max_figure_number(figures_dir: Path) -> int:
     """Highest N among figures/<N>.png, so new figures never overwrite a kept one."""
     if not figures_dir.is_dir():
@@ -217,8 +340,8 @@ def _max_figure_number(figures_dir: Path) -> int:
 
 def _delete_source_rows(conn, source_id: int) -> None:
     """Delete one source's chunks, their vectors, and its figures (vec0 has no rebuild,
-    so its rows go explicitly by rowid; the external-content FTS index is rebuilt by the
-    caller from the current chunks after all deletes and inserts)."""
+    so its rows go explicitly by rowid; the keyword index is the caller's: `_unindex`
+    before, or a rebuild after)."""
     chunk_ids = [r[0] for r in conn.execute("SELECT id FROM chunks WHERE source_id = ?", (source_id,))]
     for cid in chunk_ids:
         conn.execute("DELETE FROM vec_chunks WHERE rowid = ?", (cid,))
@@ -355,41 +478,67 @@ def build_pack(
         except Exception:
             in_place = False  # unreadable or pre-018 pack: rebuild fresh
 
+    # What an unfinished pack was built with. It is gone on with only by the same.
+    recipe = json.dumps([SCHEMA_VERSION, embedder.model, profile, chunk_tokenizer_name, captions, structure])
+    unfinished = pack_path.with_name("pack.building.db")
+    if not in_place and unfinished.exists():
+        existing, existing_dim = _unfinished_sources(unfinished, recipe)
+        if not existing:
+            unfinished.unlink()
+
     # Partition the directory. An unchanged file emits SOURCE_UNCHANGED only (the
     # locked rule: it subsumes its read) and is neither extracted nor embedded.
     to_build, to_build_rels, unchanged = [], [], []
     for path, rel in zip(files, rels):
-        if in_place and rel in existing and existing[rel][1] == hashes[rel]:
+        if rel in existing and existing[rel][1] == hashes[rel]:
             emit("SOURCE_UNCHANGED", rel_path=rel, content_hash=hashes[rel])
             unchanged.append(rel)
         else:
             to_build.append(path)
             to_build_rels.append(rel)
     current = set(rels)
-    removed = [rel for rel in existing if rel not in current] if in_place else []
+    removed = [rel for rel in existing if rel not in current]
 
-    # Extract only the new or changed files. The default extractor runs across a
-    # process pool sized to the machine; an injected extractor runs serially.
-    if to_build and injected_extractor is None and len(to_build) > 1 and (workers is None or workers > 1):
-        n = workers or min(len(to_build), os.cpu_count() or 1)
-        with ProcessPoolExecutor(max_workers=n, initializer=_worker_init, initargs=reading) as pool:
-            outcomes = list(pool.map(_extract_file, [str(p) for p in to_build]))
+    # A pack in place is updated where it is. A new one is written beside the old and takes
+    # its place when it is whole; one left unfinished by a stopped build is gone on with.
+    work_path = pack_path if in_place else unfinished
+    conn = connect(work_path) if in_place or existing else None
+    if conn is not None:
+        conn.execute("CREATE INDEX IF NOT EXISTS chunks_source ON chunks(source_id)")
+        for rel in removed:
+            _unindex(conn, existing[rel][0])
+            _delete_source_rows(conn, existing[rel][0])
+        conn.commit()
+        for rel in removed:
+            emit("SOURCE_REMOVED", rel_path=rel)
+
+    # Extract only the new or changed files, each as the build is ready for it. The default
+    # extractor runs in a pool of processes; an injected extractor runs here, in file order.
+    n_workers = min(workers or _worker_count(), len(to_build))
+    if injected_extractor is None and n_workers > 1:
+        outcomes = _extract_in_pool(to_build, reading, n_workers)
     else:
-        outcomes = [_extract_file_serial(p, extractor) for p in to_build]
+        outcomes = ((i, _extract_file_serial(p, extractor)) for i, p in enumerate(to_build))
 
     # figure numbering continues past the highest existing image so an in-place
     # rebuild never overwrites a kept figure.
     figure_n = _max_figure_number(figures_dir)
 
-    # sources: (abs_path, rel_path, content_hash, [_Item], [_FigureRec], [(page or part, text)])
-    sources: list[tuple[str, str, str, list[_Item], list[_FigureRec], list[tuple[int, str]]]] = []
-    skipped = 0
-    for path, rel_path, oc in zip(to_build, to_build_rels, outcomes):
+    built = skipped = 0
+    dim = existing_dim
+    empty: list[tuple] = []
+    for i, oc in outcomes:
+        path, rel_path = to_build[i], to_build_rels[i]
+        old_id = existing[rel_path][0] if rel_path in existing else None
         emit("SOURCE_READ", rel_path=rel_path, content_hash=oc["content_hash"], byte_count=oc["byte_count"])
         result = oc["result"]
         if result is None:
             emit("SOURCE_SKIPPED", rel_path=rel_path, reason=oc["skip"])
             skipped += 1
+            if old_id is not None:  # the file has changed, so what the pack held of it is wrong
+                _unindex(conn, old_id)
+                _delete_source_rows(conn, old_id)
+                conn.commit()
             continue
         emit(
             "SOURCE_EXTRACTED",
@@ -458,86 +607,50 @@ def build_pack(
         ] + items
         # chunk_count includes this source's figure_caption and table chunks.
         emit("SOURCE_CHUNKED", rel_path=rel_path, chunk_count=len(items), dropped_count=dropped)
-        sources.append((str(path.resolve()), rel_path, oc["content_hash"], items, recs,
-                        result.pages or [(n, text) for n, _, text in parts]))
+        built += 1
 
-    built = len(sources)
-    flat: list[tuple[int, _Item]] = [
-        (src_idx, it) for src_idx, (_, _, _, items, _, _) in enumerate(sources) for it in items
-    ]
+        # What is indexed is the title path and then the passage, so search can match on
+        # where a passage sits as well as on what it says. The pipeline emits the batch
+        # tags; the embedder is transport.
+        titles = [SECTION_SEP.join(filter(None, (book_title(rel_path), it.section))) for it in items]
+        vectors: list[list[float]] = []
+        for at in range(0, len(items), BATCH_SIZE):
+            batch = [f"{t}\n{it.text}" for t, it in zip(titles[at:at + BATCH_SIZE], items[at:at + BATCH_SIZE])]
+            emit("EMBED_BATCH_REQUESTED", batch_size=len(batch), model=embedder.model)
+            try:
+                out = embedder(batch)
+                if len(out) != len(batch):
+                    raise ValueError(f"embedder returned {len(out)} vectors for {len(batch)} texts")
+            except Exception as exc:  # embedder is injected; any failure is unrecoverable
+                emit("EMBED_FAILED", reason=f"{type(exc).__name__}: {exc}", model=embedder.model)
+                outcomes.close()
+                if conn is not None:
+                    conn.close()
+                return complete(built, len(unchanged), len(removed), skipped, 0, 1)
+            emit("EMBED_BATCH_RETURNED", batch_size=len(batch), dim=len(out[0]) if out else 0)
+            vectors.extend(out)
 
-    # Embed only the new or changed chunks (unchanged sources keep their stored
-    # vectors). The pipeline emits the batch tags; the embedder is transport.
-    vectors: list[list[float]] = []
-    # What is indexed is the title path and then the passage, so search can match on
-    # where a passage sits as well as on what it says.
-    titles = [SECTION_SEP.join(filter(None, (book_title(sources[i][1]), it.section))) for i, it in flat]
-    texts = [f"{title}\n{it.text}" for title, (_, it) in zip(titles, flat)]
-    for i in range(0, len(texts), BATCH_SIZE):
-        batch = texts[i : i + BATCH_SIZE]
-        emit("EMBED_BATCH_REQUESTED", batch_size=len(batch), model=embedder.model)
-        try:
-            out = embedder(batch)
-            if len(out) != len(batch):
-                raise ValueError(f"embedder returned {len(out)} vectors for {len(batch)} texts")
-        except Exception as exc:  # embedder is injected; any failure is unrecoverable
-            emit("EMBED_FAILED", reason=f"{type(exc).__name__}: {exc}", model=embedder.model)
-            return complete(built, len(unchanged), len(removed), skipped, 0, 1)
-        emit("EMBED_BATCH_RETURNED", batch_size=len(batch), dim=len(out[0]) if out else 0)
-        vectors.extend(out)
+        # Save the book: all of its rows or none of them.
+        rows = ((str(path.resolve()), rel_path, oc["content_hash"]),
+                result.pages or [(n, text) for n, _, text in parts], items, titles, vectors, recs)
+        if conn is None and not vectors:
+            empty.append(rows)  # the first vector sets the pack's dimension, and there is none yet
+            continue
+        if conn is None:
+            dim = len(vectors[0])
+            conn = _new_pack(work_path, dim, recipe)
+        if old_id is not None:
+            _unindex(conn, old_id)
+            _delete_source_rows(conn, old_id)
+        _save_source(conn, *rows)
+        conn.commit()
 
-    dim = (len(vectors[0]) if vectors else 0) or existing_dim
-
-    # Write the pack: update in place, or rebuild fresh.
-    pack_path.parent.mkdir(parents=True, exist_ok=True)
-    if not in_place and pack_path.exists():
-        pack_path.unlink()
-    conn = connect(pack_path)
+    if conn is None:
+        conn = _new_pack(work_path, dim, recipe)
     try:
-        if not in_place:
-            create_schema(conn, dim=dim)
-        else:
-            # A changed source (present and rebuilt) or a removed one loses its rows
-            # before any insert; unchanged sources are left untouched.
-            for rel in set(to_build_rels) | set(removed):
-                row = existing.get(rel)
-                if row is not None:
-                    _delete_source_rows(conn, row[0])
-            for rel in removed:
-                emit("SOURCE_REMOVED", rel_path=rel)
-
-        source_ids: list[int] = []
-        for abs_path, rel_path, content_hash, _, _, pages in sources:
-            cur = conn.execute(
-                "INSERT INTO sources (path, rel_path, content_hash) VALUES (?, ?, ?)",
-                (abs_path, rel_path, content_hash),
-            )
-            source_ids.append(cur.lastrowid)
-            conn.executemany("INSERT INTO pages (source_id, number, text) VALUES (?, ?, ?)",
-                             [(cur.lastrowid, n, text) for n, text in pages])
-        for (src_idx, it), title, vec in zip(flat, titles, vectors):
-            cur = conn.execute(
-                "INSERT INTO chunks (source_id, text, char_start, char_end, section, kind, page, title, part) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (source_ids[src_idx], it.text, it.char_start, it.char_end, it.section, it.kind,
-                 it.page, title, it.part),
-            )
-            if it.figure is not None:
-                it.figure.chunk_id = cur.lastrowid
-            conn.execute(
-                "INSERT INTO vec_chunks (rowid, embedding) VALUES (?, ?)",
-                (cur.lastrowid, sqlite_vec.serialize_float32(vec)),
-            )
-        for src_idx, (_, _, _, _, recs, _) in enumerate(sources):
-            for rec in recs:
-                conn.execute(
-                    "INSERT INTO figures (source_id, page, bbox, caption, image_path, chunk_id) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    (source_ids[src_idx], rec.page, rec.bbox, rec.caption, rec.image_path, rec.chunk_id),
-                )
-        # External-content FTS: rebuild from the current chunks after all deletes
-        # and inserts (vec0 has no rebuild; its rows were maintained explicitly).
-        conn.execute("INSERT INTO fts_chunks(fts_chunks) VALUES ('rebuild')")
+        for rows in empty:
+            _save_source(conn, *rows)
+        conn.execute("INSERT INTO fts_chunks(fts_chunks) VALUES ('optimize')")
         for key, val in (
             ("schema_version", SCHEMA_VERSION),
             ("embedding_model", embedder.model),
@@ -550,6 +663,10 @@ def build_pack(
         conn.commit()
     finally:
         conn.close()
+    if in_place:
+        unfinished.unlink(missing_ok=True)  # left by a stopped build with settings since given up
+    else:
+        os.replace(work_path, pack_path)
 
     pack_json = {
         "name": pack_name,

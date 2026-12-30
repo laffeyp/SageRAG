@@ -732,3 +732,32 @@ This replaces the list of 2026-12-27. Lookup, the MCP prompts and resources, and
 - A mixed pack: essays, a writing book, poetry, and the software books together.
 - Show in `sagerag packs` how much of each book's text is in the pack. Head First is the one to watch, at 85%.
 - Try Docling's `do_code_enrichment`, which rereads code listings with a model.
+
+### Packs hold only the book's words, and no scraps (sprints 050–052) (2026-12-29)
+- **2026-12-29 user** — Clean up the two faults found in the packs.
+- **Fault, mine (agent), from sprint 047:** Docling's name for each kind of picture ("Flow chart", "Logo") was written into the passages and pages as if the book said it: 32% of the passages of `sw-arch`, 24% of `git`, 15% of `books`. Docling's setting `include_picture_classification` is now off, for `--structure own` too.
+- **Short sections are joined to a neighbor.** Docling joins neighbors only under the same headings, so "Also Known As: Policy" stood alone. Passages under 25 tokens went from 6.1% to 0.2% in `sw-arch`. The joining is `join_short` in `sagerag/extraction.py`.
+- **Schema 4.** A pack built before this is rebuilt at the next `sagerag build`. All five packs are rebuilt.
+- **Score:** level or a little better (sprint 052 card).
+- **Open:** nine headings with no text of their own are on their page but in no passage.
+
+### Always-on commentary: tried, shelved (2026-12-29)
+- **2026-12-29 agent-resolved** — Thirteen texts from a working session were put in and the best passage from two packs read. Chat messages returned junk. Plain descriptions of the work returned a fitting passage two times in six. Similarity finds text that resembles the input, which is often not text that bears on the work. The item comes off the to-do list of 2026-12-28.
+- **Qwen3-Embedding's query instruction stays.** Any text can be searched with; it need not be a question. With vectors only, the answer phrase was in the first ten for 49% of the `sw-arch` questions with the instruction and 38% without.
+- Also off the list: the brief written by a model, which any model using the server can already write. The pack summary waits until a model picks the wrong pack.
+
+### A build that can take hundreds of books (sprints 053–055) (2026-12-30)
+- **2026-12-30 user** — The system must work on very big packs. What can be worked out from the code is worked out and fixed first, not found by running it.
+- **A build saves each book as it finishes** and goes on from there after a stop. The old pack is searched until the new one is whole.
+- **Memory is bounded:** one worker for each 24 GB, and the main process holds one book at a time.
+- **A book is walked once for its pages,** not once for each page.
+- **Confirmed on 83 books** from `~/pdfs`, registered as the pack `pdfs`: 47,058 passages, none skipped. Whole search takes the same time as on ten books. The right book is in the first five for 96% of the `sw-arch` questions, against 98%.
+- **Books are supplied as files.** Bulk download from the Books-3 repository was declined.
+- **Open:** `ocrmac`, so that Docling reads scans with Apple's recognizer; on the longest books together the workers came to 112 GB of 128; pictures left on disk by a stopped or repeated build are not cleared; `corpus.json` still links to Books-3 for twelve books.
+
+### Next directions (2026-12-30)
+- **2026-12-30 user** — In this order:
+  1. **The open issues,** scanned books first.
+  2. **Code quality.** The layout of the package, the imports and Python standards, so that a person who opens the repository finds a well-structured modern Python project. No anti-patterns.
+  3. **The core against best practice.** Look for anything copied without a reason.
+  4. **A way to build on AWS,** as infrastructure as code, for someone with a large library and a small computer. They run it in their own account and pay for it.

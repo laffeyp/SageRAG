@@ -30,7 +30,7 @@ from docling.models.stages.heading_hierarchy.heading_hierarchy_model import (
     _norm,
 )
 from docling.pipeline.standard_pdf_pipeline import StandardPdfPipeline
-from docling_core.types.doc import ContentLayer, DocItemLabel
+from docling_core.types.doc import ContentLayer, DocItemLabel, ImageRef
 from docling_core.types.doc.document import ListItem, SectionHeaderItem, TextItem
 
 
@@ -110,7 +110,25 @@ class BookHeadings(HeadingHierarchyModel):
         return restored
 
 
-class BookPdfPipeline(StandardPdfPipeline):
+class PicturePdfPipeline(StandardPdfPipeline):
+    """Docling's pipeline, cutting each picture from its own page.
+
+    `generate_picture_images` does the same, but holds an image of every page of the book in
+    memory until the last: 25 GB for 1,313 pages, against 17 GB this way."""
+
+    def _assemble_document(self, conv_res):
+        conv_res = super()._assemble_document(conv_res)
+        pages = {p.page_no: p for p in conv_res.pages}
+        scale = self.pipeline_options.images_scale
+        for picture in conv_res.document.pictures:
+            page = pages.get(picture.prov[0].page_no) if picture.prov else None
+            image = page.get_image(scale=scale, cropbox=picture.prov[0].bbox) if page else None
+            if image is not None:
+                picture.image = ImageRef.from_pil(image, dpi=int(72 * scale))
+        return conv_res
+
+
+class BookPdfPipeline(PicturePdfPipeline):
     """Docling's standard PDF pipeline, with the heading step above in place of its own."""
 
     def __init__(self, pipeline_options):
