@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from sagerag.document import PDF_SUFFIX
 
 
-def pdf_outline(path) -> list[tuple[int, str, int]]:
+def pdf_outline(path: Path) -> list[tuple[int, str, int]]:
     """The PDF's own outline as (level, title, page_no from 1). [] for a file that
     is not a PDF, has no outline, or cannot be read."""
     if not str(path).lower().endswith(PDF_SUFFIX):
@@ -21,11 +23,11 @@ def pdf_outline(path) -> list[tuple[int, str, int]]:
             if title and index is not None:
                 out.append((mark.level, title, index + 1))
         return out
-    except Exception:  # an outline is a help, never a reason to fail the document
+    except Exception:  # noqa: BLE001 -- pdfium on a damaged file can raise any; an outline only helps
         return []
 
 
-def _pdf_needs_ocr(path) -> bool:
+def _pdf_needs_ocr(path: Path) -> bool:
     """True only for a scanned PDF (near-zero text layer).
 
     OCR is a fallback for pages with no text, not the default path (round-2
@@ -51,5 +53,5 @@ def _pdf_needs_ocr(path) -> bool:
             chars += len(doc[i].get_textpage().get_text_range().strip())
             pages += 1
         return (chars / pages) < 50  # avg chars/page below 50 => scanned
-    except Exception:
+    except Exception:  # noqa: BLE001 -- pdfium on a damaged file can raise any; reading it reports the damage
         return False

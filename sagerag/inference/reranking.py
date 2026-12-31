@@ -19,9 +19,9 @@ class Reranker(Protocol):
 
 
 class CrossEncoderReranker:
-    adapter = Adapter.SENTENCE_TRANSFORMERS
+    adapter: str = Adapter.SENTENCE_TRANSFORMERS
 
-    def __init__(self, model: str = DEFAULT_RERANKER_MODEL):
+    def __init__(self, model: str = DEFAULT_RERANKER_MODEL) -> None:
         try:
             from sentence_transformers import CrossEncoder
         except ImportError as exc:

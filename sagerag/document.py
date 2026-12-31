@@ -11,6 +11,9 @@ TEXT_SUFFIXES = frozenset(
     {".md", ".txt", ".py", ".js", ".ts", ".go", ".rs", ".java", ".c", ".h", ".cpp", ".rb", ".sh", ".sql"}
 )
 DOCLING_SUFFIXES = frozenset({".pdf", ".epub", ".docx", ".html", ".htm"})
+SECTION_SEP = " > "
+ENCODING = "utf-8"  # of every text file read or written
+PDF_SUFFIX = ".pdf"
 
 
 class Structure(StrEnum):
@@ -32,11 +35,6 @@ class PassageKind(StrEnum):
     TABLE = "table"
     CODE = "code"
     FIGURE_CAPTION = "figure_caption"
-
-
-SECTION_SEP = " > "
-ENCODING = "utf-8"  # of every text file read or written
-PDF_SUFFIX = ".pdf"
 
 
 @dataclass

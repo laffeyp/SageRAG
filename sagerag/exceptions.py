@@ -15,14 +15,14 @@ class PageRefusal(StrEnum):
     NO_PAGES = "no_pages"
 
 
-class NoExtractor(Exception):
+class NoExtractorError(Exception):
     """No registered adapter handles this file's suffix."""
 
 
 class PageError(Exception):
     """A page that cannot be opened. The message says what can be opened instead."""
 
-    def __init__(self, reason: PageRefusal, message: str, **where):
+    def __init__(self, reason: PageRefusal, message: str, **where: object) -> None:
         super().__init__(message)
         self.reason = reason
         self.where = where  # the PAGE_REFUSED fields that are known

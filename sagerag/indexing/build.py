@@ -22,6 +22,7 @@ from typing import NamedTuple
 from sagerag.document import SECTION_SEP, Extractor, Structure
 from sagerag.indexing.figures import _handle_figures, _max_figure_number
 from sagerag.indexing.workers import (
+    _default_choice,
     _extract_in_pool,
     _read_document,
     _read_source,
@@ -31,7 +32,6 @@ from sagerag.inference.captioning import Captioner, default_captioner
 from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.chunking import CL100K
 from sagerag.ingestion.passages import divide
-from sagerag.ingestion.reader import default_extractor
 from sagerag.packs.registry import FIGURES_FOLDER, PACK_JSON, UNFINISHED_DB, PackInfo
 from sagerag.packs.schema import SCHEMA_VERSION, MetaKey, connect
 from sagerag.packs.store import (
@@ -101,7 +101,7 @@ def build_pack(
     injected_extractor = extractor
     # How a PDF is read: by Docling's structure, or by ours.
     reading = (structure, embedder.model, target_tokens)
-    extractor = extractor or default_extractor(*reading)
+    choice = _default_choice(*reading) if extractor is None else lambda _: extractor
     # A vision model's caption is not the book's text, so it is made only when asked
     # for. The figure and the book's own caption are kept either way.
     if captioner is None and captions:
@@ -210,7 +210,7 @@ def build_pack(
     if injected_extractor is None and n_workers > 1:
         outcomes = _extract_in_pool(to_build, reading, n_workers)
     else:
-        outcomes = ((i, _read_document(p, extractor)) for i, p in enumerate(to_build))
+        outcomes = ((i, _read_document(p, choice)) for i, p in enumerate(to_build))
 
     # figure numbering continues past the highest existing image so an in-place
     # rebuild never overwrites a kept figure.

@@ -7,14 +7,17 @@ import multiprocessing
 import os
 import threading
 from collections import deque
+from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import partial
 from pathlib import Path
 
-from sagerag.document import Extractor, ExtractResult
-from sagerag.exceptions import NoExtractor
+from sagerag.document import Extractor, ExtractResult, Structure
+from sagerag.exceptions import NoExtractorError
+from sagerag.ingestion.docling import DoclingExtractor
 from sagerag.ingestion.reader import default_extractor
 
 MEMORY_PAGE_SIZE = "SC_PAGE_SIZE"
@@ -28,7 +31,14 @@ def _read_source(path: Path) -> tuple[bytes, str]:
     return data, hashlib.sha256(data).hexdigest()
 
 
-_WORKER_EXTRACTOR = None
+Choice = Callable[[Path], Extractor]  # the extractor that reads a given file
+
+_WORKER_CHOICE: Choice
+
+
+def _default_choice(structure: Structure, model: str | None, max_tokens: int) -> Choice:
+    """`default_extractor` with one DoclingExtractor for all the files it is asked about."""
+    return partial(default_extractor, docling=DoclingExtractor(structure, model, max_tokens))
 
 
 def _leave_with_the_build() -> None:
@@ -39,8 +49,8 @@ def _leave_with_the_build() -> None:
 
 
 def _worker_init(*reading) -> None:
-    """Build one default Extractor per pool worker, reused across its files."""
-    global _WORKER_EXTRACTOR
+    """Make one choice of default extractors per pool worker, reused across its files."""
+    global _WORKER_CHOICE
     threading.Thread(target=_leave_with_the_build, daemon=True).start()
     try:
         from transformers.utils import logging as hf_logging
@@ -48,7 +58,7 @@ def _worker_init(*reading) -> None:
         hf_logging.disable_progress_bar()  # a loading bar from every worker says nothing useful
     except ImportError:
         pass
-    _WORKER_EXTRACTOR = default_extractor(*reading)
+    _WORKER_CHOICE = _default_choice(*reading)
 
 
 class SkipReason(StrEnum):
@@ -68,11 +78,11 @@ class ReadFile:
     skipped: SkipReason | None = None
 
 
-def _read_document(path: Path, extractor: Extractor) -> ReadFile:
+def _read_document(path: Path, choice: Choice) -> ReadFile:
     data, digest = _read_source(path)
     try:
-        return ReadFile(digest, len(data), extractor.extract(path))
-    except NoExtractor:
+        return ReadFile(digest, len(data), choice(path).extract(path))
+    except NoExtractorError:
         return ReadFile(digest, len(data), skipped=SkipReason.NO_EXTRACTOR)
     except Exception:
         return ReadFile(digest, len(data), skipped=SkipReason.EXTRACTOR_ERROR)
@@ -81,7 +91,7 @@ def _read_document(path: Path, extractor: Extractor) -> ReadFile:
 def _read_in_worker(path: Path) -> ReadFile:
     """Signals are emitted by the build and never here, so a trace does not depend on which
     worker did what."""
-    return _read_document(path, _WORKER_EXTRACTOR)
+    return _read_document(path, _WORKER_CHOICE)
 
 
 def _worker_count() -> int:

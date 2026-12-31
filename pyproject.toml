@@ -32,6 +32,15 @@ sagerag = "sagerag.cli:main"
 [tool.setuptools.packages.find]
 include = ["sagerag*"]
 
+[tool.mypy]
+strict = true
+files = ["sagerag"]
+exclude = ["^sagerag/vendor/"]
+
+[[tool.mypy.overrides]]
+module = ["pypdfium2", "sqlite_vec"]  # they ship no types
+ignore_missing_imports = true
+
 [tool.setuptools.package-data]
 "sagerag.vocab" = ["*.json"]
 "sagerag.templates" = ["*.txt"]

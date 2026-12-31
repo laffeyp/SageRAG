@@ -128,7 +128,7 @@ class DiesOnBeta:
 
 
 def _dying_worker(*_):
-    workers._WORKER_EXTRACTOR = DiesOnBeta()
+    workers._WORKER_CHOICE = lambda _: DiesOnBeta()
 
 
 def test_a_document_that_kills_its_worker_is_skipped_and_the_rest_are_built(place, monkeypatch):

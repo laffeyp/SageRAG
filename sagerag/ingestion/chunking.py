@@ -17,7 +17,7 @@ from functools import lru_cache
 
 import tiktoken
 
-from sagerag.document import Passage
+from sagerag.document import ChunkTokenizer, Passage
 
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
 _FENCE_RE = re.compile(r"^ {0,3}(```|~~~)")
@@ -61,7 +61,7 @@ class _Cl100kTokenizer:
         return _token_char_starts(s)
 
 
-def _scan(text: str, markdown: bool) -> list[tuple[tuple[str, ...], list[Span]]]:
+def _scan(text: str, *, markdown: bool) -> list[tuple[tuple[str, ...], list[Span]]]:
     """Walk lines once; return (headings, paragraph spans) per section."""
     sections: list[tuple[tuple[str, ...], list[Span]]] = [((), [])]
     stack: list[tuple[int, str]] = []
@@ -122,7 +122,7 @@ def _sentence_spans(text: str, span: Span) -> list[Span]:
     return out
 
 
-def _window_spans(text: str, span: Span, target: int, tokenizer) -> list[Span]:
+def _window_spans(text: str, span: Span, target: int, tokenizer: ChunkTokenizer) -> list[Span]:
     """Hard split of one over-long sentence into windows of `target` tokens."""
     s, e = span
     starts = tokenizer.char_starts(text[s:e])
@@ -135,7 +135,7 @@ def _window_spans(text: str, span: Span, target: int, tokenizer) -> list[Span]:
     return out
 
 
-def _pieces(text: str, para: Span, target: int, tokenizer) -> list[Span]:
+def _pieces(text: str, para: Span, target: int, tokenizer: ChunkTokenizer) -> list[Span]:
     """Paragraph -> packable pieces, each <= target tokens."""
     if tokenizer.count(text[para[0] : para[1]]) <= target:
         return [para]
@@ -148,7 +148,7 @@ def _pieces(text: str, para: Span, target: int, tokenizer) -> list[Span]:
     return out
 
 
-def _overlap_start(text: str, cur: Span, nxt: Span, n_ov: int, target: int, tokenizer) -> int:
+def _overlap_start(text: str, cur: Span, nxt: Span, n_ov: int, target: int, tokenizer: ChunkTokenizer) -> int:
     """Largest-overlap start offset such that text[start:nxt_end] <= target."""
     if n_ov <= 0:
         return nxt[0]
@@ -165,7 +165,9 @@ def _overlap_start(text: str, cur: Span, nxt: Span, n_ov: int, target: int, toke
     return nxt[0] if lo == 0 else cur[0] + offs[len(offs) - lo]
 
 
-def _pack(text: str, pieces: list[Span], target: int, n_ov: int, headings: tuple[str, ...], tokenizer) -> list[Passage]:
+def _pack(
+    text: str, pieces: list[Span], target: int, n_ov: int, headings: tuple[str, ...], tokenizer: ChunkTokenizer
+) -> list[Passage]:
     chunks: list[Passage] = []
     cur: Span | None = None  # span of the chunk being built
     for piece in pieces:
@@ -189,7 +191,7 @@ def chunk_document(
     target_tokens: int,
     overlap: float = 0.15,
     markdown: bool = True,
-    tokenizer=None,
+    tokenizer: ChunkTokenizer | None = None,
 ) -> list[Passage]:
     """Split `text` into chunks of at most `target_tokens` tokens.
 
@@ -204,7 +206,7 @@ def chunk_document(
     tokenizer = tokenizer or _Cl100kTokenizer()
     n_ov = round(overlap * target_tokens)
     chunks: list[Passage] = []
-    for headings, paras in _scan(text, markdown):
+    for headings, paras in _scan(text, markdown=markdown):
         pieces: list[Span] = []
         for para in paras:
             pieces.extend(_pieces(text, para, target_tokens, tokenizer))

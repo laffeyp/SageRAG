@@ -16,3 +16,11 @@ max-args = 6
 
 [lint.per-file-ignores]
 "{tests,scripts,eval}/**" = ["INP001"]  # not packages
+# A heavy library is imported where it is needed, so that `sagerag --help` and the REPL's prompt stay quick.
+"sagerag/inference/embedding.py" = ["PLC0415"]  # sentence_transformers, which loads torch
+"sagerag/inference/pruning.py" = ["PLC0415"]  # transformers
+"sagerag/inference/reranking.py" = ["PLC0415"]  # sentence_transformers, which loads torch
+"sagerag/ingestion/checking.py" = ["PLC0415"]  # pypdfium2
+"sagerag/ingestion/docling.py" = ["PLC0415"]  # docling, docling_core, and headings.py, which imports them
+"sagerag/ingestion/passages.py" = ["PLC0415"]  # docling_core
+"sagerag/ingestion/pdf.py" = ["PLC0415"]  # pypdfium2

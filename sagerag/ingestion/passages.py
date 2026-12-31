@@ -16,6 +16,7 @@ from sagerag.document import ChunkTokenizer, ExtractResult, Passage, PassageKind
 from sagerag.ingestion.chunking import CL100K, chunk_document
 from sagerag.ingestion.text import split_parts
 from sagerag.ingestion.titles import (
+    TitlePaths,
     _is_front_or_back,
     _page_start,
     _table_offset,
@@ -28,8 +29,14 @@ if TYPE_CHECKING:
     from docling_core.transforms.chunker.tokenizer.base import BaseTokenizer
     from docling_core.types.doc.document import DoclingDocument
 
-TitlePaths = list[tuple[int, tuple[str, ...]]]  # (offset, title path), as `title_paths` gives them
 Parts = list[tuple[int, int, str]]  # (number, char_start, text), as `split_parts` gives them
+
+SHORT_PASSAGE = 25  # tokens; below this a passage says too little to be found or used alone
+# Names of fields of Docling's serializer settings.
+PARAMS_FIELD = "params"
+LABELS = "labels"
+TRAVERSE_PICTURES = "traverse_pictures"
+INCLUDE_PICTURE_CLASSIFICATION = "include_picture_classification"
 
 
 @dataclass
@@ -142,12 +149,6 @@ def _place_tables(tables: list[Passage], document: ExtractResult, paths: TitlePa
     return [replace(table, headings=path_at(paths, _table_offset(document, table))) for table in tables]
 
 
-PARAMS_FIELD = "params"
-LABELS = "labels"
-TRAVERSE_PICTURES = "traverse_pictures"
-INCLUDE_PICTURE_CLASSIFICATION = "include_picture_classification"
-
-
 def _chunk_tokenizer(model: str | None, max_tokens: int) -> BaseTokenizer:
     """Docling's tokenizer for the embedding model, so a passage is measured in the tokens
     that will be embedded; cl100k_base when the model has no Hugging Face tokenizer."""
@@ -158,14 +159,11 @@ def _chunk_tokenizer(model: str | None, max_tokens: int) -> BaseTokenizer:
             )
 
             return HuggingFaceTokenizer.from_pretrained(model_name=model, max_tokens=max_tokens)
-        except Exception:  # noqa: BLE001, S110 -- not a Hugging Face model (an Ollama name, a stub)
-            pass
+        except (ImportError, OSError, RuntimeError, ValueError):
+            pass  # not a Hugging Face model (an Ollama name, a stub), or its files cannot be read
     from docling_core.transforms.chunker.tokenizer.openai import OpenAITokenizer
 
     return OpenAITokenizer(tokenizer=tiktoken.get_encoding(CL100K), max_tokens=max_tokens)
-
-
-SHORT_PASSAGE = 25  # tokens; below this a passage says too little to be found or used alone
 
 
 def join_short(passages: list[Passage], tokenizer: BaseTokenizer) -> list[Passage]:

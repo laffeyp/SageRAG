@@ -6,6 +6,7 @@ It reads each PDF's text and bookmarks, which takes seconds, and writes nothing.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -14,6 +15,8 @@ from sagerag.ingestion.pdf import _pdf_needs_ocr, pdf_outline
 from sagerag.ingestion.titles import index_pages
 
 NOT_LETTERS = "[\\W_]+"
+# "Chapter 4: Comments" in the bookmarks is often "Comments" on the page.
+_NUMBER = re.compile(r"^(?:(?:chapter|part|appendix)\s+\w+|\d+(?:\.\d+)*)[\s.:—–-]+", re.IGNORECASE)
 
 
 @dataclass
@@ -26,10 +29,6 @@ class Report:
     notes: list[str] = field(default_factory=list)  # what a person should look at
 
 
-# "Chapter 4: Comments" in the bookmarks is often "Comments" on the page.
-_NUMBER = re.compile(r"^(?:(?:chapter|part|appendix)\s+\w+|\d+(?:\.\d+)*)[\s.:—–-]+", re.IGNORECASE)
-
-
 def _key(text: str) -> str:
     return re.sub(NOT_LETTERS, "", text.casefold())
 
@@ -38,7 +37,7 @@ def _on(title: str, page_text: str) -> bool:
     return any(k in page_text for k in {_key(title), _key(_NUMBER.sub("", title))} if k) or not _key(title)
 
 
-def ranges(pages) -> str:
+def ranges(pages: Iterable[int]) -> str:
     """'5-8, 95-100' for a set of page numbers."""
     out: list[list[int]] = []
     for n in sorted(pages):
@@ -49,8 +48,7 @@ def ranges(pages) -> str:
     return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in out)
 
 
-def check_file(path) -> Report:
-    path = Path(path)
+def check_file(path: Path) -> Report:
     report = Report(path.name)
     suffix = path.suffix.lower()
     if suffix != PDF_SUFFIX:
@@ -62,7 +60,7 @@ def check_file(path) -> Report:
     try:
         doc = pdfium.PdfDocument(str(path))
         report.pages = len(doc)
-    except Exception as exc:
+    except (OSError, pdfium.PdfiumError) as exc:  # not there, not allowed, or not a PDF pdfium can open
         report.notes.append(f"cannot be opened ({type(exc).__name__}); it will be skipped")
         return report
     if _pdf_needs_ocr(path):
@@ -91,7 +89,7 @@ def check_file(path) -> Report:
     return report
 
 
-def check(path) -> list[Report]:
+def check(path: str | Path) -> list[Report]:
     path = Path(path)
     files = (
         [path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file() and not p.name.startswith("."))

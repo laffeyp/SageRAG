@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 from typing import Protocol
 
+from sagerag.inference.reranking import Reranker
+
 XPROVENCE_ADAPTER = "xprovence"
 PRUNED_CONTEXT = "pruned_context"
 FIRST_SENTENCE = "first_sentence"
@@ -45,7 +47,7 @@ class XProvenceCompressor:
 
     adapter = XPROVENCE_ADAPTER
 
-    def __init__(self, model: str = DEFAULT_COMPRESSOR_MODEL):
+    def __init__(self, model: str = DEFAULT_COMPRESSOR_MODEL) -> None:
         from transformers import AutoModel  # heavy; imported lazily like the reranker
 
         self.model = model
@@ -68,7 +70,7 @@ def split_sentences(text: str) -> list[str]:
     return [s for s in _SENT_SPLIT_RE.split(text.strip()) if s.strip()]
 
 
-def cap_sentences(reranker, query: str, text: str, k: int) -> str:
+def cap_sentences(reranker: Reranker, query: str, text: str, k: int) -> str:
     """Keep the `k` sentences of `text` most relevant to `query`, by the reranker,
     in their original order. This is a length cap, not an answer filter: it ranks
     sentences by relevance and keeps the top k, so it works on any text, prose
@@ -84,7 +86,7 @@ def cap_sentences(reranker, query: str, text: str, k: int) -> str:
     return " ".join(sentences[i] for i in sorted(top))
 
 
-def prune_text(reranker, query: str, text: str, min_score: float, *, min_keep: int = 1) -> str:
+def prune_text(reranker: Reranker, query: str, text: str, min_score: float, *, min_keep: int = 1) -> str:
     """Prune `text` to the sentences scoring >= min_score against `query`.
 
     Scores every sentence with `reranker(query, sentences)`, keeps those at or

@@ -8,13 +8,14 @@ from pathlib import Path
 from sagerag.document import ENCODING, Engine, ExtractResult
 
 PARAGRAPH_BREAK = "\\n\\s*\\n"
+PART_CHARS = 2500  # a source without pages is kept in parts about as long as a printed page
 
 
 class TextExtractor:
     engine = Engine.TEXT
 
-    def extract(self, path) -> ExtractResult:
-        text = Path(path).read_bytes().decode(ENCODING)  # raises UnicodeDecodeError
+    def extract(self, path: Path) -> ExtractResult:
+        text = path.read_bytes().decode(ENCODING)  # raises UnicodeDecodeError
         elements = sum(1 for line in text.splitlines() if line.strip()) or 1
         return ExtractResult(text, elements, 0, 0, self.engine)
 
@@ -22,7 +23,8 @@ class TextExtractor:
 def split_parts(text: str) -> list[tuple[int, int, str]]:
     """(number, char_start, text) of a pageless source, cut between paragraphs into
     parts of about PART_CHARS. The parts join back into the whole text."""
-    parts, start = [], 0
+    parts: list[tuple[int, int, str]] = []
+    start = 0
     while start < len(text):
         end = len(text)
         if end - start > PART_CHARS * 1.5:
@@ -31,6 +33,3 @@ def split_parts(text: str) -> list[tuple[int, int, str]]:
         parts.append((len(parts) + 1, start, text[start:end]))
         start = end
     return parts
-
-
-PART_CHARS = 2500  # a source without pages is kept in parts about as long as a printed page

@@ -38,7 +38,7 @@ class Captioner(Protocol):
 
 
 class OllamaVLMCaptioner:
-    def __init__(self, model: str, base_url: str | None = None, timeout: float | None = None):
+    def __init__(self, model: str, base_url: str | None = None, timeout: float | None = None) -> None:
         self.model = model
         self.base_url = ollama_url(base_url)
         if timeout is None:

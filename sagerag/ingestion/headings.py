@@ -19,6 +19,8 @@ This uses private names of docling 2.156.0, whose matching it has to share.
 
 from __future__ import annotations
 
+from docling.datamodel.document import ConversionResult
+from docling.datamodel.pipeline_options import ThreadedPdfPipelineOptions
 from docling.models.stages.heading_hierarchy.heading_hierarchy_model import (
     HeadingHierarchyModel,
     _infer_from_bookmarks,
@@ -27,11 +29,16 @@ from docling.models.stages.heading_hierarchy.heading_hierarchy_model import (
     _norm,
 )
 from docling.pipeline.standard_pdf_pipeline import StandardPdfPipeline
-from docling_core.types.doc import ContentLayer, DocItemLabel, ImageRef
-from docling_core.types.doc.document import ListItem, SectionHeaderItem, TextItem
+from docling.utils.pdf_outline import _PdfOutlineItem
+from docling_core.types.doc.common.content_layer import ContentLayer
+from docling_core.types.doc.common.reference import ImageRef
+from docling_core.types.doc.document import DoclingDocument
+from docling_core.types.doc.items.text import ListItem, SectionHeaderItem, TextItem
+from docling_core.types.doc.labels import DocItemLabel
+from docling_core.types.doc.page import SegmentedPdfPage
 
 
-def _replace(document, old, text: str) -> SectionHeaderItem:
+def _replace(document: DoclingDocument, old: TextItem, text: str) -> SectionHeaderItem:
     """Put a heading where `old` stands, in the same place in the document."""
     heading = SectionHeaderItem(
         self_ref=old.self_ref,
@@ -47,7 +54,12 @@ def _replace(document, old, text: str) -> SectionHeaderItem:
 
 
 class BookHeadings(HeadingHierarchyModel):
-    def assign_heading_levels(self, document, parsed_pages=None, outline=None):
+    def assign_heading_levels(
+        self,
+        document: DoclingDocument,
+        parsed_pages: dict[int, SegmentedPdfPage] | None = None,
+        outline: list[_PdfOutlineItem] | None = None,
+    ) -> DoclingDocument:
         if self.options.use_bookmarks and outline:
             self.restore(document, outline)
         document = super().assign_heading_levels(document, parsed_pages=parsed_pages, outline=outline)
@@ -56,7 +68,7 @@ class BookHeadings(HeadingHierarchyModel):
         self.nest(document, named)
         return document
 
-    def flatten_pictures(self, document, named) -> None:
+    def flatten_pictures(self, document: DoclingDocument, named: dict[int, int]) -> None:
         """Make plain text of the headings inside pictures, but for those a bookmark names."""
         for picture in document.pictures:
             inside = [
@@ -78,7 +90,7 @@ class BookHeadings(HeadingHierarchyModel):
                     ),
                 )
 
-    def nest(self, document, named) -> None:
+    def nest(self, document: DoclingDocument, named: dict[int, int]) -> None:
         """Put every heading the bookmarks do not name under the last one they do, keeping
         the order of rank among such headings."""
         headings = [i for i, _ in document.iterate_items(traverse_pictures=True) if isinstance(i, SectionHeaderItem)]
@@ -90,13 +102,14 @@ class BookHeadings(HeadingHierarchyModel):
             elif above:
                 heading.level = min(self.options.max_level, above + ranks[heading.level])
 
-    def restore(self, document, outline) -> list[str]:
+    def restore(self, document: DoclingDocument, outline: list[_PdfOutlineItem]) -> list[str]:
         """Turn a page header into a heading when a bookmark names it on that page and
         nothing in the text does. Returns the titles restored."""
-        in_text: dict[int, list] = {}
-        headers: dict[int, list] = {}
+        in_text: dict[int | None, list[TextItem]] = {}
+        headers: dict[int | None, list[tuple[TextItem, float | None]]] = {}
         for item in document.texts:
-            page, top = _item_page_and_top(item, document)
+            # Docling types this for headings and list items; it reads only `prov`, which every text has.
+            page, top = _item_page_and_top(item, document)  # type: ignore[arg-type]
             if isinstance(item, (SectionHeaderItem, ListItem)):
                 in_text.setdefault(page, []).append(item)
             elif item.label == DocItemLabel.PAGE_HEADER:
@@ -132,7 +145,7 @@ class PicturePdfPipeline(StandardPdfPipeline):
     `generate_picture_images` does the same, but holds an image of every page of the book in
     memory until the last: 25 GB for 1,313 pages, against 17 GB this way."""
 
-    def _assemble_document(self, conv_res):
+    def _assemble_document(self, conv_res: ConversionResult) -> ConversionResult:
         conv_res = super()._assemble_document(conv_res)
         pages = {p.page_no: p for p in conv_res.pages}
         scale = self.pipeline_options.images_scale
@@ -147,6 +160,6 @@ class PicturePdfPipeline(StandardPdfPipeline):
 class BookPdfPipeline(PicturePdfPipeline):
     """Docling's standard PDF pipeline, with the heading step above in place of its own."""
 
-    def __init__(self, pipeline_options):
+    def __init__(self, pipeline_options: ThreadedPdfPipelineOptions) -> None:
         super().__init__(pipeline_options)
         self.heading_hierarchy_model = BookHeadings(options=pipeline_options.heading_hierarchy_options)

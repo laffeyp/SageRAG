@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from sagerag.document import ExtractResult
-from sagerag.exceptions import NoExtractor
+from sagerag.exceptions import NoExtractorError
 from sagerag.indexing.build import build_pack
 from sagerag.inference.captioning import StubCaptioner
 from sagerag.ingestion.docling import DoclingExtractor
@@ -56,21 +56,20 @@ def test_text_extractor_rejects_non_utf8(tmp_path):
 
 
 def test_default_extractor_routing(tmp_path):
-    d = default_extractor()
-    d.engine  # attribute exists before any call
+    docling = DoclingExtractor()
     md = tmp_path / "x.md"
     md.write_text("hello\n", encoding="utf-8")
-    assert d.extract(md).engine == "text"
-    assert d.engine == "text"
-    assert isinstance(d._pick("book.pdf"), DoclingExtractor)
-    for name in ("a.epub", "a.docx", "a.html", "a.htm", "A.PDF"):
-        assert isinstance(d._pick(name), DoclingExtractor)
+    chosen = default_extractor(md, docling)
+    assert chosen.extract(md).engine == "text"
+    assert chosen.engine == "text"
+    for name in ("book.pdf", "a.epub", "a.docx", "a.html", "a.htm", "A.PDF"):
+        assert default_extractor(Path(name), docling) is docling
     for name in ("a.txt", "a.py", "a.sql", "a.go"):
-        assert isinstance(d._pick(name), TextExtractor)
+        assert isinstance(default_extractor(Path(name), docling), TextExtractor)
     xyz = tmp_path / "f.xyz"
     xyz.write_bytes(b"\x00\x01")
-    with pytest.raises(NoExtractor):
-        d.extract(xyz)
+    with pytest.raises(NoExtractorError):
+        default_extractor(xyz, docling)
 
 
 def _ollama_up():
