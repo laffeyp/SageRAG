@@ -13,3 +13,6 @@ select = [
 
 [lint.pylint]
 max-args = 6
+
+[lint.per-file-ignores]
+"{tests,scripts,eval}/**" = ["INP001"]  # not packages

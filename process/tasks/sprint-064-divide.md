@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 064
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -95,6 +95,16 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 The signatures are those of the skeleton and every check above passes.
+
+---
+
+## outcome (closed 2026-12-31)
+
+`divide` and eight named steps stand in `ingestion/passages.py`; `build_pack` is 55 lines shorter. Six new tests.
+
+**The card was wrong in one place.** It asked that ruff and mypy find nothing in `build.py`, and also that nothing else in `build_pack` be changed. The builder left the findings and said so. They belong to sprint 066.
+
+Rubber Duck Pass: `SOURCE_CHUNKED` carries the same two counts.
 
 ---
 

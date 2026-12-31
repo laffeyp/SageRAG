@@ -22,3 +22,6 @@ build/
 
 # Source documents never belong in history; corpora/ is their durable home
 *.pdf
+
+# Working copies of the builders
+/.claude/worktrees/
