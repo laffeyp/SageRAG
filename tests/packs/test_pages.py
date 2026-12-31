@@ -62,7 +62,7 @@ def test_the_title_path_is_indexed_and_the_passage_is_left_as_it_was(pack, tmp_p
         res = retrieve([pack["dir"]], word, emit=new_emitter().emit, embedder=Stub(), trace_path=tmp_path / "t.json")
         trace = json.loads((tmp_path / "t.json").read_text())["packs"][0]
         assert trace["keyword"], word
-    assert {r["text"] for r in res.packs[0].rows} == {"An object that knows how to get the rest.", "Leave a marker in its place."}
+    assert {r.text for r in res.packs[0].rows} == {"An object that knows how to get the rest.", "Leave a marker in its place."}
     assert "Big_Book.pdf p.3 > Patterns > Lazy Load > How It Works\n" in res.blocks[0]
 
 

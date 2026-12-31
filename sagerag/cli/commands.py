@@ -21,20 +21,22 @@ from sagerag.inference.reranking import DEFAULT_RERANKER_MODEL
 from sagerag.ingestion.document import STRUCTURES
 from sagerag.packs.registry import (
     REGISTRY_FILE,
-    _read_registry,
-    _write_registry,
+    TOP,
+    PackEntry,
+    PackInfo,
     is_built,
     pack_dir,
+    read_registry,
+    write_registry,
 )
 from sagerag.packs.store import documents, open_page, remove_source
 from sagerag.retrieval.presentation import load_template
 from sagerag.signals import dump_jsonl, new_emitter
 
-DEFAULT_TOP = 8
 ADD_HINT = "Add one: sagerag add ~/docs --name mydocs"
 
 
-def _known(registry: dict) -> str:
+def _known(registry: dict[str, PackEntry]) -> str:
     return f"Packs: {', '.join(registry)}" if registry else ADD_HINT
 
 
@@ -90,7 +92,8 @@ def _show(result, args, template_given: bool) -> None:
 
 def _cmd_add(args) -> int:
     src = Path(args.dir)
-    held = _read_registry().get(args.name, {}).get("dir")
+    entry = read_registry().get(args.name)
+    held = entry.dir if entry else None
     wanted = Path("corpora") / args.name if src.is_file() else src
     if held and src.exists() and Path(held) != wanted.resolve():
         display.error(f"the pack {args.name} is already made from {held}", "Give this one another name.")
@@ -109,18 +112,19 @@ def _cmd_add(args) -> int:
         return 1
     label = (getattr(args, "label", None) or "").strip()
     noted = {"label": label} if label else {}
-    registry = _read_registry()
-    entry = {"dir": abs_dir, "profile": args.profile, **noted}
-    if getattr(args, "captions", False):
-        entry["captions"] = True
-    if getattr(args, "structure", None) not in (None, STRUCTURES[0]):
-        entry["structure"] = args.structure
+    registry = read_registry()
+    structure = getattr(args, "structure", None)
     # Adding a folder brings back all that was removed from the pack; adding one file, that one.
-    left_out = [d for d in registry.get(args.name, {}).get("left_out", []) if src.is_file() and d != src.name]
-    if left_out:
-        entry["left_out"] = left_out
-    registry[args.name] = entry
-    _write_registry(registry)
+    before = registry[args.name].left_out if args.name in registry else []
+    registry[args.name] = PackEntry(
+        abs_dir,
+        args.profile,
+        label or None,
+        captions=bool(getattr(args, "captions", False)),
+        structure=structure if structure != STRUCTURES[0] else None,
+        left_out=[d for d in before if src.is_file() and d != src.name],
+    )
+    write_registry(registry)
     em = new_emitter()
     em.emit("SOURCE_REGISTERED", name=args.name, dir_path=abs_dir, **noted)
     display.say(f"Added {args.name}: {abs_dir}\nBuild it: sagerag build {args.name}")
@@ -158,7 +162,7 @@ def _cmd_check(args) -> int:
 
 
 def _cmd_remove(args) -> int:
-    registry = _read_registry()
+    registry = read_registry()
     if args.pack not in registry:
         display.error(f"unknown pack name: {args.pack}", _known(registry))
         return 1
@@ -186,8 +190,8 @@ def _cmd_remove(args) -> int:
     else:
         # The file is the user's and stays where it is. A build syncs the pack to its
         # folder, so the registry says to pass this one over.
-        entry["left_out"] = sorted({*entry.get("left_out", []), args.doc})
-        _write_registry(registry)
+        entry.left_out = sorted({*entry.left_out, args.doc})
+        write_registry(registry)
         display.say(f"Removed {args.doc} from {args.pack}. The file itself is kept.")
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
@@ -202,7 +206,7 @@ def _not_in_folder(pack: Path, folder: Path) -> list[str]:
 
 
 def _cmd_build(args) -> int:
-    registry = _read_registry()
+    registry = read_registry()
     if args.name is not None:
         if args.name not in registry:
             display.error(f"unknown pack name: {args.name}", _known(registry))
@@ -227,30 +231,30 @@ def _cmd_build(args) -> int:
     codes: list[int] = []
     for name in names:
         entry = registry[name]
-        if not Path(entry["dir"]).is_dir():
-            display.error(f"source dir missing for {name}: {entry['dir']}")
+        if not Path(entry.dir).is_dir():
+            display.error(f"source dir missing for {name}: {entry.dir}")
             codes.append(1)
             continue
         with display.working(name) as status:
             codes.append(
                 build_pack(
                     pack_name=name,
-                    source_dir=entry["dir"],
+                    source_dir=entry.dir,
                     # Always the new layout: a build never writes over a pack an older version made.
                     pack_path=Path("packs") / name / "pack.db",
                     emit=display.BuildProgress(em.emit, name, status),
                     embedder=embedder,
-                    profile=entry.get("profile", DEFAULT_PROFILE),
-                    label=entry.get("label"),
-                    captions=bool(entry.get("captions")),
-                    structure=entry.get("structure", STRUCTURES[0]),
-                    leave_out=entry.get("left_out", ()),
+                    profile=entry.profile or DEFAULT_PROFILE,
+                    label=entry.label,
+                    captions=entry.captions,
+                    structure=entry.structure or STRUCTURES[0],
+                    leave_out=entry.left_out,
                 )
             )
-        gone = _not_in_folder(Path("packs") / name, Path(entry["dir"]))
+        gone = _not_in_folder(Path("packs") / name, Path(entry.dir))
         if gone:
             display.say(
-                f"{len(gone)} no longer in {entry['dir']}, and kept in {name}: {'; '.join(gone[:5])}"
+                f"{len(gone)} no longer in {entry.dir}, and kept in {name}: {'; '.join(gone[:5])}"
                 + (f"; and {len(gone) - 5} more" if len(gone) > 5 else "")
                 + f"\nTo take one out: sagerag remove {name} <document>"
             )
@@ -263,7 +267,7 @@ def _cmd_build(args) -> int:
 
 def _cmd_packs(args) -> int:
     """List built packs (read-only): registry.json plus each pack's pack.json."""
-    registry = _read_registry()
+    registry = read_registry()
     built = 0
     rows = []
     if not registry:
@@ -272,16 +276,16 @@ def _cmd_packs(args) -> int:
     for name, entry in registry.items():
         meta_path = pack_dir("packs", name) / "pack.json"
         if not meta_path.is_file():
-            rows.append((name, "", "not built", entry.get("label") or ""))
+            rows.append((name, "", "not built", entry.label or ""))
             continue
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        info = PackInfo.read(meta_path.parent)
         built += 1
         rows.append(
             (
-                meta.get("name", name),
-                str(meta.get("chunk_count", "?")),
-                meta.get("built_at", "?"),
-                entry.get("label") or meta.get("label") or "",
+                info.name,
+                str("?" if info.chunk_count is None else info.chunk_count),
+                info.built_at,
+                entry.label or info.label or "",
             )
         )
     if rows and display.on_screen():
@@ -361,7 +365,7 @@ def _open(emit, directory, document: str, number: int, args):
 
 def _cmd_open(args) -> int:
     """Print one page of a document in a pack, whole."""
-    registry = _read_registry()
+    registry = read_registry()
     if args.pack not in registry:
         display.error(f"unknown pack name: {args.pack}", _known(registry))
         return 1
@@ -382,7 +386,7 @@ def _cmd_query(args) -> int:
     the block a person reads. The runtime calls no generation model. With no
     question, it opens a read loop over the pack until a blank line or EOF.
     """
-    registry = _read_registry()
+    registry = read_registry()
     if args.pack not in registry:
         display.error(f"unknown pack name: {args.pack}", _known(registry))
         return 1
@@ -425,7 +429,7 @@ def _cmd_query(args) -> int:
                 max_sentences=sentences,
                 compress_min_score=compress,
                 template=template,
-                top_m=getattr(args, "top", None) or DEFAULT_TOP,
+                top_m=getattr(args, "top", None) or TOP,
                 trace_path=Path("last_trace.json"),
             )
         _show(res, args, getattr(args, "template", None) is not None)

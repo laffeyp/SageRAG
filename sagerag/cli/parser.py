@@ -6,7 +6,6 @@ import argparse
 import sys
 
 from sagerag.cli.commands import (
-    DEFAULT_TOP,
     _cmd_add,
     _cmd_build,
     _cmd_check,
@@ -21,8 +20,8 @@ from sagerag.cli.commands import (
 from sagerag.cli.repl import _cmd_repl
 from sagerag.indexing.build import DEFAULT_PROFILE, PROFILES
 from sagerag.ingestion.document import STRUCTURES
-
-DEFAULT_PAGES = 5  # server.PAGE_LIMIT, not imported here: `mcp` is needed only to serve
+from sagerag.packs.registry import TOP
+from sagerag.packs.store import PAGE_LIMIT
 
 HELP = f"""\
 usage: sagerag <command> [options]
@@ -46,7 +45,7 @@ Commands:
       --yes                  do not ask first
 
   query <pack> [<question>]  print the passages that match your question
-      --top <k>              return k passages (default {DEFAULT_TOP})
+      --top <k>              return k passages (default {TOP})
       --sentences <n>        keep the n most relevant sentences of each passage
       --compress <score>     drop sentences scoring below this, from 0 to 1;
                              try 0.3 to 0.5
@@ -59,7 +58,7 @@ Commands:
   serve                      let an AI assistant search your packs, over MCP
       --dir <folder>         where registry.json and packs/ are (default: here)
       --pages <n>            let it open n pages per question; 0 for none
-                             (default {DEFAULT_PAGES})
+                             (default {PAGE_LIMIT})
       (same options as query, except --no-pager)
 
   inspect last               show how the last search ranked its passages
@@ -98,7 +97,7 @@ def _add_search_options(parser, *, pager: bool) -> None:
     parser.add_argument(
         "--top",
         type=_positive,
-        default=DEFAULT_TOP,
+        default=TOP,
         metavar="<k>",
         help="return k passages per question (default %(default)s)",
     )
@@ -221,7 +220,7 @@ def main(argv=None) -> int:
     p_serve.add_argument(
         "--pages",
         type=int,
-        default=DEFAULT_PAGES,
+        default=PAGE_LIMIT,
         metavar="<n>",
         help="let the assistant open up to n pages for each question; 0 turns opening off (default %(default)s)",
     )

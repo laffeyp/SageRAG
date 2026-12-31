@@ -37,6 +37,7 @@ from sagerag.ingestion.titles import (
     path_at,
     title_paths,
 )
+from sagerag.packs.registry import PackInfo
 from sagerag.packs.schema import SCHEMA_VERSION, connect
 from sagerag.packs.store import (
     _delete_source_rows,
@@ -137,25 +138,23 @@ def build_pack(
     existing_dim = 0
     if pack_path.exists() and pack_json_path.is_file():
         try:
-            meta = json.loads(pack_json_path.read_text(encoding="utf-8"))
-            emb = meta.get("embedding", {})
+            info = PackInfo.read(pack_path.parent)
             probe = connect(pack_path)
             try:
                 marker = dict(probe.execute("SELECT key, value FROM meta").fetchall())
-                chunk_meta = meta.get("chunking", {})
                 if (
-                    emb.get("model") == embedder.model
+                    info.embedding_model == embedder.model
                     and marker.get("schema_version") == SCHEMA_VERSION
-                    and chunk_meta.get("profile") == profile
-                    and bool(meta.get("captions")) == captions
-                    and meta.get("structure", "own") == structure
-                    and chunk_meta.get("tokenizer") == chunk_tokenizer_name
+                    and info.profile == profile
+                    and info.captions == captions
+                    and info.structure == structure
+                    and info.tokenizer == chunk_tokenizer_name
                 ):
                     existing = {
                         rel: (sid, ch)
                         for sid, rel, ch in probe.execute("SELECT id, rel_path, content_hash FROM sources")
                     }
-                    existing_dim = int(emb.get("dim") or 0)
+                    existing_dim = int(info.embedding_dim or 0)
                     in_place = True
             finally:
                 probe.close()
@@ -371,25 +370,22 @@ def build_pack(
                 os.replace(made, made.with_name(f"pack.previous{made.suffix}"))
         os.replace(work_path, pack_path)
 
-    pack_json = {
-        "name": pack_name,
-        **({"label": label} if label else {}),
-        "embedding": {"model": embedder.model, "adapter": embedder.adapter, "dim": dim},
-        "chunking": {
-            "strategy": "heading_aware",
-            "profile": profile,
-            "target_tokens": target_tokens,
-            "overlap": overlap,
-            "tokenizer": chunk_tokenizer_name,
-        },
-        "captions": captions,
-        "structure": structure,
-        "retrieval": {"dense_k": 30, "keyword_k": 30, "rrf_k": 60, "top_m": 8},
-        "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "source_count": total_sources,
-        "chunk_count": total_chunks,
-    }
-    pack_json_path.write_text(json.dumps(pack_json, indent=2) + "\n", encoding="utf-8")
+    PackInfo(
+        name=pack_name,
+        embedding_model=embedder.model,
+        embedding_adapter=embedder.adapter,
+        embedding_dim=dim,
+        profile=profile,
+        target_tokens=target_tokens,
+        overlap=overlap,
+        tokenizer=chunk_tokenizer_name,
+        label=label,
+        captions=captions,
+        structure=structure,
+        built_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        source_count=total_sources,
+        chunk_count=total_chunks,
+    ).write(pack_path.parent)
     emit("PACK_WRITTEN", source_count=total_sources, chunk_count=total_chunks)
 
     return complete(built, len(unchanged), len(removed), skipped, total_chunks, 2 if skipped else 0)

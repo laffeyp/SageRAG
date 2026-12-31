@@ -15,6 +15,7 @@ from sagerag.inference.captioning import StubCaptioner
 from sagerag.ingestion.document import ExtractResult, FigureData, page_at
 from sagerag.ingestion.text import TextExtractor
 from sagerag.packs.schema import connect
+from sagerag.packs.store import FoundPassage
 from sagerag.retrieval.presentation import fill_template, load_template
 from sagerag.retrieval.search import retrieve
 from sagerag.signals import assert_signal, new_emitter
@@ -103,7 +104,7 @@ def test_pages_in_chunk_rows_and_retrieval(tmp_path):
     em = new_emitter()
     res = retrieve([pack_dir], "alpha beta figure", emit=em.emit, embedder=StubEmbedder(),
                    trace_path=tmp_path / "t.json", top_m=10)
-    got = {"fig" if r["kind"] == "figure_caption" else r["section"]: r["page"] for r in res.packs[0].rows}
+    got = {"fig" if r.kind == "figure_caption" else r.section: r.page for r in res.packs[0].rows}
     assert got == {"One": 4, "Two": 5, "fig": 7}
     block = res.blocks[0]
     assert "[1] doc.pdf p." in block
@@ -118,15 +119,14 @@ def test_text_source_has_null_page_and_block_omits_p(tmp_path):
     assert rows and all(r[4] is None for r in rows)
     res = retrieve([pack_dir], "alpha", emit=new_emitter().emit, embedder=StubEmbedder(),
                    trace_path=tmp_path / "t.json")
-    assert res.packs[0].rows[0]["page"] is None
+    assert res.packs[0].rows[0].page is None
     assert "[1] n.md > Alpha\n" in res.blocks[0]
     assert " p." not in res.blocks[0].split("\n")[2]
 
 
 def test_block_citation_forms():
-    base = {"rel_path": "f.pdf", "text": "T"}
     def cite(**kw):
-        return fill_template([{**base, **kw}], load_template()).split("\n")[2]
+        return fill_template([FoundPassage("T", "f.pdf", **kw)], load_template()).split("\n")[2]
     assert cite(page=4, section="S") == "[1] f.pdf p.4 > S"
     assert cite(page=None, section="S") == "[1] f.pdf > S"
     assert cite(page=4, section=None) == "[1] f.pdf p.4"
@@ -191,12 +191,12 @@ def test_kleppmann_pages_through_real_docling(tmp_path):
     em2 = new_emitter()
     res = retrieve([pack_dir], "Paxos", emit=em2.emit, embedder=StubEmbedder(),
                    trace_path=tmp_path / "t.json", top_m=8)
-    hits = [r for r in res.packs[0].rows if "Paxos" in r["text"]]
+    hits = [r for r in res.packs[0].rows if "Paxos" in r.text]
     assert hits
     for r in hits:
-        where = [i + 1 for i, t in enumerate(pdf_pages) if _norm(r["text"])[:50] in t]
-        assert r["page"] in where, (r["page"], where)
-        assert f"ddia.pdf p.{r['page']}" in res.blocks[0]
+        where = [i + 1 for i, t in enumerate(pdf_pages) if _norm(r.text)[:50] in t]
+        assert r.page in where, (r.page, where)
+        assert f"ddia.pdf p.{r.page}" in res.blocks[0]
 
 
 def _norm(s):

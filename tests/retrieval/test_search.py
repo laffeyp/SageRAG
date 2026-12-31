@@ -92,12 +92,12 @@ def test_trace_order(run):
 
 def test_rrf_ordering_pinned(run):
     kn, st = run["res"].packs
-    assert [r["id"] for r in kn.rows] == [2, 1, 3]
-    assert kn.rows[0]["score"] == pytest.approx(2 / 61)
-    assert kn.rows[1]["score"] == pytest.approx(2 / 62)
-    assert kn.rows[2]["score"] == pytest.approx(1 / 63)
-    assert [r["id"] for r in st.rows] == [1, 2, 3]
-    assert [r["score"] for r in st.rows] == pytest.approx([2 / 61, 1 / 62, 1 / 63])
+    assert [r.id for r in kn.rows] == [2, 1, 3]
+    assert kn.rows[0].score == pytest.approx(2 / 61)
+    assert kn.rows[1].score == pytest.approx(2 / 62)
+    assert kn.rows[2].score == pytest.approx(1 / 63)
+    assert [r.id for r in st.rows] == [1, 2, 3]
+    assert [r.score for r in st.rows] == pytest.approx([2 / 61, 1 / 62, 1 / 63])
 
 
 def test_last_trace_json(run):
@@ -139,7 +139,7 @@ def test_prose_pack_is_ranked_by_the_query(packs, tmp_path):
     def first(q):
         res = retrieve([packs["prose"]], q, emit=new_emitter().emit, embedder=StubEmbedder(),
                        trace_path=tmp_path / "t.json")
-        return res.packs[0].rows[0]["rel_path"]
+        return res.packs[0].rows[0].rel_path
     assert first("alpha") == "s2.md" and first("gamma") == "s3.md"
 
 
@@ -249,7 +249,7 @@ def test_real_ollama_retrieve_returns_chunk_with_known_term(tmp_path):
     assert_signal(em, "RETRIEVE_COMPLETE", block_count=1)
     trace = json.loads(trace_path.read_text())["packs"][0]
     hit = res.packs[0].rows[0]
-    assert "quasarflux" in hit["text"] and hit["rel_path"] == "orbits.md"
-    assert hit["id"] in trace["returned"]
-    assert trace["keyword"][0]["id"] == hit["id"]
+    assert "quasarflux" in hit.text and hit.rel_path == "orbits.md"
+    assert hit.id in trace["returned"]
+    assert trace["keyword"][0]["id"] == hit.id
     assert "[1] orbits.md > Orbits" in res.blocks[0] and "quasarflux anomaly" in res.blocks[0]

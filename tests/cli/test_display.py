@@ -8,6 +8,7 @@ from rich.console import Console
 
 from sagerag import cli
 from sagerag.cli import commands, display, parser, repl
+from sagerag.packs.store import FoundPassage
 
 PAGE = {"rel_path": "Book.pdf", "page": 42, "section": "3.5 Patterns", "kind": "paragraph"}
 
@@ -19,7 +20,7 @@ def draw(renderable, width=92, **kw):
 
 
 def test_passage_shows_source_then_place_then_wrapped_text():
-    out = draw(display.passages("sw-arch", [{**PAGE, "text": "word " * 60}])).splitlines()
+    out = draw(display.passages("sw-arch", [FoundPassage(**PAGE, text="word " * 60)])).splitlines()
     assert out[0].rstrip() == "sw-arch  1 passage"
     assert out[2].rstrip() == " 1  Book.pdf"
     assert out[3].rstrip() == "    p.42 · 3.5 Patterns"
@@ -30,19 +31,19 @@ def test_passage_shows_source_then_place_then_wrapped_text():
 
 def test_markdown_is_rendered_not_shown_raw():
     text = "### Key labels\n\n- **Caller**: asks\n\n<!-- image -->\n\n| a | b |\n|---|---|\n| 1 | 2 |"
-    out = draw(display.passages("p", [{**PAGE, "text": text}]))
+    out = draw(display.passages("p", [FoundPassage(**PAGE, text=text)]))
     assert "Key labels" in out and "Caller: asks" in out and "1" in out
     assert not any(raw in out for raw in ("###", "**", "<!--", "|---"))
 
 
 def test_plain_text_keeps_the_authors_lines():
-    row = {"rel_path": "poem.txt", "page": None, "section": None, "text": "One line\r\n    and *one* more"}
+    row = FoundPassage("One line\r\n    and *one* more", "poem.txt")
     lines = [l.rstrip() for l in draw(display.passages("p", [row])).splitlines()]
     assert "    One line" in lines and "        and *one* more" in lines
 
 
 def test_document_text_cannot_drive_the_terminal_or_rich():
-    row = {"rel_path": "[red]x.txt", "page": None, "section": None, "text": "a\x1b[2Jb \x07[bold]c[/nope]"}
+    row = FoundPassage("a\x1b[2Jb \x07[bold]c[/nope]", "[red]x.txt")
     out = draw(display.passages("p", [row]), color_system=None)
     assert "\x1b" not in out and "\x07" not in out
     assert "[red]x.txt" in out and "[bold]c[/nope]" in out
@@ -50,7 +51,7 @@ def test_document_text_cannot_drive_the_terminal_or_rich():
 
 def test_no_color_leaves_no_color(monkeypatch):
     monkeypatch.setenv("NO_COLOR", "1")
-    assert "\x1b[1;36m" not in draw(display.passages("p", [{**PAGE, "text": "x"}]), force_terminal=True)
+    assert "\x1b[1;36m" not in draw(display.passages("p", [FoundPassage(**PAGE, text="x")]), force_terminal=True)
 
 
 def test_no_passages_says_so():

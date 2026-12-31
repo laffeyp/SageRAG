@@ -3,9 +3,9 @@ integration test ingests the real Kleppmann PDF and skips if docling or
 Ollama is absent."""
 import json
 import shutil
-import urllib.request
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 import pytest

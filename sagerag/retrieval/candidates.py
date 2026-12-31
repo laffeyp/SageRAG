@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from sagerag.packs.store import Candidate
+
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 # Common English words carry no retrieval signal; ORing them into the FTS match
 # pulls in any chunk that happens to share one, which RRF then floats. Dropped
@@ -35,7 +37,7 @@ def fts_query(query: str) -> str:
     return " OR ".join(f'"{t}"' for t in use)
 
 
-def _keyword(conn, query, k):
+def _keyword(conn, query: str, k: int) -> list[Candidate]:
     match = fts_query(query)
     if not match:
         return []
@@ -43,13 +45,13 @@ def _keyword(conn, query, k):
         "SELECT rowid, bm25(fts_chunks) AS s FROM fts_chunks WHERE fts_chunks MATCH ? ORDER BY s LIMIT ?",
         (match, k),
     ).fetchall()
-    return [{"id": r[0], "rank": i, "bm25": r[1]} for i, r in enumerate(rows, 1)]
+    return [Candidate(rowid, rank, bm25) for rank, (rowid, bm25) in enumerate(rows, 1)]
 
 
-def _fuse(dense, keyword, rrf_k, top_m):
+def _fuse(dense: list[Candidate], keyword: list[Candidate], rrf_k: int) -> list[Candidate]:
+    """Both lists as one, by reciprocal rank. A tie goes to the lower id."""
     scores: dict[int, float] = {}
-    for lst in (dense, keyword):
-        for item in lst:
-            scores[item["id"]] = scores.get(item["id"], 0.0) + 1.0 / (rrf_k + item["rank"])
+    for found in (*dense, *keyword):
+        scores[found.id] = scores.get(found.id, 0.0) + 1.0 / (rrf_k + found.rank)
     ordered = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
-    return [{"id": cid, "score": sc} for cid, sc in ordered[:top_m]]
+    return [Candidate(chunk_id, rank, score) for rank, (chunk_id, score) in enumerate(ordered, 1)]

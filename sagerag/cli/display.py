@@ -28,6 +28,8 @@ from rich.table import Table
 from rich.text import Text
 from rich.theme import Theme
 
+from sagerag.packs.store import IMAGE_MARK, FoundPassage
+
 MEASURE = 88  # widest line of prose; longer lines are hard to read
 INDENT = 4
 _THEME = Theme({f"markdown.h{n}": "bold" for n in range(1, 7)})
@@ -35,7 +37,6 @@ _THEME = Theme({f"markdown.h{n}": "bold" for n in range(1, 7)})
 # author's, not Markdown. Everything else reaches the pack as Markdown.
 _PLAIN_SUFFIXES = {"", ".txt", ".text"}
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-_IMAGE_MARK = "<!-- image -->"  # Docling's placeholder for a picture
 
 
 def out() -> Console:
@@ -68,31 +69,27 @@ def _count(n: int, thing: str) -> str:
 
 
 def _clean(text: str) -> str:
-    text = text.replace("\r\n", "\n").replace(_IMAGE_MARK, "")
+    text = text.replace("\r\n", "\n").replace(IMAGE_MARK, "")
     return re.sub(r"\n{3,}", "\n\n", _CONTROL.sub("", text)).strip("\n")
 
 
-def _body(row: dict):
-    text = _clean(row["text"])
-    plain = PurePath(row["rel_path"]).suffix.lower() in _PLAIN_SUFFIXES
-    if plain and row.get("kind", "paragraph") == "paragraph":
+def _body(passage: FoundPassage):
+    text = _clean(passage.text)
+    plain = PurePath(passage.rel_path).suffix.lower() in _PLAIN_SUFFIXES
+    if plain and passage.kind == "paragraph":
         return Text(text)
     return Markdown(text, hyperlinks=False, code_theme="ansi_dark")
 
 
-def passages(pack_name: str, rows: list[dict]) -> Group:
+def passages(pack_name: str, rows: list[FoundPassage]) -> Group:
     """One pack's passages: number and source, page and section, then the text."""
     if not rows:
         return Group(Text(f"No relevant passage found in {pack_name}."))
     parts = [Text.assemble((pack_name, "bold"), (f"  {_count(len(rows), 'passage')}", "dim")), Text()]
     for n, row in enumerate(rows, 1):
-        parts.append(Text.assemble((f"{n:>2}  ", "bold cyan"), (_clean(row["rel_path"]), "bold cyan")))
-        place = (
-            [f"p.{row['page']}"]
-            if row.get("page") is not None
-            else ([f"part {row['part']}"] if row.get("part") is not None else [])
-        )
-        place += [_clean(row["section"])] if row.get("section") else []
+        parts.append(Text.assemble((f"{n:>2}  ", "bold cyan"), (_clean(row.rel_path), "bold cyan")))
+        place = [f"p.{row.page}"] if row.page is not None else ([f"part {row.part}"] if row.part is not None else [])
+        place += [_clean(row.section)] if row.section else []
         if place:
             parts.append(Padding(Text(" · ".join(place), style="dim"), (0, 0, 0, INDENT)))
         parts += [Text(), Padding(_body(row), (0, 0, 0, INDENT)), Text()]
@@ -106,7 +103,7 @@ def page(p) -> Group:
         Text(_clean(p.rel_path), style="bold cyan"),
         Text(place, style="dim"),
         Text(),
-        _body({"text": p.text, "rel_path": p.rel_path}),
+        _body(FoundPassage(p.text, p.rel_path)),
         Text(),
     )
 
@@ -115,7 +112,7 @@ def show_page(p, *, pager: bool = True) -> None:
     _draw(page(p), MEASURE, pager)
 
 
-def show_passages(pack_name: str, rows: list[dict], *, pager: bool = True) -> None:
+def show_passages(pack_name: str, rows: list[FoundPassage], *, pager: bool = True) -> None:
     """Draw passages on the screen, through the pager when they overflow it."""
     _draw(passages(pack_name, rows), MEASURE + INDENT, pager)
 

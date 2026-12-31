@@ -1,16 +1,19 @@
 """One presentation (sprints 032-033): passages filled into a template, and the
 `--template FILE` option on query, repl, and serve. Deterministic, no backend."""
+from dataclasses import replace
+
 import pytest
 
 from sagerag import cli
 from sagerag.cli import commands
+from sagerag.packs.store import FoundPassage
 from sagerag.retrieval.presentation import NO_RESULT, fill_template, load_template
 
-ROW = {"rel_path": "f.pdf", "page": 4, "section": "S", "text": "T"}
+ROW = FoundPassage("T", "f.pdf", page=4, section="S")
 
 
 def test_default_template_has_a_heading_and_no_instruction():
-    out = fill_template([ROW, {**ROW, "text": "U"}], load_template(), pack_name="k")
+    out = fill_template([ROW, replace(ROW, text="U")], load_template(), pack_name="k")
     assert out == "Commentary (pack: k)\n\n[1] f.pdf p.4 > S\nT\n\n[2] f.pdf p.4 > S\nU\n"
 
 
@@ -19,7 +22,7 @@ def test_no_passages_says_so():
 
 
 def test_marker_text_inside_a_passage_is_left_alone():
-    row = {**ROW, "text": "literal {{pack}} and {{passages}}"}
+    row = replace(ROW, text="literal {{pack}} and {{passages}}")
     assert fill_template([row], "{{pack}}: {{passages}}", pack_name="k") == \
         "k: [1] f.pdf p.4 > S\nliteral {{pack}} and {{passages}}"
 

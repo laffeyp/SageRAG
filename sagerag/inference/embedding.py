@@ -134,9 +134,8 @@ def resolve_embedder(spec: str | None):
     raise ValueError(f"unknown embed adapter {adapter!r}; expected 'ollama' or 'st'")
 
 
-def _embedder_for(meta: dict):
-    emb = meta.get("embedding", {})
-    adapter, model = emb.get("adapter"), emb.get("model")
+def embedder_for(adapter: str | None, model: str) -> Embedder:
+    """The embedder a pack was made with."""
     if adapter == "ollama":
         return OllamaEmbedder(model=model)
     if adapter == "sentence-transformers":

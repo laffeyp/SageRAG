@@ -49,13 +49,13 @@ def _rows(pack_dir, query, embedder, reranker, *, top_m=5, floor=None):
 
 def _docs(rows):
     import os
-    return {os.path.basename(r.get("rel_path") or "") for r in rows}
+    return {os.path.basename(r.rel_path or "") for r in rows}
 
 
 def test_answer_present_in_served_block(backends):
     emb, rr = backends
     rows = _rows(SW, "Which stability pattern stops calling a service after it keeps failing?", emb, rr)
-    joined = " ".join((r.get("text") or "").lower() for r in rows)
+    joined = " ".join((r.text or "").lower() for r in rows)
     assert "circuit breaker" in joined  # Release It!'s answer, in the served top 5
 
 
@@ -78,15 +78,15 @@ def test_a_problem_in_plain_words_finds_the_pattern_it_describes(backends):
     # The question names nothing. Lazy Load (Fowler) is the answer.
     emb, rr = backends
     rows = _rows(SW, "only go and get the rest of the data when somebody actually asks for it", emb, rr, top_m=8)
-    assert any("Lazy Load" in r["title"] for r in rows)
+    assert any("Lazy Load" in r.title for r in rows)
 
 
 def test_a_citation_opens_the_page_the_passage_is_on(backends):
     from sagerag.packs.store import open_page
     emb, rr = backends
     for row in _rows(SW, "Which stability pattern stops calling a service after it keeps failing?", emb, rr):
-        page = open_page(SW, row["rel_path"], row["page"])
-        first = " ".join(row["text"].split())[:60]
+        page = open_page(SW, row.rel_path, row.page)
+        first = " ".join(row.text.split())[:60]
         assert first in " ".join(page.text.split())
 
 
@@ -95,23 +95,23 @@ def test_a_table_is_retrievable_as_a_table(backends):
     # marks one is its rule line and not the passage's kind.
     emb, rr = backends
     rows = _rows(SW, "a table comparing the tradeoffs of architecture patterns", emb, rr, top_m=30)
-    assert any("|--" in r["text"] or "| --" in r["text"] for r in rows)
+    assert any("|--" in r.text or "| --" in r.text for r in rows)
 
 
 def test_served_rows_carry_citation_fields(backends):
     emb, rr = backends
     rows = _rows(SW, "What is the dependency inversion principle?", emb, rr)
     assert rows
-    assert all(r.get("rel_path") for r in rows)
-    assert all(isinstance(r.get("page"), int) for r in rows)
+    assert all(r.rel_path for r in rows)
+    assert all(isinstance(r.page, int) for r in rows)
 
 
 def test_refusal_separates_off_topic(backends):
     emb, rr = backends
     on = _rows(SW, "What is a bounded context in domain-driven design?", emb, rr)
     off = _rows(SW, "How do I bake sourdough bread with a ripe starter?", emb, rr)
-    on_top = max(r["rerank_score"] for r in on)
-    off_top = max(r["rerank_score"] for r in off)
+    on_top = max(r.rerank_score for r in on)
+    off_top = max(r.rerank_score for r in off)
     assert off_top < on_top  # the cross-encoder scores off-topic below on-topic
     # a floor set between the two refuses the off-topic query and keeps the on-topic one
     floor = (on_top + off_top) / 2
@@ -133,7 +133,7 @@ def test_reranker_does_real_work(backends):
         without = _rows(SW, q, emb, None, top_m=5)
         if with_rr and all("rerank_score" in r for r in with_rr):
             reranked_scored = True
-        if [r["id"] for r in with_rr] != [r["id"] for r in without]:
+        if [r.id for r in with_rr] != [r.id for r in without]:
             reordered = True
     assert reranked_scored  # the reranker annotates served rows with a score
     assert reordered        # and changes the order for at least one query
@@ -172,7 +172,7 @@ def test_prose_pack_serves_a_voice_through_the_user_template(backends, tmp_path)
 
     station, rain = ask("waiting for a late train"), ask("rain at the window")
     assert station.blocks[0].startswith("Write in this voice; do not copy it.\n\n[1] b.md\nShe walked")
-    assert rain.packs[0].rows[0]["rel_path"] == "a.md"
+    assert rain.packs[0].rows[0].rel_path == "a.md"
 
 
 _COMPRESS_Q = "Which stability pattern stops calling a service after it keeps failing?"
@@ -189,8 +189,8 @@ def _compress_rows(backends, query, floor):
     pruned = retrieve([SW], query, emit=new_emitter().emit, embedder=emb, reranker=rr,
                       compressor=comp, trace_path=PACKS / "last_trace.json", top_m=5,
                       compress_min_score=floor)
-    full_rows = {r["id"]: f"{r['section']}\n{r['text']}" for r in full.packs[0].rows}
-    comp_rows = {r["id"]: f"{r['section']}\n{r['text']}" for r in pruned.packs[0].rows}
+    full_rows = {r.id: f"{r.section}\n{r.text}" for r in full.packs[0].rows}
+    comp_rows = {r.id: f"{r.section}\n{r.text}" for r in pruned.packs[0].rows}
     return full_rows, comp_rows
 
 

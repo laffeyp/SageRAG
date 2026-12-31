@@ -16,7 +16,7 @@ from pathlib import Path
 import sqlite_vec
 
 from sagerag.exceptions import PageError
-from sagerag.packs.registry import pack_name
+from sagerag.packs.registry import PackInfo
 from sagerag.packs.schema import connect, create_schema
 
 
@@ -41,6 +41,9 @@ class _Item:
     figure: _FigureRec | None
     page: int | None = None  # page of the chunk's first char; None for a pageless source
     part: int | None = None  # numbered part, for a pageless source
+
+
+IMAGE_MARK = "<!-- image -->"  # what Docling writes where a picture was
 
 
 def book_title(rel_path: str) -> str:
@@ -146,12 +149,11 @@ def remove_source(pack_path, rel_path: str, emit) -> int:
     finally:
         conn.close()
     emit("SOURCE_REMOVED", rel_path=rel_path)
-    pack_json = pack_path.parent / "pack.json"
-    if pack_json.is_file():
-        meta = json.loads(pack_json.read_text(encoding="utf-8"))
-        meta["source_count"] = source_count
-        meta["chunk_count"] = chunk_count
-        pack_json.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    raw_path = pack_path.parent / "pack.json"
+    if raw_path.is_file():  # the counts alone change, so whatever else is there is kept
+        raw = json.loads(raw_path.read_text(encoding="utf-8"))
+        raw.update(source_count=source_count, chunk_count=chunk_count)
+        raw_path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
     return 0
 
 
@@ -207,9 +209,12 @@ def _find(docs: list[Document], asked: str) -> list[Document]:
     return same or [d for d in docs if want in key(d.rel_path)]
 
 
+PAGE_LIMIT = 5  # pages a client may open for each question: about 2,600 tokens, less than one full search
+
+
 def open_page(pack_dir, document: str, number: int) -> Page:
     """One page (or part) of a document, whole. Raises PageError when there is none."""
-    name = pack_name(pack_dir)
+    name = PackInfo.read(Path(pack_dir)).name
     docs = documents(pack_dir)
     found = _find(docs, document)
     if len(found) != 1:
@@ -242,48 +247,57 @@ def open_page(pack_dir, document: str, number: int) -> Page:
         ).fetchone()
     finally:
         conn.close()
-    text = row[0].replace("<!-- image -->", "").strip() if row else ""
+    text = row[0].replace(IMAGE_MARK, "").strip() if row else ""
     return Page(name, doc.rel_path, doc.unit, number, doc.last, text or f"(no text on this {doc.unit})")
 
 
-def _dense(conn, qvec, k):
+@dataclass(frozen=True)
+class Candidate:
+    """A passage's place in one ranked list, and the number that put it there: a distance
+    (less is nearer), a bm25 score (less is better), or a fused score (more is better)."""
+
+    id: int
+    rank: int
+    score: float
+
+
+@dataclass(frozen=True)
+class FoundPassage:
+    """A passage a search found, with what is needed to cite it."""
+
+    text: str
+    rel_path: str
+    page: int | None = None
+    part: int | None = None  # the numbered part, for a source without pages
+    section: str | None = None
+    title: str | None = None  # the title path it was indexed under
+    kind: str = "paragraph"
+    id: int = 0
+    score: float = 0.0
+    rerank_score: float | None = None
+
+
+def _dense(conn, qvec: list[float], k: int) -> list[Candidate]:
     rows = conn.execute(
         "SELECT rowid, distance FROM vec_chunks WHERE embedding MATCH ? ORDER BY distance LIMIT ?",
         (sqlite_vec.serialize_float32(qvec), k),
     ).fetchall()
-    return [{"id": r[0], "rank": i, "distance": r[1]} for i, r in enumerate(rows, 1)]
+    return [Candidate(rowid, rank, distance) for rank, (rowid, distance) in enumerate(rows, 1)]
 
 
-def _fetch(conn, fused):
+def _fetch(conn, fused: list[Candidate]) -> list[FoundPassage]:
     if not fused:
         return []
-    ids = [f["id"] for f in fused]
-    marks = ",".join("?" * len(ids))
+    marks = ",".join("?" * len(fused))
     # A pack built before schema 3 has neither column; it is searched without them.
     has = {r[1] for r in conn.execute("PRAGMA table_info(chunks)")}
     title, part = (c if c in has else "NULL" for c in ("title", "part"))
     found = {
-        r[0]: r
-        for r in conn.execute(
-            f"SELECT c.id, c.text, c.section, c.kind, s.rel_path, c.page, {title}, {part} FROM chunks c "
+        row[0]: row[1:]
+        for row in conn.execute(
+            f"SELECT c.id, c.text, s.rel_path, c.page, {part}, c.section, {title}, c.kind FROM chunks c "
             f"JOIN sources s ON c.source_id = s.id WHERE c.id IN ({marks})",
-            ids,
+            [c.id for c in fused],
         )
     }
-    out = []
-    for f in fused:
-        cid, text, section, kind, rel_path, page, title, part = found[f["id"]]
-        out.append(
-            {
-                "id": cid,
-                "text": text,
-                "section": section,
-                "kind": kind,
-                "rel_path": rel_path,
-                "page": page,
-                "title": title,
-                "part": part,
-                "score": f["score"],
-            }
-        )
-    return out
+    return [FoundPassage(*found[c.id], id=c.id, score=c.score) for c in fused]

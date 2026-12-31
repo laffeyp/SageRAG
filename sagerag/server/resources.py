@@ -40,7 +40,7 @@ def handle_read_resource(state: ServerState, uri: str) -> str:
     return json.dumps(
         {
             "pack": name,
-            "note": built[name].get("label"),
+            "note": built[name].label,
             "documents": [{"document": d.rel_path, "title": d.title, f"{d.unit}s": d.last} for d in docs],
         },
         indent=2,

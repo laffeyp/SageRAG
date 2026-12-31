@@ -13,6 +13,8 @@ import re
 from importlib.resources import files
 from pathlib import Path
 
+from sagerag.packs.store import FoundPassage
+
 BLOCK_KIND = "CONTEXT"
 PASSAGES_MARKER = "{{passages}}"
 PACK_MARKER = "{{pack}}"
@@ -37,25 +39,23 @@ def load_template(path=None) -> str:
     return template
 
 
-def _provenance(row: dict) -> str:
-    section = row.get("section")
-    page = row.get("page")
-    cite = row["rel_path"]
-    if page is not None:
-        cite += f" p.{page}"
-    elif row.get("part") is not None:
-        cite += f" part {row['part']}"
-    return f"{cite} > {section}" if section else cite
+def _provenance(passage: FoundPassage) -> str:
+    cite = passage.rel_path
+    if passage.page is not None:
+        cite += f" p.{passage.page}"
+    elif passage.part is not None:
+        cite += f" part {passage.part}"
+    return f"{cite} > {passage.section}" if passage.section else cite
 
 
-def fill_template(passages, template: str, *, pack_name: str = "") -> str:
-    """Return `template` with one pack's passages (rows in served order) in place.
+def fill_template(passages: list[FoundPassage], template: str, *, pack_name: str = "") -> str:
+    """Return `template` with one pack's passages (best first) in place.
 
     Both markers are replaced in one pass, so marker text inside a passage is
     left as the source wrote it.
     """
     if PASSAGES_MARKER not in template:
         raise ValueError(f"template has no {PASSAGES_MARKER} marker")
-    text = "\n\n".join(f"[{n}] {_provenance(row)}\n{row['text']}" for n, row in enumerate(passages, 1)) or NO_RESULT
+    text = "\n\n".join(f"[{n}] {_provenance(row)}\n{row.text}" for n, row in enumerate(passages, 1)) or NO_RESULT
     values = {PASSAGES_MARKER: text, PACK_MARKER: pack_name}
     return _MARKERS.sub(lambda m: values[m.group()], template)

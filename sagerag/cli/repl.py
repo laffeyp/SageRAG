@@ -8,8 +8,8 @@ from pathlib import Path
 from sagerag.cli import display
 from sagerag.cli.commands import (
     ADD_HINT,
-    DEFAULT_TOP,
     SEARCH_PARTS,
+    TOP,
     _load_compressor,
     _load_search,
     _open,
@@ -17,7 +17,8 @@ from sagerag.cli.commands import (
     _show,
     _start_search,
 )
-from sagerag.packs.registry import _read_registry, pack_dir
+from sagerag.packs.registry import pack_dir, read_registry
+from sagerag.packs.store import FoundPassage
 from sagerag.retrieval.presentation import load_template
 from sagerag.signals import dump_jsonl, new_emitter
 
@@ -58,7 +59,7 @@ def _cmd_repl(args) -> int:
         import readline  # noqa: F401 -- binds arrow-key history and line editing to input()
     except ImportError:
         pass
-    registry = _read_registry()
+    registry = read_registry()
 
     def built_dir(name):
         if name not in registry:
@@ -81,7 +82,7 @@ def _cmd_repl(args) -> int:
     search = _SearchInBackground()
     from sagerag.retrieval.search import retrieve
 
-    top_m = getattr(args, "top", None) or DEFAULT_TOP
+    top_m = getattr(args, "top", None) or TOP
     compress = getattr(args, "compress", None)
     max_sentences = args.sentences if getattr(args, "sentences", None) else None
     compressor = None
@@ -94,7 +95,8 @@ def _cmd_repl(args) -> int:
             compress = None
 
     em = new_emitter()
-    rows: list[dict] = []  # the passages last shown
+    rows: list[FoundPassage] = []  # the passages last shown
+    found_in = None  # and the pack they are from
     page = None  # the page last opened, and the pack it is in
 
     def hints(console=None):
@@ -161,7 +163,7 @@ def _cmd_repl(args) -> int:
             elif cmd == "open":
                 if arg1 and arg1.isdigit() and 1 <= int(arg1) <= len(rows):
                     row = rows[int(arg1) - 1]
-                    opened = _open(em.emit, found_in, row["rel_path"], row["page"] or row["part"] or 1, args)
+                    opened = _open(em.emit, found_in, row.rel_path, row.page or row.part or 1, args)
                     page = (found_in, opened) if opened else page
                 else:
                     print(f"  usage: :open <n>, 1 to {len(rows)}" if rows else "  ask a question first, then :open <n>")

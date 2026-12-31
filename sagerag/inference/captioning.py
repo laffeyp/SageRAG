@@ -12,7 +12,8 @@ import os
 import urllib.request
 from typing import Protocol
 
-DEFAULT_OLLAMA_URL = "http://localhost:11434"
+from sagerag.inference.embedding import DEFAULT_OLLAMA_URL
+
 DEFAULT_VLM = "qwen2.5vl:7b"
 DEFAULT_CAPTION_TIMEOUT = 90.0
 INSTRUCTION = (

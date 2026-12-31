@@ -96,8 +96,8 @@ def test_retrieve_compresses_when_floor_and_compressor_set(tmp_path):
                    trace_path=tmp_path / "a.json")
     on = retrieve([pack_dir], "the answer", emit=new_emitter().emit, embedder=emb,
                   compressor=StubCompressor(), compress_min_score=0.5, trace_path=tmp_path / "b.json")
-    off_text = off.packs[0].rows[0]["text"]
-    on_text = on.packs[0].rows[0]["text"]
+    off_text = off.packs[0].rows[0].text
+    on_text = on.packs[0].rows[0].text
     assert "Drop this opening line." in off_text  # uncompressed keeps the whole chunk
     assert "Keep this answer sentence." in on_text
     assert "Drop this opening line." not in on_text  # the compressor pruned the off-query sentences
@@ -111,4 +111,4 @@ def test_retrieve_does_not_compress_without_a_compressor(tmp_path):
     emb = StubEmbedder()
     res = retrieve([pack_dir], "the answer", emit=new_emitter().emit, embedder=emb,
                    compress_min_score=0.5, trace_path=tmp_path / "c.json")
-    assert "Drop this opening line." in res.packs[0].rows[0]["text"]
+    assert "Drop this opening line." in res.packs[0].rows[0].text

@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+from sagerag.packs.registry import DENSE_K, KEYWORD_K, RRF_K
 from sagerag.retrieval.search import retrieve
 from sagerag.signals import new_emitter
 
@@ -17,7 +18,7 @@ def _phrase_rank(rows, phrase: str):
     """1-based rank of the first retrieved chunk containing the answer phrase, or None."""
     pl = phrase.lower()
     for i, r in enumerate(rows, 1):
-        if pl in (r.get("text") or "").lower():
+        if pl in r.text.lower():
             return i
     return None
 
@@ -34,7 +35,7 @@ def _doc_rank(rows, answer_doc):
 
     want = os.path.basename(answer_doc)
     for i, r in enumerate(rows, 1):
-        if os.path.basename(r.get("rel_path") or "") == want:
+        if os.path.basename(r.rel_path) == want:
             return i
     return None
 
@@ -65,7 +66,16 @@ def _rows_for(pack_dir, query, embedder, reranker, dense_k, keyword_k, rrf_k, re
 
 
 def score(
-    pack_dir, questions, *, embedder, reranker=None, dense_k=30, keyword_k=30, rrf_k=60, rerank_k=30, top_m=10
+    pack_dir,
+    questions,
+    *,
+    embedder,
+    reranker=None,
+    dense_k=DENSE_K,
+    keyword_k=KEYWORD_K,
+    rrf_k=RRF_K,
+    rerank_k=30,
+    top_m=10,
 ) -> dict:
     """Score `questions` (each {question, answer_phrase, in_corpus}) against the pack.
 
@@ -83,14 +93,14 @@ def score(
         ranks.append(rank)
         doc_ranks.append(_doc_rank(rows, q.get("answer_doc")))
         if rank is not None:  # the score of the actual answer passage
-            s = rows[rank - 1].get("rerank_score")
+            s = rows[rank - 1].rerank_score
             if s is not None:
                 in_scores.append(float(s))
 
     out_scores = []
     for q in out_corpus:
         rows = _rows_for(pack_dir, q["question"], embedder, reranker, dense_k, keyword_k, rrf_k, rerank_k, top_m)
-        tops = [r.get("rerank_score") for r in rows if r.get("rerank_score") is not None]
+        tops = [r.rerank_score for r in rows if r.rerank_score is not None]
         if tops:
             out_scores.append(float(max(tops)))
 

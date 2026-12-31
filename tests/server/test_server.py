@@ -97,9 +97,9 @@ def test_a_long_shelf_is_cut_short_in_the_description(kn, monkeypatch):
     assert "Holds: a; b; and 2 more" in _list(_server(kn)[2]).tools[0].description
 
 
-def test_the_command_line_and_the_server_agree_on_the_page_limit():
-    from sagerag.cli.parser import DEFAULT_PAGES
-    assert DEFAULT_PAGES == PAGE_LIMIT
+def test_the_help_gives_the_page_limit_the_server_keeps():
+    from sagerag.cli.parser import HELP
+    assert f"0 for none\n                             (default {PAGE_LIMIT})" in HELP
 
 
 def test_pack_count_counts_built_packs(kn):

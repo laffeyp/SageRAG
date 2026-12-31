@@ -16,7 +16,7 @@ from mcp.server import Server
 from mcp.server.lowlevel.helper_types import ReadResourceContents
 from mcp.server.stdio import stdio_server
 
-from sagerag.packs.registry import REGISTRY_FILE
+from sagerag.packs.registry import REGISTRY_FILE, TOP
 from sagerag.server.resources import (
     handle_get_prompt,
     handle_list_prompts,
@@ -85,7 +85,7 @@ async def serve(
     compress_min_score=None,
     template=None,
     max_sentences=None,
-    top_m=8,
+    top_m=TOP,
     page_limit=PAGE_LIMIT,
 ) -> None:
     em = new_emitter(max_buffer=500)  # long-lived process: bound the buffer

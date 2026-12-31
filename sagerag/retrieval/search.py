@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from sagerag.inference.embedding import _embedder_for
+from sagerag.inference.embedding import embedder_for
 from sagerag.inference.pruning import cap_sentences
-from sagerag.packs.registry import _built
+from sagerag.packs.registry import DENSE_K, KEYWORD_K, RRF_K, TOP, PackInfo, is_built
 from sagerag.packs.schema import connect
-from sagerag.packs.store import _dense, _fetch
+from sagerag.packs.store import FoundPassage, _dense, _fetch
 from sagerag.retrieval.candidates import _fuse, _keyword
 from sagerag.retrieval.presentation import BLOCK_KIND, fill_template, load_template
 
@@ -25,7 +25,7 @@ from sagerag.retrieval.presentation import BLOCK_KIND, fill_template, load_templ
 class PackResult:
     pack_name: str
     block_kind: str
-    rows: list[dict] = field(default_factory=list)  # fused order; each row carries `score`
+    rows: list[FoundPassage] = field(default_factory=list)  # best first
 
 
 @dataclass
@@ -46,17 +46,17 @@ def retrieve(
     max_sentences=None,
     template=None,
     trace_path="last_trace.json",
-    dense_k=30,
-    keyword_k=30,
-    rrf_k=60,
+    dense_k=DENSE_K,
+    keyword_k=KEYWORD_K,
+    rrf_k=RRF_K,
     rerank_k=30,
     rerank_min_score=None,
     compress_min_score=None,
-    top_m=8,
+    top_m=TOP,
 ) -> RetrieveResult:
     """Search each pack by the query and return one filled template per pack.
 
-    `template` is template text (see blocks.load_template); None means the
+    `template` is template text (see presentation.load_template); None means the
     default commentary template.
     """
     if template is None:
@@ -67,25 +67,23 @@ def retrieve(
     names = []
     for d in dirs:
         name = d.name
-        if _built(d):
+        if is_built(d):
             try:
-                name = json.loads((d / "pack.json").read_text(encoding="utf-8")).get("name", name)
+                name = PackInfo.read(d).name
             except (OSError, ValueError):
                 pass
         names.append(name)
     emit("QUERY_RECEIVED", query_chars=len(query), packs=names)
 
     trace = {"query": query, "packs": []}
-    built = [d for d in dirs if _built(d)]
+    built = [d for d in dirs if is_built(d)]
 
     for d in built:
-        meta = json.loads((d / "pack.json").read_text(encoding="utf-8"))
-        pack_name = meta.get("name", d.name)
-        emb_meta = meta.get("embedding", {})
-        pack_dim = emb_meta.get("dim")
-        model = getattr(embedder, "model", None) or emb_meta.get("model", "")
+        info = PackInfo.read(d)
+        pack_name, pack_dim = info.name, info.embedding_dim
+        model = getattr(embedder, "model", None) or info.embedding_model
         try:
-            emb = embedder if embedder is not None else _embedder_for(meta)
+            emb = embedder if embedder is not None else embedder_for(info.embedding_adapter, info.embedding_model)
             model = emb.model
             # embed_query applies the model's query prompt (asymmetric retrieval).
             # An embedder without it (a minimal stub) embeds the query like a
@@ -106,7 +104,7 @@ def retrieve(
             emit("DENSE_RANKED", pack_name=pack_name, candidate_count=len(dense))
             keyword = _keyword(conn, query, keyword_k)
             emit("KEYWORD_RANKED", pack_name=pack_name, candidate_count=len(keyword))
-            fused_all = _fuse(dense, keyword, rrf_k, len(dense) + len(keyword))
+            fused_all = _fuse(dense, keyword, rrf_k)
             # With a reranker, fetch a wider candidate pool (rerank_k) and let the
             # cross-encoder pick the final top_m; without one, RRF's top_m stands.
             cut = rerank_k if reranker is not None else top_m
@@ -115,10 +113,10 @@ def retrieve(
             rows = _fetch(conn, fused)
             if reranker is not None and rows:
                 # The reranker reads what was indexed: the title path, then the passage.
-                scores = reranker(query, [f"{r['title']}\n{r['text']}" if r["title"] else r["text"] for r in rows])
+                scores = reranker(query, [f"{r.title}\n{r.text}" if r.title else r.text for r in rows])
                 ranked = sorted(zip(scores, rows), key=lambda sr: -sr[0])
                 kept = [
-                    {**r, "rerank_score": float(s)}
+                    replace(r, rerank_score=float(s))
                     for s, r in ranked
                     if rerank_min_score is None or s >= rerank_min_score
                 ]
@@ -133,14 +131,12 @@ def retrieve(
         # floor is set and a compressor is loaded. It never falls back to the
         # plain reranker, which scores query-echo and drops answers.
         if compress_min_score is not None and compressor is not None:
-            rows = [
-                {**r, "text": compressor.prune(query, r["text"], compress_min_score, title=r["title"])} for r in rows
-            ]
+            rows = [replace(r, text=compressor.prune(query, r.text, compress_min_score, title=r.title)) for r in rows]
 
         # A plain length cap: keep each passage's N most relevant sentences. Works
         # on any text, prose included, since it ranks by relevance, not answer-support.
         if max_sentences is not None and reranker is not None:
-            rows = [{**r, "text": cap_sentences(reranker, query, r["text"], max_sentences)} for r in rows]
+            rows = [replace(r, text=cap_sentences(reranker, query, r.text, max_sentences)) for r in rows]
 
         text = fill_template(rows, template, pack_name=pack_name)
         emit(
@@ -154,10 +150,10 @@ def retrieve(
         trace["packs"].append(
             {
                 "pack_name": pack_name,
-                "dense": dense,
-                "keyword": keyword,
-                "fused": fused,
-                "returned": [r["id"] for r in rows],
+                "dense": [{"id": c.id, "rank": c.rank, "distance": c.score} for c in dense],
+                "keyword": [{"id": c.id, "rank": c.rank, "bm25": c.score} for c in keyword],
+                "fused": [{"id": c.id, "score": c.score} for c in fused],
+                "returned": [r.id for r in rows],
             }
         )
 
