@@ -10,3 +10,6 @@ select = [
   "SLF001", "RUF012", "ANN", "B006", "N801", "N802", "N806", "PLW0603", "E722", "BLE001",
   "S110", "B904", "SIM115", "RUF006", "ASYNC210", "ASYNC230", "ASYNC251", "PLR0913",
 ]
+
+[lint.pylint]
+max-args = 6

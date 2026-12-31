@@ -103,24 +103,7 @@ sagerag/
 
 ### 2.4 The main functions
 
-```python
-def build_pack(source: Path, pack: Path, settings: BuildSettings,
-               embedder: Embedder, emit: Emit, *, captioner: Captioner | None = None) -> BuildResult: ...
-
-def retrieve(packs: Sequence[Path], query: str, settings: SearchSettings,
-             models: SearchModels, emit: Emit) -> RetrieveResult: ...
-
-class PackStore:
-    def save(self, document: IndexedDocument) -> None: ...
-    def remove(self, rel_path: str) -> None: ...
-    def nearest(self, vector: Sequence[float], limit: int) -> list[Candidate]: ...
-    def matching(self, terms: str, limit: int) -> list[Candidate]: ...
-    def passages(self, ids: Sequence[int]) -> list[StoredPassage]: ...
-    def documents(self) -> list[Document]: ...
-    def page(self, rel_path: str, number: int) -> Page: ...
-```
-
-The target of pass 1 is a table of every present name and the file it goes to. The skeleton, every public name with its signature, is the target of pass 3 and is written when pass 2 has settled the types.
+In `SKELETON-2026-12-31-pass-3.md`, beside this file.
 
 ## 3. What does not change
 
@@ -170,6 +153,8 @@ The least tested code is `reranking` 46%, `extraction` 69%, `compression` 72%, `
 | **2. Data** | One type for a passage as it is ingested, one as it is stored and found. Types for `pack.json`, a registry entry and the settings. Each default in one place | No dictionary with known fields crosses a module; the text search for old forms finds none |
 | **3. Classes and functions** | SQL into `PackStore`. `build_pack` and `retrieve` become short functions that name their steps. The REPL's commands become a table. Broad `except` narrowed or given its reason | Public signatures match the skeleton; ruff and mypy are clean |
 | **4. Removal** | Old names left while callers moved. `prune_text`, which only tests call | No old name is left |
+
+From pass 3 the work is divided (2026-12-31): a supervisor writes the skeleton and the cards, checks the result and keeps the record; builders carry out the cards, each in a copy of the repository.
 
 Each card changes one thing, names its refactoring, and is one commit. Modules that import nothing of ours go first. After each: the quick tests, ruff and mypy on the files it touched, and the saved outputs. After each pass: the real-pack tests, the whole-book tests, and the 201 questions, whose scores must be equal.
 
