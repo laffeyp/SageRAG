@@ -17,6 +17,9 @@ from sagerag.document import Extractor, ExtractResult
 from sagerag.exceptions import NoExtractor
 from sagerag.ingestion.reader import default_extractor
 
+MEMORY_PAGE_SIZE = "SC_PAGE_SIZE"
+MEMORY_PAGES = "SC_PHYS_PAGES"
+
 WORKER_MEMORY = 24 * 2**30  # for each worker reading a book: one of 1,100 to 1,300 pages takes 17 to 20 GB
 
 
@@ -85,7 +88,7 @@ def _worker_count() -> int:
     """How many books to read at once: one for each WORKER_MEMORY of this machine's memory,
     and no more than it has processors."""
     try:
-        memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        memory = os.sysconf(MEMORY_PAGE_SIZE) * os.sysconf(MEMORY_PAGES)
     except (ValueError, OSError, AttributeError):
         memory = 0  # not known here, so one at a time
     return max(1, min(os.cpu_count() or 1, memory // WORKER_MEMORY))

@@ -14,6 +14,15 @@ from typing import Any, Iterable, Union
 from sagerag.document import ENCODING
 from sagerag.vendor.sdd import Signal, SignalEmitter, SignalVocabulary
 
+TAGS = "tags"
+CATEGORY = "category"
+PAYLOAD = "payload"
+OPTIONAL_PAYLOAD = "optional_payload"
+NOTE = "note"
+WRITE = "w"
+NAME = "name"
+VOCABULARY_PACKAGE = "sagerag.vocab"
+
 DEFAULT_VOCABULARY_PATH = "signals/0.7.json"
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -73,7 +82,7 @@ class StrictSignalVocabulary(SignalVocabulary):
     def validate(self, tag: str, payload: dict) -> None:
         super().validate(tag, payload)
         spec = self._schema[tag]
-        allowed = set(spec.get("payload", [])) | set(spec.get("optional_payload", []))
+        allowed = set(spec.get(PAYLOAD, [])) | set(spec.get(OPTIONAL_PAYLOAD, []))
         extras = sorted(f for f in payload if f not in allowed)
         if extras:
             raise ValueError(f"Signal '{tag}' has payload fields not in its vocabulary entry: {extras}")
@@ -91,19 +100,19 @@ def _resolve(path: Union[str, Path]) -> Path:
     # Installed outside the repo: load the locked vocabulary shipped as package data.
     from importlib.resources import files
 
-    return Path(str(files("sagerag.vocab") / Path(path).name))
+    return Path(str(files(VOCABULARY_PACKAGE) / Path(path).name))
 
 
 def load_vocabulary(path: Union[str, Path] = DEFAULT_VOCABULARY_PATH) -> StrictSignalVocabulary:
     """Load a locked vocabulary JSON file into a strict SignalVocabulary."""
     raw = json.loads(_resolve(path).read_text(encoding=ENCODING))
     schema: dict[str, dict] = {}
-    for tag in raw["tags"]:
-        schema[tag["name"]] = {
-            "category": tag["category"],
-            "payload": list(tag.get("payload", [])),
-            "optional_payload": list(tag.get("optional_payload", [])),
-            "note": tag.get("note", ""),
+    for tag in raw[TAGS]:
+        schema[tag[NAME]] = {
+            CATEGORY: tag[CATEGORY],
+            PAYLOAD: list(tag.get(PAYLOAD, [])),
+            OPTIONAL_PAYLOAD: list(tag.get(OPTIONAL_PAYLOAD, [])),
+            NOTE: tag.get(NOTE, ""),
         }
     return StrictSignalVocabulary(schema)
 
@@ -133,7 +142,7 @@ def _signals(source: SignalSource) -> list[Signal]:
 
 def dump_jsonl(emitter: SignalEmitter, path: Union[str, Path]) -> None:
     """Write the emitter's current snapshot to `path`, one JSON object per line."""
-    with open(path, "w", encoding=ENCODING) as fh:
+    with open(path, WRITE, encoding=ENCODING) as fh:
         for sig in emitter.snapshot():
             fh.write(json.dumps(sig.to_dict()) + "\n")
 

@@ -15,6 +15,20 @@ from pathlib import Path
 
 from sagerag.document import ENCODING
 
+PACKS_KEY = "packs"
+READ_BYTES = "rb"
+PARTIAL_SUFFIX = ".part"
+WRITE_BYTES = "wb"
+DOCUMENTS = "documents"
+USER_AGENT = "User-Agent"
+SHA256 = "sha256"
+SOURCE = "source"
+KIND = "kind"
+LOCAL_KIND = "local"
+URL_KIND = "url"
+PATH = "path"
+REASON = "reason"
+
 CORPORA_FOLDER = "corpora"
 MANIFEST = "corpus.json"
 _USER_AGENT = "sagerag-corpus-fetch"  # generic; never carries the user's identity
@@ -24,14 +38,14 @@ _CHUNK = 1 << 16
 def load_manifest(path: Path) -> dict:
     """Load and minimally validate corpus.json."""
     data = json.loads(Path(path).read_text(encoding=ENCODING))
-    if "packs" not in data or not isinstance(data["packs"], dict):
+    if PACKS_KEY not in data or not isinstance(data[PACKS_KEY], dict):
         raise ValueError(f"{path}: manifest has no 'packs' object")
     return data
 
 
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
-    with Path(path).open("rb") as f:
+    with Path(path).open(READ_BYTES) as f:
         for block in iter(lambda: f.read(_CHUNK), b""):
             h.update(block)
     return h.hexdigest()
@@ -40,9 +54,9 @@ def sha256_file(path: Path) -> str:
 def _download(url: str, dest: Path) -> None:
     """Stream `url` to `dest` (atomic via a .part temp), following redirects."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
-    with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
+    tmp = dest.with_suffix(dest.suffix + PARTIAL_SUFFIX)
+    req = urllib.request.Request(url, headers={USER_AGENT: _USER_AGENT})
+    with urllib.request.urlopen(req, timeout=120) as resp, tmp.open(WRITE_BYTES) as out:
         for block in iter(lambda: resp.read(_CHUNK), b""):
             out.write(block)
     tmp.replace(dest)
@@ -74,36 +88,36 @@ def fetch_corpus(manifest: dict, corpora_dir: Path, report=lambda s: None) -> Fe
     """
     corpora_dir = Path(corpora_dir)
     res = FetchResult()
-    for pack_name, pack in manifest["packs"].items():
-        for doc in pack.get("documents", []):
-            ref = f"{pack_name}/{doc['path']}"
-            dest = corpora_dir / pack_name / doc["path"]
-            want = doc["sha256"]
-            source = doc.get("source", {})
-            kind = source.get("kind")
+    for pack_name, pack in manifest[PACKS_KEY].items():
+        for doc in pack.get(DOCUMENTS, []):
+            ref = f"{pack_name}/{doc[PATH]}"
+            dest = corpora_dir / pack_name / doc[PATH]
+            want = doc[SHA256]
+            source = doc.get(SOURCE, {})
+            kind = source.get(KIND)
 
             if dest.exists() and sha256_file(dest) == want:
                 res.present.append(ref)
                 report(f"present  {ref}")
                 continue
 
-            if kind == "local":
+            if kind == LOCAL_KIND:
                 if dest.exists():
                     res.mismatch.append(ref)
                     report(f"MISMATCH {ref} (local copy; sha256 differs from manifest)")
                 else:
                     res.missing_local.append(ref)
-                    report(f"MISSING  {ref} (local source: {source.get('reason', 'no url')}; provide it by hand)")
+                    report(f"MISSING  {ref} (local source: {source.get(REASON, 'no url')}; provide it by hand)")
                 continue
 
-            if kind != "url":
+            if kind != URL_KIND:
                 res.failed.append((ref, f"unknown source kind {kind!r}"))
                 report(f"FAILED   {ref} (unknown source kind {kind!r})")
                 continue
 
             try:
-                report(f"fetching {ref} <- {source['url']}")
-                _download(source["url"], dest)
+                report(f"fetching {ref} <- {source[URL_KIND]}")
+                _download(source[URL_KIND], dest)
             except Exception as exc:  # network / IO / HTTP
                 res.failed.append((ref, str(exc)))
                 report(f"FAILED   {ref} ({exc})")

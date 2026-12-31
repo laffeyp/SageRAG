@@ -52,6 +52,9 @@ from sagerag.packs.store import (
 )
 from sagerag.signals import VOCAB_VERSION, Tag
 
+LABEL = "label"
+UTC_TIME = "%Y-%m-%dT%H:%M:%SZ"
+
 BATCH_SIZE = 64
 
 
@@ -115,7 +118,7 @@ def build_pack(
     figures_dir = pack_path.parent / FIGURES_FOLDER
     figure_n = 0
 
-    emit(Tag.BUILD_STARTED, pack_name=pack_name, vocab_version=VOCAB_VERSION, **({"label": label} if label else {}))
+    emit(Tag.BUILD_STARTED, pack_name=pack_name, vocab_version=VOCAB_VERSION, **({LABEL: label} if label else {}))
 
     def complete(built, unchanged, removed, skipped, chunk_count, exit_code) -> int:
         emit(
@@ -380,7 +383,7 @@ def build_pack(
         label=label,
         captions=captions,
         structure=structure,
-        built_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        built_at=datetime.now(timezone.utc).strftime(UTC_TIME),
         source_count=total_sources,
         chunk_count=total_chunks,
     ).write(pack_path.parent)

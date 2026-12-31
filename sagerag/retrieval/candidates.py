@@ -6,6 +6,8 @@ import re
 
 from sagerag.packs.store import Candidate
 
+ANY_OF = " OR "
+
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 # Common English words carry no retrieval signal; ORing them into the FTS match
 # pulls in any chunk that happens to share one, which RRF then floats. Dropped
@@ -34,7 +36,7 @@ def fts_query(query: str) -> str:
     toks = _TOKEN_RE.findall(query)
     content = [t for t in toks if t.lower() not in _STOPWORDS]
     use = content or toks
-    return " OR ".join(f'"{t}"' for t in use)
+    return ANY_OF.join(f'"{t}"' for t in use)
 
 
 def _keyword(conn, query: str, k: int) -> list[Candidate]:

@@ -8,6 +8,8 @@ from pathlib import Path
 from sagerag.document import ExtractResult, Figure, Passage, PassageKind
 from sagerag.signals import Tag
 
+ANY_PNG = "*.png"
+
 CAPTIONS_OFF = "captions_off"
 NO_IMAGE = "no_image"
 
@@ -59,5 +61,5 @@ def _max_figure_number(figures_dir: Path) -> int:
     """Highest N among figures/<N>.png, so new figures never overwrite a kept one."""
     if not figures_dir.is_dir():
         return 0
-    nums = [int(p.stem) for p in figures_dir.glob("*.png") if p.stem.isdigit()]
+    nums = [int(p.stem) for p in figures_dir.glob(ANY_PNG) if p.stem.isdigit()]
     return max(nums) if nums else 0

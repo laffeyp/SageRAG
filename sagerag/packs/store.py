@@ -22,6 +22,12 @@ from sagerag.packs.registry import PACK_DB, PACK_JSON, PackInfo
 from sagerag.packs.schema import MetaKey, connect, create_schema
 from sagerag.signals import Tag
 
+NO_PAGES_COLUMN = "0"
+NOT_LETTERS = "[\\W_]+"
+NO_COLUMN = "NULL"
+TITLE_COLUMN = "title"
+PART_COLUMN = "part"
+
 IMAGE_MARK = "<!-- image -->"  # what Docling writes where a picture was
 
 
@@ -53,7 +59,9 @@ def _new_pack(path: Path, dim: int, recipe: str):
     path.unlink(missing_ok=True)
     conn = connect(path)
     create_schema(conn, dim=dim)
-    conn.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", [(MetaKey.RECIPE, recipe), (MetaKey.EMBEDDING_DIM, str(dim))])
+    conn.executemany(
+        "INSERT INTO meta (key, value) VALUES (?, ?)", [(MetaKey.RECIPE, recipe), (MetaKey.EMBEDDING_DIM, str(dim))]
+    )
     conn.commit()
     return conn
 
@@ -170,7 +178,7 @@ def _has_pages(conn) -> bool:
 def documents(pack_dir) -> list[Document]:
     conn = connect(Path(pack_dir) / PACK_DB)
     try:
-        last = "(SELECT MAX(number) FROM pages p WHERE p.source_id = s.id)" if _has_pages(conn) else "0"
+        last = "(SELECT MAX(number) FROM pages p WHERE p.source_id = s.id)" if _has_pages(conn) else NO_PAGES_COLUMN
         rows = conn.execute(
             f"SELECT s.rel_path, {last}, EXISTS(SELECT 1 FROM chunks c WHERE c.source_id = s.id "
             "AND c.page IS NOT NULL) FROM sources s ORDER BY s.rel_path"
@@ -188,7 +196,7 @@ def _find(docs: list[Document], asked: str) -> list[Document]:
         return exact
 
     def key(s: str) -> str:
-        return re.sub(r"[\W_]+", "", s.casefold())
+        return re.sub(NOT_LETTERS, "", s.casefold())
 
     want = key(asked)
     if not want:
@@ -282,7 +290,7 @@ def _fetch(conn, fused: list[Candidate]) -> list[FoundPassage]:
     marks = ",".join("?" * len(fused))
     # A pack built before schema 3 has neither column; it is searched without them.
     has = {r[1] for r in conn.execute("PRAGMA table_info(chunks)")}
-    title, part = (c if c in has else "NULL" for c in ("title", "part"))
+    title, part = (c if c in has else NO_COLUMN for c in (TITLE_COLUMN, PART_COLUMN))
     found = {
         row[0]: row[1:]
         for row in conn.execute(

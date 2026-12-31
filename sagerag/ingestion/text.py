@@ -7,6 +7,8 @@ from pathlib import Path
 
 from sagerag.document import ENCODING, Engine, ExtractResult
 
+PARAGRAPH_BREAK = "\\n\\s*\\n"
+
 
 class TextExtractor:
     engine = Engine.TEXT
@@ -24,7 +26,7 @@ def split_parts(text: str) -> list[tuple[int, int, str]]:
     while start < len(text):
         end = len(text)
         if end - start > PART_CHARS * 1.5:
-            near = [m.end() for m in re.finditer(r"\n\s*\n", text[start : start + PART_CHARS * 2])]
+            near = [m.end() for m in re.finditer(PARAGRAPH_BREAK, text[start : start + PART_CHARS * 2])]
             end = start + (min(near, key=lambda e: abs(e - PART_CHARS)) if near else PART_CHARS)
         parts.append((len(parts) + 1, start, text[start:end]))
         start = end

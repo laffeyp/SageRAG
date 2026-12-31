@@ -13,6 +13,8 @@ from sagerag.document import DOCLING_SUFFIXES, PDF_SUFFIX, TEXT_SUFFIXES
 from sagerag.ingestion.pdf import _pdf_needs_ocr, pdf_outline
 from sagerag.ingestion.titles import index_pages
 
+NOT_LETTERS = "[\\W_]+"
+
 
 @dataclass
 class Report:
@@ -29,7 +31,7 @@ _NUMBER = re.compile(r"^(?:(?:chapter|part|appendix)\s+\w+|\d+(?:\.\d+)*)[\s.:â€
 
 
 def _key(text: str) -> str:
-    return re.sub(r"[\W_]+", "", text.casefold())
+    return re.sub(NOT_LETTERS, "", text.casefold())
 
 
 def _on(title: str, page_text: str) -> bool:

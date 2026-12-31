@@ -15,6 +15,13 @@ from typing import Protocol
 
 from sagerag.document import ENCODING
 
+POST = "POST"
+OFFSET_MAPPING = "offset_mapping"
+MODEL = "model"
+INPUT = "input"
+INPUT_IDS = "input_ids"
+EMBEDDINGS = "embeddings"
+
 DEFAULT_MODEL = "Qwen/Qwen3-Embedding-0.6B"
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
 OLLAMA_URL_VARIABLE = "OLLAMA_BASE_URL"
@@ -65,7 +72,7 @@ def ollama_url(given: str | None) -> str:
 def ask_ollama(base_url: str, route: str, body: dict, timeout: float) -> dict:
     """One request to a running Ollama. An HTTP or connection error is the caller's."""
     request = urllib.request.Request(
-        base_url + route, data=json.dumps(body).encode(ENCODING), headers=JSON_HEADERS, method="POST"
+        base_url + route, data=json.dumps(body).encode(ENCODING), headers=JSON_HEADERS, method=POST
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode(ENCODING))
@@ -80,8 +87,8 @@ class OllamaEmbedder(Embedder):
         self.timeout = timeout
 
     def __call__(self, texts: list[str]) -> list[list[float]]:
-        data = ask_ollama(self.base_url, EMBED_ROUTE, {"model": self.model, "input": list(texts)}, self.timeout)
-        return [[float(x) for x in vec] for vec in data["embeddings"]]
+        data = ask_ollama(self.base_url, EMBED_ROUTE, {MODEL: self.model, INPUT: list(texts)}, self.timeout)
+        return [[float(x) for x in vec] for vec in data[EMBEDDINGS]]
 
 
 class SentenceTransformerEmbedder(Embedder):
@@ -108,7 +115,7 @@ class SentenceTransformerEmbedder(Embedder):
         prompt = QUERY_PROMPT if QUERY_PROMPT in self._st.prompts else None
         return self._st.encode([text], prompt_name=prompt, convert_to_numpy=True)[0].tolist()
 
-    def chunk_tokenizer(self) -> "_SentenceTransformerChunkTokenizer":
+    def chunk_tokenizer(self) -> ChunkTokenizer:
         # The chunker counts a chunk's token budget in this model's own tokens,
         # not OpenAI's cl100k_base, so the budget is the tokens that will be
         # embedded. Backed by the model's HF fast tokenizer's offset mapping.
@@ -128,10 +135,10 @@ class _SentenceTransformerChunkTokenizer:
         self.name = name
 
     def count(self, text: str) -> int:
-        return len(self._hf(text, add_special_tokens=False)["input_ids"])
+        return len(self._hf(text, add_special_tokens=False)[INPUT_IDS])
 
     def char_starts(self, text: str) -> list[int]:
-        mapping = self._hf(text, add_special_tokens=False, return_offsets_mapping=True)["offset_mapping"]
+        mapping = self._hf(text, add_special_tokens=False, return_offsets_mapping=True)[OFFSET_MAPPING]
         return [start for start, _end in mapping]
 
 

@@ -776,3 +776,9 @@ This replaces the list of 2026-12-27. Lookup, the MCP prompts and resources, and
 - **Dataclasses stay,** against rule 15 of the Python standard.
 - **`scripts/saved_outputs.py compare`** says whether behavior has changed. It covers the commands, the MCP surface, a search of each pack and a build of two documents.
 - **To do:** one type for each thing (pass 2), short functions and one home for SQL (pass 3), and removing what is left over (pass 4).
+
+### The restructure: one type for each thing (sprint 062) (2026-12-31)
+- **2026-12-31 user** — No raw strings. A string that names something is a constant at the top of its file. `getattr` with a string is not acceptable.
+- **Now:** `scripts/raw_strings.py` finds none, and a test keeps it so. Fixed choices are enums.
+- **Fault, mine (agent):** `sagerag/packs/` was missing from the pushed commit `df40053`, hidden by `.gitignore`. Fixed in `2d86f3c`.
+- **To do:** short functions and one home for SQL (pass 3); what is left over (pass 4).

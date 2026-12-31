@@ -23,6 +23,14 @@ from sagerag.document import (
 from sagerag.ingestion.passages import _chunk_tokenizer, docling_passages
 from sagerag.ingestion.pdf import _pdf_needs_ocr, pdf_outline
 
+PNG_FORMAT = "PNG"
+LEFT = "l"
+TOP = "t"
+RIGHT = "r"
+BOTTOM = "b"
+ORIGIN = "origin"
+RGB_MODE = "RGB"
+
 
 def _parts(doc, **params) -> list[tuple[object, int | None]]:
     """Every non-empty part of `doc` as Markdown, with the page it starts on.
@@ -189,10 +197,10 @@ class DoclingExtractor:
             if img is None or not pic.prov:
                 continue  # figure_count still counts it; build reports the gap via figure_count
             buf = io.BytesIO()
-            img.convert("RGB").save(buf, format="PNG")
+            img.convert(RGB_MODE).save(buf, format=PNG_FORMAT)
             prov = pic.prov[0]
             bb = prov.bbox
-            bbox = json.dumps({"l": bb.l, "t": bb.t, "r": bb.r, "b": bb.b, "origin": str(bb.coord_origin.value)})
+            bbox = json.dumps({LEFT: bb.l, TOP: bb.t, RIGHT: bb.r, BOTTOM: bb.b, ORIGIN: str(bb.coord_origin.value)})
             figures.append(Figure(buf.getvalue(), prov.page_no, bbox, pic.caption_text(doc)))
         return ExtractResult(
             markdown,

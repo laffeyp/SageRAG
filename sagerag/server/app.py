@@ -27,6 +27,12 @@ from sagerag.server.state import PAGE_LIMIT, ServerState
 from sagerag.server.tools import handle_call_tool, handle_list_tools
 from sagerag.signals import VOCAB_VERSION, Tag, dump_jsonl, new_emitter
 
+SERVER_NAME = "sagerag"
+OPTION_SIGNALS_OUT = "--signals-out"
+PROGRAM = "sagerag.server"
+PATH_METAVAR = "PATH"
+APPLICATION_JSON = "application/json"
+
 INSTRUCTIONS = (
     "SageRAG searches the user's own books and documents and returns their own words, cited by "
     "document and page. Use it to look things up in the source. Describe the problem in plain "
@@ -35,7 +41,7 @@ INSTRUCTIONS = (
 
 
 def build_server(state: ServerState) -> Server:
-    server = Server("sagerag", instructions=INSTRUCTIONS)
+    server = Server(SERVER_NAME, instructions=INSTRUCTIONS)
 
     @server.list_tools()
     async def _list_tools() -> list[types.Tool]:
@@ -51,7 +57,7 @@ def build_server(state: ServerState) -> Server:
 
     @server.read_resource()
     async def _read_resource(uri) -> list[ReadResourceContents]:
-        return [ReadResourceContents(handle_read_resource(state, str(uri)), "application/json")]
+        return [ReadResourceContents(handle_read_resource(state, str(uri)), APPLICATION_JSON)]
 
     @server.list_prompts()
     async def _list_prompts() -> list[types.Prompt]:
@@ -140,8 +146,8 @@ async def serve(
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="sagerag.server")
-    parser.add_argument("--signals-out", metavar="PATH")
+    parser = argparse.ArgumentParser(prog=PROGRAM)
+    parser.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
     args = parser.parse_args(argv)
     asyncio.run(serve(args.signals_out))
     return 0

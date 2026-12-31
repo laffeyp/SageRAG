@@ -16,6 +16,8 @@ The architecture is **pipes and filters** (each step takes what the last one mad
 
 ## 2. The target
 
+**No raw strings** (2026-12-31). A name, a key, a choice or a file name is never passed, compared or looked up as a bare string. It is a constant at the top of its file, or a member of an enum when it is one of a fixed set or several files use it. Nothing is looked up by the name of an attribute: `getattr(embedder, "model", None)` turns a misspelled name into `None`. Text for a person to read, and SQL, stay where they are used. `scripts/raw_strings.py` lists what breaks this, and a test runs it.
+
 ### 2.1 Packages
 
 Each package hides one decision (rule 11).

@@ -37,6 +37,17 @@ from sagerag.retrieval.presentation import load_template
 from sagerag.retrieval.search import LAST_TRACE, TraceKey
 from sagerag.signals import Tag, dump_jsonl, new_emitter
 
+LABEL = "label"
+READING = "Reading"
+Y = "y"
+YES = "yes"
+SEARCHING = "Searching"
+DENSE_LABEL = "  dense:    "
+KEYWORD_LABEL = "  keyword:  "
+FUSED_LABEL = "  fused:    "
+RETURNED_LABEL = "  returned: "
+NOTHING_LEFT_OUT = "none"
+
 ADD_HINT = "Add one: sagerag add ~/docs --name mydocs"
 
 
@@ -115,7 +126,7 @@ def _cmd_add(args) -> int:
         display.error(f"not a file or directory: {args.dir}")
         return 1
     label = (args.label or "").strip()
-    noted = {"label": label} if label else {}
+    noted = {LABEL: label} if label else {}
     registry = read_registry()
     structure = args.structure
     # Adding a folder brings back all that was removed from the pack; adding one file, that one.
@@ -144,7 +155,7 @@ def _cmd_check(args) -> int:
     if not Path(args.path).exists():
         display.error(f"not a file or directory: {args.path}")
         return 1
-    with display.working("Reading"):
+    with display.working(READING):
         reports = check(args.path)
     if display.on_screen():
         display.show_check(reports)
@@ -157,7 +168,7 @@ def _cmd_check(args) -> int:
                         f"{r.pages} pages",
                         f"{r.bookmarks} bookmarks",
                         f"{r.depth} levels",
-                        f"index left out {ranges(r.left_out) or 'none'}",
+                        f"index left out {ranges(r.left_out) or NOTHING_LEFT_OUT}",
                         *r.notes,
                     ]
                 )
@@ -184,7 +195,7 @@ def _cmd_remove(args) -> int:
         if not sys.stdin.isatty():
             display.error("not removed: say --yes to remove without being asked")
             return 1
-        if input("Take it out? [y/N] ").strip().lower() not in ("y", "yes"):
+        if input("Take it out? [y/N] ").strip().lower() not in (Y, YES):
             display.say("Nothing was changed.")
             return 0
     em = new_emitter()
@@ -340,10 +351,25 @@ def _cmd_inspect(args) -> int:
         print(f"query: {trace.get(TraceKey.QUERY, '')}")
         for p in trace.get(TraceKey.PACKS, []):
             print(f"pack: {p.get(TraceKey.PACK_NAME, '?')}")
-            print("  dense:    " + (", ".join(f"{d[TraceKey.ID]}(d={d[TraceKey.DISTANCE]:.4f})" for d in p.get(TraceKey.DENSE, [])) or "-"))
-            print("  keyword:  " + (", ".join(f"{k[TraceKey.ID]}(bm25={k[TraceKey.BM25]:.4f})" for k in p.get(TraceKey.KEYWORD, [])) or "-"))
-            print("  fused:    " + (", ".join(f"{f[TraceKey.ID]}({f[TraceKey.SCORE]:.4f})" for f in p.get(TraceKey.FUSED, [])) or "-"))
-            print("  returned: " + (", ".join(str(i) for i in p.get(TraceKey.RETURNED, [])) or "-"))
+            print(
+                DENSE_LABEL
+                + (
+                    ", ".join(f"{d[TraceKey.ID]}(d={d[TraceKey.DISTANCE]:.4f})" for d in p.get(TraceKey.DENSE, []))
+                    or "-"
+                )
+            )
+            print(
+                KEYWORD_LABEL
+                + (
+                    ", ".join(f"{k[TraceKey.ID]}(bm25={k[TraceKey.BM25]:.4f})" for k in p.get(TraceKey.KEYWORD, []))
+                    or "-"
+                )
+            )
+            print(
+                FUSED_LABEL
+                + (", ".join(f"{f[TraceKey.ID]}({f[TraceKey.SCORE]:.4f})" for f in p.get(TraceKey.FUSED, [])) or "-")
+            )
+            print(RETURNED_LABEL + (", ".join(str(i) for i in p.get(TraceKey.RETURNED, [])) or "-"))
     em = new_emitter()
     em.emit(Tag.TRACE_READ, trace_path=str(args.trace_path), found=found)
     if args.signals_out:
@@ -422,7 +448,7 @@ def _cmd_query(args) -> int:
     em = new_emitter()
 
     def run(question: str) -> None:
-        with display.working("Searching"):
+        with display.working(SEARCHING):
             res = retrieve(
                 [built_at],
                 question,

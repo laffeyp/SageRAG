@@ -23,6 +23,30 @@ from sagerag.retrieval.presentation import load_template
 from sagerag.retrieval.search import LAST_TRACE
 from sagerag.signals import dump_jsonl, new_emitter
 
+PACK_HINT = ":<pack>"
+PACKS_HINT = ":packs"
+HELP_HINT = ":help"
+QUIT_HINT = ":q"
+QUIT = "quit"
+Q = "q"
+EXIT = "exit"
+PACKS = "packs"
+PACKS_SHORT = "p"
+SEARCHING = "Searching"
+HELP = "help"
+HELP_SHORT = "h"
+OPEN = "open"
+OFF = "off"
+NEXT = "next"
+BACK = "back"
+TOP_COMMAND = "top"
+COMPRESS = "compress"
+SENTENCES = "sentences"
+NONE = "none"
+LAST = "last"
+FIRST = "first"
+ZERO = "0"
+
 
 class _SearchInBackground:
     """Search starting while the person reads the hints and types. A download is not hidden
@@ -114,22 +138,22 @@ def _cmd_repl(args) -> int:
         )
         display.show_commands(
             [
-                (":<pack>", "switch to another pack"),
+                (PACK_HINT, "switch to another pack"),
                 (":open <n>", "read the whole page passage n came from"),
                 (":next, :back", "turn the page"),
-                (":packs", "list the packs"),
+                (PACKS_HINT, "list the packs"),
                 (":top <k>", f"return k passages per question (now {top_m})"),
                 (
                     ":sentences <n>|off",
-                    f"keep the n most relevant sentences of each passage (now {max_sentences or 'off'})",
+                    f"keep the n most relevant sentences of each passage (now {max_sentences or OFF})",
                 ),
                 (
                     ":compress <score>|off",
                     "drop sentences scoring below this, 0 to 1; try 0.3 to 0.5 "
-                    f"(now {'off' if compress is None else compress})",
+                    f"(now {OFF if compress is None else compress})",
                 ),
-                (":help", "show this list"),
-                (":q", "quit"),
+                (HELP_HINT, "show this list"),
+                (QUIT_HINT, QUIT),
             ],
             console=console,
         )
@@ -155,37 +179,37 @@ def _cmd_repl(args) -> int:
             parts = q[1:].split()
             cmd = parts[0] if parts else ""
             arg1 = parts[1] if len(parts) > 1 else None
-            if cmd in ("q", "quit", "exit"):
+            if cmd in (Q, QUIT, EXIT):
                 break
-            if cmd in ("packs", "p", ""):
+            if cmd in (PACKS, PACKS_SHORT, ""):
                 print("  " + "  ".join(f"*{n}" if n == active else n for n in built))
-            elif cmd in ("help", "h", "?"):
+            elif cmd in (HELP, HELP_SHORT, "?"):
                 hints()
-            elif cmd == "open":
+            elif cmd == OPEN:
                 if arg1 and arg1.isdigit() and 1 <= int(arg1) <= len(rows):
                     row = rows[int(arg1) - 1]
                     opened = _open(em.emit, found_in, row.rel_path, row.page or row.part or 1, args)
                     page = (found_in, opened) if opened else page
                 else:
                     print(f"  usage: :open <n>, 1 to {len(rows)}" if rows else "  ask a question first, then :open <n>")
-            elif cmd in ("next", "back"):
+            elif cmd in (NEXT, BACK):
                 if page is None:
                     print("  open a page first: :open <n>")
                 else:
                     where, at = page
-                    number = at.number + (1 if cmd == "next" else -1)
+                    number = at.number + (1 if cmd == NEXT else -1)
                     if 1 <= number <= at.last:
                         page = (where, _open(em.emit, where, at.rel_path, number, args) or at)
                     else:
-                        print(f"  that is the {'last' if cmd == 'next' else 'first'} {at.unit}")
-            elif cmd == "top":
+                        print(f"  that is the {LAST if cmd == NEXT else FIRST} {at.unit}")
+            elif cmd == TOP_COMMAND:
                 if arg1 and arg1.isdigit() and int(arg1) > 0:
                     top_m = int(arg1)
                     print(f"  {top_m} passages per question")
                 else:
                     print("  usage: :top <k>")
-            elif cmd == "compress":
-                if arg1 is None or arg1 in ("off", "none"):
+            elif cmd == COMPRESS:
+                if arg1 is None or arg1 in (OFF, NONE):
                     compress = None
                     print("  passages are shown whole")
                 else:
@@ -201,8 +225,8 @@ def _cmd_repl(args) -> int:
                         print(f"  sentences scoring below {floor} are dropped")
                     except Exception as exc:  # noqa: BLE001
                         print(f"  :compress is not installed ({exc}); install 'sagerag[compress]'")
-            elif cmd == "sentences":
-                if arg1 is None or arg1 in ("off", "none", "0"):
+            elif cmd == SENTENCES:
+                if arg1 is None or arg1 in (OFF, NONE, ZERO):
                     max_sentences = None
                     print("  sentence cap off")
                 elif arg1.isdigit():
@@ -220,7 +244,7 @@ def _cmd_repl(args) -> int:
             embedder, reranker = search.get()
             if embedder is None:
                 return 1
-            with display.working("Searching"):
+            with display.working(SEARCHING):
                 res = retrieve(
                     [built_dir(active)],
                     q,

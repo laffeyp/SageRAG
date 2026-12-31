@@ -77,3 +77,9 @@ def test_nothing_is_looked_up_by_the_name_of_an_attribute():
     for path in modules():
         calls = [n for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.Call)]
         assert not [c.lineno for c in calls if ast.unparse(c.func) in ("getattr", "hasattr", "setattr")], path
+
+
+def test_no_raw_strings():
+    """A name, key, choice or file name is a constant at the top of its file, or an enum's member."""
+    found = subprocess.run([sys.executable, "scripts/raw_strings.py"], cwd=ROOT, capture_output=True, text=True)
+    assert found.stdout == ""

@@ -13,6 +13,30 @@ from pathlib import Path
 
 from sagerag.document import ENCODING, Structure
 
+NAME = "name"
+EMBEDDING = "embedding"
+CHUNKING = "chunking"
+CAPTIONS = "captions"
+STRUCTURE = "structure"
+RETRIEVAL = "retrieval"
+BUILT_AT = "built_at"
+SOURCE_COUNT = "source_count"
+CHUNK_COUNT = "chunk_count"
+MODEL = "model"
+ADAPTER = "adapter"
+DIM = "dim"
+STRATEGY = "strategy"
+PROFILE = "profile"
+TARGET_TOKENS = "target_tokens"
+OVERLAP = "overlap"
+TOKENIZER = "tokenizer"
+HEADING_AWARE = "heading_aware"
+DENSE_K_KEY = "dense_k"
+KEYWORD_K_KEY = "keyword_k"
+RRF_K_KEY = "rrf_k"
+TOP_M = "top_m"
+LABEL = "label"
+
 PACKS_FOLDER = "packs"
 PACK_DB = "pack.db"
 PACK_JSON = "pack.json"
@@ -109,45 +133,45 @@ class PackInfo:
     @classmethod
     def read(cls, pack_dir: Path) -> PackInfo:
         raw = json.loads((pack_dir / PACK_JSON).read_text(encoding=ENCODING))
-        embedding, chunking = raw.get("embedding", {}), raw.get("chunking", {})
+        embedding, chunking = raw.get(EMBEDDING, {}), raw.get(CHUNKING, {})
         return cls(
-            name=raw.get("name", pack_dir.name),
-            embedding_model=embedding.get("model", ""),
-            embedding_adapter=embedding.get("adapter"),
-            embedding_dim=embedding.get("dim"),
-            profile=chunking.get("profile"),
-            target_tokens=chunking.get("target_tokens"),
-            overlap=chunking.get("overlap"),
-            tokenizer=chunking.get("tokenizer"),
-            label=raw.get("label"),
-            captions=bool(raw.get("captions")),
-            structure=raw.get("structure", Structure.OWN),
-            built_at=raw.get("built_at", "?"),
-            source_count=raw.get("source_count"),
-            chunk_count=raw.get("chunk_count"),
+            name=raw.get(NAME, pack_dir.name),
+            embedding_model=embedding.get(MODEL, ""),
+            embedding_adapter=embedding.get(ADAPTER),
+            embedding_dim=embedding.get(DIM),
+            profile=chunking.get(PROFILE),
+            target_tokens=chunking.get(TARGET_TOKENS),
+            overlap=chunking.get(OVERLAP),
+            tokenizer=chunking.get(TOKENIZER),
+            label=raw.get(LABEL),
+            captions=bool(raw.get(CAPTIONS)),
+            structure=raw.get(STRUCTURE, Structure.OWN),
+            built_at=raw.get(BUILT_AT, "?"),
+            source_count=raw.get(SOURCE_COUNT),
+            chunk_count=raw.get(CHUNK_COUNT),
         )
 
     def write(self, pack_dir: Path) -> None:
         raw = {
-            "name": self.name,
-            **({"label": self.label} if self.label else {}),
-            "embedding": {
-                "model": self.embedding_model,
-                "adapter": self.embedding_adapter,
-                "dim": self.embedding_dim,
+            NAME: self.name,
+            **({LABEL: self.label} if self.label else {}),
+            EMBEDDING: {
+                MODEL: self.embedding_model,
+                ADAPTER: self.embedding_adapter,
+                DIM: self.embedding_dim,
             },
-            "chunking": {
-                "strategy": "heading_aware",
-                "profile": self.profile,
-                "target_tokens": self.target_tokens,
-                "overlap": self.overlap,
-                "tokenizer": self.tokenizer,
+            CHUNKING: {
+                STRATEGY: HEADING_AWARE,
+                PROFILE: self.profile,
+                TARGET_TOKENS: self.target_tokens,
+                OVERLAP: self.overlap,
+                TOKENIZER: self.tokenizer,
             },
-            "captions": self.captions,
-            "structure": self.structure,
-            "retrieval": {"dense_k": DENSE_K, "keyword_k": KEYWORD_K, "rrf_k": RRF_K, "top_m": TOP},
-            "built_at": self.built_at,
-            "source_count": self.source_count,
-            "chunk_count": self.chunk_count,
+            CAPTIONS: self.captions,
+            STRUCTURE: self.structure,
+            RETRIEVAL: {DENSE_K_KEY: DENSE_K, KEYWORD_K_KEY: KEYWORD_K, RRF_K_KEY: RRF_K, TOP_M: TOP},
+            BUILT_AT: self.built_at,
+            SOURCE_COUNT: self.source_count,
+            CHUNK_COUNT: self.chunk_count,
         }
         (pack_dir / PACK_JSON).write_text(json.dumps(raw, indent=2) + "\n", encoding=ENCODING)

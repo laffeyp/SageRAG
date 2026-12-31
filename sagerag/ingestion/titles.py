@@ -22,6 +22,8 @@ from collections import Counter
 
 from sagerag.ingestion.chunking import _FENCE_RE, _HEADING_RE
 
+NOT_LETTERS = "[^a-z0-9]+"
+
 _NUMBERED = re.compile(r"\d+(?:\.\d+)+\.?\s+\S")
 RECURS = 3  # a heading seen this many times is a kind of section, not a topic
 _CONTENTS = {"contents", "tableofcontents", "briefcontents", "detailedcontents", "contentsataglance"}
@@ -37,7 +39,7 @@ _ENDS_IN_PAGE = re.compile(r"[A-Za-z).’'”\"\d](?:\s*,\s*|\s{2,}|(?<=\D)\s)\d
 
 
 def _key(title: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "", title.casefold())
+    return re.sub(NOT_LETTERS, "", title.casefold())
 
 
 def _same(a: str, b: str) -> bool:

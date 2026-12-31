@@ -16,6 +16,9 @@ from pathlib import Path
 from sagerag.document import ENCODING
 from sagerag.packs.store import FoundPassage
 
+DEFAULT_TEMPLATE = "commentary.txt"
+TEMPLATES_PACKAGE = "sagerag.templates"
+
 BLOCK_KIND = "CONTEXT"
 PASSAGES_MARKER = "{{passages}}"
 PACK_MARKER = "{{pack}}"
@@ -30,7 +33,7 @@ def load_template(path=None) -> str:
     `{{passages}}` marker.
     """
     if path is None:
-        return (files("sagerag.templates") / "commentary.txt").read_text(encoding=ENCODING)
+        return (files(TEMPLATES_PACKAGE) / DEFAULT_TEMPLATE).read_text(encoding=ENCODING)
     try:
         template = Path(path).read_text(encoding=ENCODING)
     except (OSError, UnicodeDecodeError) as exc:

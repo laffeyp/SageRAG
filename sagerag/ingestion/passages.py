@@ -5,6 +5,11 @@ from __future__ import annotations
 from sagerag.document import Passage, PassageKind
 from sagerag.ingestion.chunking import CL100K
 
+PARAMS_FIELD = "params"
+LABELS = "labels"
+TRAVERSE_PICTURES = "traverse_pictures"
+INCLUDE_PICTURE_CLASSIFICATION = "include_picture_classification"
+
 
 def _chunk_tokenizer(model: str | None, max_tokens: int):
     """Docling's tokenizer for the embedding model, so a passage is measured in the tokens
@@ -88,7 +93,7 @@ def docling_passages(doc, tokenizer, skip_pages=frozenset()) -> tuple[list[Passa
     # (Head First Design Patterns) they are a third of the text.
     # include_picture_classification would write what kind of picture it is ("Flow chart")
     # into the text, as if the book said so.
-    params = ChunkingDocSerializer.model_fields["params"].default
+    params = ChunkingDocSerializer.model_fields[PARAMS_FIELD].default
     labels = params.labels - {DocItemLabel.DOCUMENT_INDEX}
 
     class Provider(ChunkingSerializerProvider):
@@ -97,7 +102,7 @@ def docling_passages(doc, tokenizer, skip_pages=frozenset()) -> tuple[list[Passa
                 doc=doc,
                 table_serializer=MarkdownTableSerializer(),
                 params=params.model_copy(
-                    update={"labels": labels, "traverse_pictures": True, "include_picture_classification": False}
+                    update={LABELS: labels, TRAVERSE_PICTURES: True, INCLUDE_PICTURE_CLASSIFICATION: False}
                 ),
             )
 

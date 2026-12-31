@@ -13,6 +13,27 @@ from sagerag.packs.registry import DENSE_K, KEYWORD_K, RRF_K
 from sagerag.retrieval.search import LAST_TRACE, retrieve
 from sagerag.signals import new_emitter
 
+LOWEST = "min"
+MEDIAN = "median"
+HIGHEST = "max"
+COUNT = "n"
+QUESTIONS_IN_CORPUS = "questions_in_corpus"
+RECALL_AT = "recall_at"
+DOCUMENT_RECALL_AT = "document_recall_at"
+MRR = "mrr"
+NDCG = "ndcg"
+RANKS = "ranks"
+DOC_RANKS = "doc_ranks"
+FLOOR_SEPARATION = "floor_separation"
+AT_1 = "1"
+AT_3 = "3"
+AT_5 = "5"
+IN_CORPUS = "in_corpus"
+OUT_OF_CORPUS = "out_of_corpus"
+QUESTION = "question"
+ANSWER_PHRASE = "answer_phrase"
+ANSWER_DOC = "answer_doc"
+
 
 def _phrase_rank(rows, phrase: str):
     """1-based rank of the first retrieved chunk containing the answer phrase, or None."""
@@ -44,7 +65,7 @@ def _summary(xs):
     if not xs:
         return None
     xs = sorted(xs)
-    return {"min": round(xs[0], 4), "median": round(xs[len(xs) // 2], 4), "max": round(xs[-1], 4), "n": len(xs)}
+    return {LOWEST: round(xs[0], 4), MEDIAN: round(xs[len(xs) // 2], 4), HIGHEST: round(xs[-1], 4), COUNT: len(xs)}
 
 
 def _rows_for(pack_dir, query, embedder, reranker, dense_k, keyword_k, rrf_k, rerank_k, top_m):
@@ -83,15 +104,15 @@ def score(
     is retrieved (any document), the per-question ranks, and the in-corpus vs
     out-of-corpus rerank-score separation for floor calibration.
     """
-    in_corpus = [q for q in questions if q.get("in_corpus")]
-    out_corpus = [q for q in questions if not q.get("in_corpus")]
+    in_corpus = [q for q in questions if q.get(IN_CORPUS)]
+    out_corpus = [q for q in questions if not q.get(IN_CORPUS)]
 
     ranks, doc_ranks, in_scores = [], [], []
     for q in in_corpus:
-        rows = _rows_for(pack_dir, q["question"], embedder, reranker, dense_k, keyword_k, rrf_k, rerank_k, top_m)
-        rank = _phrase_rank(rows, q["answer_phrase"])
+        rows = _rows_for(pack_dir, q[QUESTION], embedder, reranker, dense_k, keyword_k, rrf_k, rerank_k, top_m)
+        rank = _phrase_rank(rows, q[ANSWER_PHRASE])
         ranks.append(rank)
-        doc_ranks.append(_doc_rank(rows, q.get("answer_doc")))
+        doc_ranks.append(_doc_rank(rows, q.get(ANSWER_DOC)))
         if rank is not None:  # the score of the actual answer passage
             s = rows[rank - 1].rerank_score
             if s is not None:
@@ -99,7 +120,7 @@ def score(
 
     out_scores = []
     for q in out_corpus:
-        rows = _rows_for(pack_dir, q["question"], embedder, reranker, dense_k, keyword_k, rrf_k, rerank_k, top_m)
+        rows = _rows_for(pack_dir, q[QUESTION], embedder, reranker, dense_k, keyword_k, rrf_k, rerank_k, top_m)
         tops = [r.rerank_score for r in rows if r.rerank_score is not None]
         if tops:
             out_scores.append(float(max(tops)))
@@ -116,12 +137,12 @@ def score(
     ndcg = round(sum((1.0 / math.log2(r + 1)) for r in ranks if r) / n, 3) if n else 0.0
 
     return {
-        "questions_in_corpus": n,
-        "recall_at": {"1": recall_at(1), "3": recall_at(3), "5": recall_at(5)},
-        "document_recall_at": {"1": doc_recall_at(1), "3": doc_recall_at(3), "5": doc_recall_at(5)},
-        "mrr": mrr,
-        "ndcg": ndcg,
-        "ranks": ranks,
-        "doc_ranks": doc_ranks,
-        "floor_separation": {"in_corpus": _summary(in_scores), "out_of_corpus": _summary(out_scores)},
+        QUESTIONS_IN_CORPUS: n,
+        RECALL_AT: {AT_1: recall_at(1), AT_3: recall_at(3), AT_5: recall_at(5)},
+        DOCUMENT_RECALL_AT: {AT_1: doc_recall_at(1), AT_3: doc_recall_at(3), AT_5: doc_recall_at(5)},
+        MRR: mrr,
+        NDCG: ndcg,
+        RANKS: ranks,
+        DOC_RANKS: doc_ranks,
+        FLOOR_SEPARATION: {IN_CORPUS: _summary(in_scores), OUT_OF_CORPUS: _summary(out_scores)},
     }

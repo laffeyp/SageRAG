@@ -14,6 +14,10 @@ from __future__ import annotations
 import re
 from typing import Protocol
 
+XPROVENCE_ADAPTER = "xprovence"
+PRUNED_CONTEXT = "pruned_context"
+FIRST_SENTENCE = "first_sentence"
+
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 DEFAULT_COMPRESSOR_MODEL = "naver/xprovence-reranker-bgem3-v2"
 
@@ -39,7 +43,7 @@ class XProvenceCompressor:
     needs spacy plus the `xx_sent_ud_sm` sentence model.
     """
 
-    adapter = "xprovence"
+    adapter = XPROVENCE_ADAPTER
 
     def __init__(self, model: str = DEFAULT_COMPRESSOR_MODEL):
         from transformers import AutoModel  # heavy; imported lazily like the reranker
@@ -50,8 +54,8 @@ class XProvenceCompressor:
     def prune(self, query: str, text: str, floor: float, title: str | None = None) -> str:
         # The title path tells the model what "it" is in a passage that does not say.
         # Without one the model takes the first sentence for a title, its own default.
-        out = self._m.process(query, text, title=title or "first_sentence", threshold=floor)
-        pruned = out.get("pruned_context") if isinstance(out, dict) else out
+        out = self._m.process(query, text, title=title or FIRST_SENTENCE, threshold=floor)
+        pruned = out.get(PRUNED_CONTEXT) if isinstance(out, dict) else out
         return pruned if isinstance(pruned, str) and pruned.strip() else text
 
 
