@@ -23,6 +23,8 @@ dependencies = [
 # head. After `pip install 'sagerag[compress]'`, also run
 # `python -m spacy download xx_sent_ud_sm`; the model downloads on first use.
 compress = ["spacy>=3,<4"]
+# Checking the code: see process/planning/2026-12-30-restructure/.
+dev = ["pytest>=8", "ruff>=0.8", "mypy>=1.13", "import-linter>=2", "coverage>=7"]
 
 [project.scripts]
 sagerag = "sagerag.cli:main"

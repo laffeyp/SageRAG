@@ -1,0 +1,224 @@
+{
+ "base": "2e3259a",
+ "files": {
+  "exceptions.py": [
+   "extraction.NoExtractor",
+   "reading.PageError"
+  ],
+  "signals.py": [
+   "signals.*",
+   "build.VOCAB_VERSION"
+  ],
+  "inference/embedding.py": [
+   "embedding.*",
+   "cli.resolve_embedder",
+   "retrieval._embedder_for"
+  ],
+  "inference/reranking.py": [
+   "reranking.*"
+  ],
+  "inference/pruning.py": [
+   "compression.*"
+  ],
+  "inference/captioning.py": [
+   "captioning.*"
+  ],
+  "ingestion/document.py": [
+   "extraction.TEXT_SUFFIXES",
+   "extraction.DOCLING_SUFFIXES",
+   "extraction.STRUCTURES",
+   "extraction.FigureData",
+   "extraction.TableData",
+   "extraction.Passage",
+   "extraction.DecorativeFigure",
+   "extraction.ExtractResult",
+   "extraction.page_at",
+   "extraction.Extractor"
+  ],
+  "ingestion/reader.py": [
+   "extraction._Dispatcher",
+   "extraction.default_extractor"
+  ],
+  "ingestion/text.py": [
+   "extraction.TextExtractor",
+   "build.split_parts",
+   "build.PART_CHARS"
+  ],
+  "ingestion/docling.py": [
+   "extraction._parts",
+   "extraction._pages",
+   "extraction._markdown_with_pages",
+   "extraction._picture_class",
+   "extraction.DECORATIVE_CLASSES",
+   "extraction.DoclingExtractor"
+  ],
+  "ingestion/headings.py": [
+   "docling_headings.*"
+  ],
+  "ingestion/passages.py": [
+   "extraction._chunk_tokenizer",
+   "extraction.SHORT_PASSAGE",
+   "extraction.join_short",
+   "extraction.docling_passages"
+  ],
+  "ingestion/chunking.py": [
+   "chunking.*"
+  ],
+  "ingestion/titles.py": [
+   "titles.*",
+   "build._is_front_or_back",
+   "build._page_start",
+   "build._table_offset"
+  ],
+  "ingestion/pdf.py": [
+   "extraction.pdf_outline",
+   "extraction._pdf_needs_ocr"
+  ],
+  "ingestion/checking.py": [
+   "checking.*"
+  ],
+  "packs/schema.py": [
+   "schema.*",
+   "build.SCHEMA_VERSION"
+  ],
+  "packs/store.py": [
+   "build._FigureRec",
+   "build._Item",
+   "build.book_title",
+   "build._unfinished_sources",
+   "build._new_pack",
+   "build._save_source",
+   "build._unindex",
+   "build._delete_source_rows",
+   "build.remove_source",
+   "reading.Document",
+   "reading.Page",
+   "reading._has_pages",
+   "reading.documents",
+   "reading._find",
+   "reading.open_page",
+   "retrieval._dense",
+   "retrieval._fetch"
+  ],
+  "packs/registry.py": [
+   "pack.*",
+   "reading.is_built",
+   "reading.pack_name",
+   "retrieval._built",
+   "cli.REGISTRY_FILE",
+   "server.REGISTRY_FILE",
+   "cli._read_registry",
+   "cli._write_registry"
+  ],
+  "indexing/build.py": [
+   "build.BATCH_SIZE",
+   "build.PROFILES",
+   "build.DEFAULT_PROFILE",
+   "build.build_pack"
+  ],
+  "indexing/workers.py": [
+   "build.WORKER_MEMORY",
+   "build._read_source",
+   "build._WORKER_EXTRACTOR",
+   "build._leave_with_the_build",
+   "build._worker_init",
+   "build._extract_file",
+   "build._extract_file_serial",
+   "build._worker_count",
+   "build._extract_in_pool"
+  ],
+  "indexing/figures.py": [
+   "build._handle_figures",
+   "build._max_figure_number"
+  ],
+  "indexing/corpus.py": [
+   "corpus.*"
+  ],
+  "retrieval/search.py": [
+   "retrieval.PackResult",
+   "retrieval.RetrieveResult",
+   "retrieval.retrieve"
+  ],
+  "retrieval/candidates.py": [
+   "retrieval._TOKEN_RE",
+   "retrieval._STOPWORDS",
+   "retrieval.fts_query",
+   "retrieval._keyword",
+   "retrieval._fuse"
+  ],
+  "retrieval/presentation.py": [
+   "blocks.*"
+  ],
+  "retrieval/evaluation.py": [
+   "evalharness.*"
+  ],
+  "cli/parser.py": [
+   "cli.HELP",
+   "cli.EMBED_HELP",
+   "cli.DEFAULT_PAGES",
+   "cli._MainParser",
+   "cli._positive",
+   "cli._add_search_options",
+   "cli.main"
+  ],
+  "cli/commands.py": [
+   "cli.DEFAULT_TOP",
+   "cli.ADD_HINT",
+   "cli._known",
+   "cli.SEARCH_PARTS",
+   "cli._load_search",
+   "cli._report",
+   "cli._start_search",
+   "cli._load_compressor",
+   "cli._show",
+   "cli._cmd_add",
+   "cli._cmd_check",
+   "cli._cmd_remove",
+   "cli._not_in_folder",
+   "cli._cmd_build",
+   "cli._cmd_packs",
+   "cli._cmd_fetch",
+   "cli._cmd_inspect",
+   "cli._open",
+   "cli._cmd_open",
+   "cli._cmd_query",
+   "cli._cmd_serve"
+  ],
+  "cli/repl.py": [
+   "cli._SearchInBackground",
+   "cli._cmd_repl"
+  ],
+  "cli/display.py": [
+   "display.*"
+  ],
+  "server/app.py": [
+   "server.INSTRUCTIONS",
+   "server.build_server",
+   "server.serve",
+   "server.main"
+  ],
+  "server/state.py": [
+   "server.PAGE_LIMIT",
+   "server.DOCUMENTS_SHOWN",
+   "server.ServerState",
+   "server._about",
+   "server._names"
+  ],
+  "server/tools.py": [
+   "server.TOOL_NAME",
+   "server.OPEN_NAME",
+   "server.handle_list_tools",
+   "server._text",
+   "server.handle_call_tool",
+   "server._call_retrieve",
+   "server._call_open"
+  ],
+  "server/resources.py": [
+   "server.RESOURCE_PREFIX",
+   "server.handle_list_resources",
+   "server.handle_read_resource",
+   "server.handle_list_prompts",
+   "server.handle_get_prompt"
+  ]
+ }
+}
