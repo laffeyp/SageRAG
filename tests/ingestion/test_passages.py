@@ -1,5 +1,4 @@
 """Dividing a document into the passages and pages that a pack stores."""
-# ruff: noqa: INP001 -- test folders are not packages
 from sagerag.document import Engine, ExtractResult, Passage, PassageKind
 from sagerag.ingestion.passages import Divided, divide
 
