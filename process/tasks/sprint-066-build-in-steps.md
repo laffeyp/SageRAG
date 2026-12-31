@@ -41,7 +41,7 @@ Refactoring: Introduce Parameter Object; Extract Class; Extract Function.
 
 1. Write `BuildSettings` and `BuildTools` in `sagerag/indexing/build.py` and give `build_pack` the signature of the skeleton.
 2. Write the private class `_Build`. It holds what a build knows: the settings and tools, the store once there is one, the counts, the last figure number. Its `run` is the list of the steps, each a method with a name: look at what is there, sort the files into those to read and those unchanged, take out what is left out, read, divide, embed, save, finish, put the new pack in the old one's place, write `pack.json`.
-3. Use `PackStore` for everything that touches a database. Remove `_new_pack`, `_save_source`, `_unindex`, `_delete_source_rows` and `_unfinished_sources` from `packs/store.py`; nothing else calls them.
+3. Use `PackStore` for everything that touches a database. Remove `_new_pack`, `_save_source` and `_unfinished_sources` from `packs/store.py`; nothing else calls them. The bodies of `_unindex` and `_delete_source_rows` become private methods of `PackStore`.
 4. `_handle_figures` in `figures.py` gets at most 6 parameters. The names other modules import lose their leading underscore, in `figures.py` and `workers.py`.
 5. Change every caller: `_cmd_build`, the tests, and `eval/style_trial.py`.
 

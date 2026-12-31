@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 063
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -94,6 +94,14 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 The signatures are those of the skeleton and every check above passes.
+
+---
+
+## outcome (closed 2026-12-31)
+
+`PackStore` holds the SQL of a pack; twelve new tests, one of them on a pack of the layout before titles and parts. `_unindex` and `_delete_source_rows` are still functions that the class calls; their bodies go into it in sprint 066, with the other private functions.
+
+Rubber Duck Pass: `SOURCE_REMOVED` as before.
 
 ---
 

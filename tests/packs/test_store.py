@@ -1,6 +1,5 @@
 """PackStore: a pack saved, read back, changed and searched. Vectors are written by hand."""
 
-# ruff: noqa: INP001 -- test folders are not packages
 from __future__ import annotations
 
 import json
