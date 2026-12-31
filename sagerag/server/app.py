@@ -25,7 +25,7 @@ from sagerag.server.resources import (
 )
 from sagerag.server.state import PAGE_LIMIT, ServerState
 from sagerag.server.tools import handle_call_tool, handle_list_tools
-from sagerag.signals import VOCAB_VERSION, dump_jsonl, new_emitter
+from sagerag.signals import VOCAB_VERSION, Tag, dump_jsonl, new_emitter
 
 INSTRUCTIONS = (
     "SageRAG searches the user's own books and documents and returns their own words, cited by "
@@ -68,7 +68,7 @@ def build_server(state: ServerState) -> Server:
 
     async def _listed(req):
         if req is not None:
-            state.emit("TOOLS_LISTED", tool_count=len(handle_list_tools(state)))
+            state.emit(Tag.TOOLS_LISTED, tool_count=len(handle_list_tools(state)))
         return await inner(req)
 
     server.request_handlers[types.ListToolsRequest] = _listed
@@ -125,13 +125,13 @@ async def serve(
     )
     server = build_server(state)
     started = time.monotonic()
-    em.emit("SERVER_STARTED", vocab_version=VOCAB_VERSION, pack_count=state.built_pack_count())
+    em.emit(Tag.SERVER_STARTED, vocab_version=VOCAB_VERSION, pack_count=state.built_pack_count())
     try:
         async with stdio_server() as (read, write):
             await server.run(read, write, server.create_initialization_options())
     finally:
         em.emit(
-            "SERVER_STOPPED",
+            Tag.SERVER_STOPPED,
             elapsed_seconds=round(time.monotonic() - started, 4),
             retrieves_served=state.retrieves_served,
         )

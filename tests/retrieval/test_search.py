@@ -31,13 +31,13 @@ from support.small_packs import (
     build_small_pack,
 )
 
-from sagerag.inference.embedding import OllamaEmbedder
+from sagerag.inference.embedding import Embedder, OllamaEmbedder
 from sagerag.retrieval.candidates import fts_query
 from sagerag.retrieval.search import retrieve
 from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 
 
-class BoomEmbedder:
+class BoomEmbedder(Embedder):
     model = "boom"
     adapter = "stub"
 
@@ -178,7 +178,7 @@ def test_embed_failure_skips_pack_and_completes(packs, tmp_path):
 
 
 def test_embed_failure_does_not_block_other_packs(packs, tmp_path):
-    class WrongDim:  # dim 3 mismatches the 4-dim packs: that pack fails, not the run
+    class WrongDim(Embedder):  # dim 3 mismatches the 4-dim packs: that pack fails, not the run
         model = "short"
         adapter = "stub"
 

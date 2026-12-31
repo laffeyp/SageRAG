@@ -1,5 +1,6 @@
 """Small packs whose vectors are fixed by a word in the text, so ranks can be worked out by hand."""
 from sagerag.indexing.build import build_pack
+from sagerag.inference.embedding import Embedder
 from sagerag.signals import new_emitter
 
 QUERY = "storage beta"
@@ -7,7 +8,7 @@ MARKERS = {"alpha": [1, 0, 0, 0], "beta": [0, 1, 0, 0], "gamma": [0, 0, 1, 0], "
 Q_VEC = [0.3, 1.0, 0.2, 0.0]
 
 
-class StubEmbedder:
+class StubEmbedder(Embedder):
     model = "stub"
     adapter = "stub"
 

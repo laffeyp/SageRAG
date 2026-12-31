@@ -6,9 +6,10 @@ import pytest
 
 from sagerag import cli
 from sagerag.cli import commands, repl
+from sagerag.document import ExtractResult, Passage
 from sagerag.exceptions import PageError
 from sagerag.indexing.build import build_pack
-from sagerag.ingestion.document import ExtractResult, Passage, TableData
+from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.text import split_parts
 from sagerag.packs.schema import connect
 from sagerag.packs.store import book_title, documents, open_page
@@ -16,7 +17,7 @@ from sagerag.retrieval.search import retrieve
 from sagerag.signals import assert_signal, new_emitter
 
 
-class Stub:
+class Stub(Embedder):
     model = adapter = "stub"
 
     def __init__(self):
@@ -40,7 +41,7 @@ class Book:
             page_map.append((len(text), n))
             text += part + "\n\n"
         return ExtractResult(text, 4, 1, 0, "docling", page_map=page_map, pages=self.PAGES,
-                             tables=[TableData(self.TOC, 1, "")],
+                             tables=[Passage(self.TOC, page=1, kind="table")],
                              outline=[(0, "Patterns", 2), (1, "Lazy Load", 2), (0, "Index", 4)])
 
 

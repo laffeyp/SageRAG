@@ -5,14 +5,14 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from sagerag.ingestion.document import ExtractResult
+from sagerag.document import ENCODING, Engine, ExtractResult
 
 
 class TextExtractor:
-    engine = "text"
+    engine = Engine.TEXT
 
     def extract(self, path) -> ExtractResult:
-        text = Path(path).read_bytes().decode("utf-8")  # raises UnicodeDecodeError
+        text = Path(path).read_bytes().decode(ENCODING)  # raises UnicodeDecodeError
         elements = sum(1 for line in text.splitlines() if line.strip()) or 1
         return ExtractResult(text, elements, 0, 0, self.engine)
 

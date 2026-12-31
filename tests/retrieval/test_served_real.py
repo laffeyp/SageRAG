@@ -131,7 +131,7 @@ def test_reranker_does_real_work(backends):
     for q in queries:
         with_rr = _rows(SW, q, emb, rr, top_m=5)
         without = _rows(SW, q, emb, None, top_m=5)
-        if with_rr and all("rerank_score" in r for r in with_rr):
+        if with_rr and all(r.rerank_score is not None for r in with_rr):
             reranked_scored = True
         if [r.id for r in with_rr] != [r.id for r in without]:
             reordered = True

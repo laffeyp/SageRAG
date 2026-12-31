@@ -11,12 +11,14 @@ import io
 import json
 import os
 
-from sagerag.ingestion.document import (
-    STRUCTURES,
+from sagerag.document import (
     DecorativeFigure,
+    Engine,
     ExtractResult,
-    FigureData,
-    TableData,
+    Figure,
+    Passage,
+    PassageKind,
+    Structure,
 )
 from sagerag.ingestion.passages import _chunk_tokenizer, docling_passages
 from sagerag.ingestion.pdf import _pdf_needs_ocr, pdf_outline
@@ -55,7 +57,7 @@ def _pages(parts) -> list[tuple[int, str]]:
     return [(n, "\n\n".join(t)) for n, t in sorted(pages.items())]
 
 
-def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableData"], list[tuple[int, str]]]:
+def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list[Passage], list[tuple[int, str]]]:
     """Serialize `doc`, splitting tables out and recording each part's start page.
 
     Subclasses docling-core's MarkdownDocSerializer (the class `export_to_markdown`
@@ -63,7 +65,7 @@ def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableDa
     DocItems each part came from. The chunkable markdown is the "\\n\\n".join of the
     non-table parts, so a part's start offset is the running sum of len(text) + 2
     and the page map stays exact over the text the chunker sees. Table parts are
-    pulled out into TableData (emitted later as kind="table" chunks) so a
+    pulled out as passages of their own so a
     table stays one unit rather than split by the chunker or mangled into prose —
     the `MarkdownParams(labels=...)` include-filter does NOT drop tables from the
     serialized text (verified: lifted tables remained inline), so the split is done
@@ -77,12 +79,12 @@ def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableDa
     parts = _parts(doc)
     texts: list[str] = []
     page_map: list[tuple[int, int]] = []
-    tables: list[TableData] = []
+    tables: list[Passage] = []
     offset = 0
     last_page = None
     for part, page in parts:
-        if any(isinstance(getattr(sp, "item", None), TableItem) for sp in part.spans):
-            tables.append(TableData(part.text, page if page is not None else 0, ""))
+        if any(isinstance(sp.item, TableItem) for sp in part.spans):
+            tables.append(Passage(part.text, page=page, kind=PassageKind.TABLE))
             continue
         if page is not None and page != last_page:
             page_map.append((offset, page))
@@ -94,8 +96,7 @@ def _markdown_with_pages(doc) -> tuple[str, list[tuple[int, int]], list["TableDa
 
 def _picture_class(pic) -> str | None:
     """Top predicted class of a classified PictureItem (pic.meta.classification), else None."""
-    meta = getattr(pic, "meta", None)
-    cls = getattr(meta, "classification", None)
+    cls = pic.meta.classification if pic.meta else None
     if cls is None or not cls.predictions:
         return None
     return cls.get_main_prediction().class_name
@@ -107,12 +108,12 @@ DECORATIVE_CLASSES = frozenset({"logo", "icon", "bar_code", "qr_code", "signatur
 
 
 class DoclingExtractor:
-    engine = "docling"
+    engine = Engine.DOCLING
 
-    def __init__(self, structure: str = "docling", model: str | None = None, max_tokens: int = 700) -> None:
-        if structure not in STRUCTURES:
-            raise ValueError(f"structure must be one of {STRUCTURES}, got {structure!r}")
-        self.structure = structure
+    def __init__(
+        self, structure: Structure = Structure.DOCLING, model: str | None = None, max_tokens: int = 700
+    ) -> None:
+        self.structure = Structure(structure)  # raises ValueError for one there is not
         self._model, self._max_tokens = model, max_tokens
         self._converters: dict[bool, object] = {}  # keyed by do_ocr
 
@@ -137,19 +138,17 @@ class DoclingExtractor:
         from docling.document_converter import PdfFormatOption
 
         # Pictures are cut out by PicturePdfPipeline, not by generate_picture_images, which
-        # holds every page of the book in memory. do_picture_classification labels each picture (logo, icon, chart, ...) so
-        # decoratives can be dropped before captioning.
+        # holds every page of the book in memory. do_picture_classification says what each
+        # picture is, so that logos and icons can be left out.
         opts = PdfPipelineOptions(images_scale=2.0, do_picture_classification=True)
-        # Parameters inspected from installed docling source (WORKING_AGREEMENT bridge
-        # note): threads sized to the host, device auto, table mode ACCURATE always —
-        # a correctness tool, not a speed one (user, 2026-12-08); never the fast button.
+        # The accurate table mode, always: it is slower, and the other gets cells wrong.
         opts.accelerator_options = AcceleratorOptions(num_threads=os.cpu_count() or 4, device=AcceleratorDevice.AUTO)
         opts.table_structure_options.mode = TableFormerMode.ACCURATE
         from sagerag.ingestion.headings import BookPdfPipeline, PicturePdfPipeline
 
         # OCR runs only for scanned PDFs, decided per document by _pdf_needs_ocr.
         opts.do_ocr = do_ocr
-        if self.structure == "docling":
+        if self.structure is Structure.DOCLING:
             opts.heading_hierarchy_options.enabled = True
             pdf = PdfFormatOption(pipeline_options=opts, pipeline_cls=BookPdfPipeline)
         else:
@@ -159,11 +158,13 @@ class DoclingExtractor:
         return conv
 
     def extract(self, path) -> ExtractResult:
+        from docling_core.types.doc import DocItemLabel
+
         doc = self._converter_for(_pdf_needs_ocr(path)).convert(str(path)).document
         outline = pdf_outline(path)
         passages, left_out = None, 0
-        if self.structure == "docling":
-            markdown, page_map, tables = "", None, [t for t in doc.tables if t.label.value == "table"]
+        if self.structure is Structure.DOCLING:
+            markdown, page_map, tables = "", None, [t for t in doc.tables if t.label is DocItemLabel.TABLE]
             pages = [(n, text) for n, text in _pages(_parts(doc, traverse_pictures=True)) if text.strip()]
             from sagerag.ingestion.titles import index_pages
 
@@ -192,7 +193,7 @@ class DoclingExtractor:
             prov = pic.prov[0]
             bb = prov.bbox
             bbox = json.dumps({"l": bb.l, "t": bb.t, "r": bb.r, "b": bb.b, "origin": str(bb.coord_origin.value)})
-            figures.append(FigureData(buf.getvalue(), prov.page_no, bbox, pic.caption_text(doc)))
+            figures.append(Figure(buf.getvalue(), prov.page_no, bbox, pic.caption_text(doc)))
         return ExtractResult(
             markdown,
             element_count,

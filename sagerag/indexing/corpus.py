@@ -13,13 +13,17 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from sagerag.document import ENCODING
+
+CORPORA_FOLDER = "corpora"
+MANIFEST = "corpus.json"
 _USER_AGENT = "sagerag-corpus-fetch"  # generic; never carries the user's identity
 _CHUNK = 1 << 16
 
 
 def load_manifest(path: Path) -> dict:
     """Load and minimally validate corpus.json."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.loads(Path(path).read_text(encoding=ENCODING))
     if "packs" not in data or not isinstance(data["packs"], dict):
         raise ValueError(f"{path}: manifest has no 'packs' object")
     return data

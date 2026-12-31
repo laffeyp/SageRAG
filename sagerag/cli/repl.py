@@ -17,9 +17,10 @@ from sagerag.cli.commands import (
     _show,
     _start_search,
 )
-from sagerag.packs.registry import pack_dir, read_registry
+from sagerag.packs.registry import PACK_DB, PACKS_FOLDER, pack_dir, read_registry
 from sagerag.packs.store import FoundPassage
 from sagerag.retrieval.presentation import load_template
+from sagerag.retrieval.search import LAST_TRACE
 from sagerag.signals import dump_jsonl, new_emitter
 
 
@@ -64,8 +65,8 @@ def _cmd_repl(args) -> int:
     def built_dir(name):
         if name not in registry:
             return None
-        d = pack_dir("packs", name)
-        return d if (d / "pack.db").is_file() else None
+        d = pack_dir(PACKS_FOLDER, name)
+        return d if (d / PACK_DB).is_file() else None
 
     built = [n for n in registry if built_dir(n)]
     if not built:
@@ -75,16 +76,16 @@ def _cmd_repl(args) -> int:
     if args.pack and args.pack not in built:
         display.say(f"pack not built: {args.pack}; starting on {active}")
     try:
-        template = load_template(getattr(args, "template", None))
+        template = load_template(args.template)
     except ValueError as exc:
         display.error(f"{exc}")
         return 1
     search = _SearchInBackground()
     from sagerag.retrieval.search import retrieve
 
-    top_m = getattr(args, "top", None) or TOP
-    compress = getattr(args, "compress", None)
-    max_sentences = args.sentences if getattr(args, "sentences", None) else None
+    top_m = args.top or TOP
+    compress = args.compress
+    max_sentences = args.sentences if args.sentences else None
     compressor = None
 
     if compress is not None:
@@ -132,7 +133,7 @@ def _cmd_repl(args) -> int:
             ],
             console=console,
         )
-        if display.on_screen() and not getattr(args, "no_pager", False):
+        if display.on_screen() and not args.no_pager:
             display.say("\nLong results open in a pager: space for the next page, q to come back.", console)
 
     display.say("SageRAG: search your own documents.\n")
@@ -230,11 +231,11 @@ def _cmd_repl(args) -> int:
                     compress_min_score=compress,
                     max_sentences=max_sentences,
                     template=template,
-                    trace_path=Path("last_trace.json"),
+                    trace_path=Path(LAST_TRACE),
                     top_m=top_m,
                 )
             rows, found_in = (res.packs[0].rows if res.packs else []), built_dir(active)
-            _show(res, args, getattr(args, "template", None) is not None)
+            _show(res, args, args.template is not None)
         except KeyboardInterrupt:
             print()
     if args.signals_out:

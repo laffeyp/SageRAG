@@ -2,7 +2,6 @@
 built pack and `add` works at document grain. Deterministic: a stub embedder
 builds a two-document pack, no backend.
 """
-import argparse
 import hashlib
 import json
 import random
@@ -10,13 +9,14 @@ import random
 from sagerag import cli
 from sagerag.cli import commands, repl
 from sagerag.indexing.build import build_pack
+from sagerag.inference.embedding import Embedder
 from sagerag.packs.schema import connect
 from sagerag.signals import new_emitter
 
 DIM = 768
 
 
-class StubEmbedder:
+class StubEmbedder(Embedder):
     model = "stub"
     adapter = "stub"
 
@@ -82,7 +82,7 @@ def test_remove_drops_one_document(tmp_path, monkeypatch):
     assert _fts_hits(pack_db, "replication") >= 1
 
     trace = tmp_path / "rm.jsonl"
-    code = commands._cmd_remove(argparse.Namespace(pack="demo", doc="a.md", yes=True, signals_out=str(trace)))
+    code = cli.main(["remove", "demo", "a.md", "--yes", "--signals-out", str(trace)])
     assert code == 0
 
     after, after_vec = _counts(pack_db)
@@ -151,7 +151,7 @@ def test_remove_unknown_document_returns_1_and_changes_nothing(tmp_path, monkeyp
     _registry(tmp_path, src)
     monkeypatch.chdir(tmp_path)
     before, before_vec = _counts(pack_db)
-    code = commands._cmd_remove(argparse.Namespace(pack="demo", doc="nope.md", signals_out=None))
+    code = cli.main(["remove", "demo", "nope.md"])
     assert code == 1
     after, after_vec = _counts(pack_db)
     assert after == before and after_vec == before_vec
@@ -164,7 +164,7 @@ def test_query_prints_cited_block(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(commands, "default_embedder", lambda: StubEmbedder())
     import sagerag.inference.reranking as rr
     monkeypatch.setattr(rr, "default_reranker", lambda: (_ for _ in ()).throw(ImportError("no torch")))
-    code = commands._cmd_query(argparse.Namespace(pack="demo", question="replication", signals_out=None))
+    code = cli.main(["query", "demo", "replication"])
     out = capsys.readouterr().out
     assert code == 0
     assert "Commentary (pack: demo)" in out   # the pack answered, cited, no model
@@ -185,15 +185,14 @@ def test_query_top_sets_the_number_of_passages(tmp_path, monkeypatch, capsys):
 def test_query_unknown_pack_returns_1(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "registry.json").write_text("{}", encoding="utf-8")
-    assert commands._cmd_query(argparse.Namespace(pack="nope", question="x", signals_out=None)) == 1
+    assert cli.main(["query", "nope", "x"]) == 1
 
 
 def test_add_file_is_document_grain(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     doc = tmp_path / "essay.md"
     doc.write_text("# Essay\n\nsome prose here.\n", encoding="utf-8")
-    code = commands._cmd_add(argparse.Namespace(
-        dir=str(doc), name="p", profile="prose", signals_out=None))
+    code = cli.main(["add", str(doc), "--name", "p", "--profile", "prose"])
     assert code == 0
     reg = json.loads((tmp_path / "registry.json").read_text())
     assert reg["p"]["dir"] == str((tmp_path / "corpora" / "p").resolve())

@@ -28,7 +28,10 @@ from rich.table import Table
 from rich.text import Text
 from rich.theme import Theme
 
-from sagerag.packs.store import IMAGE_MARK, FoundPassage
+from sagerag.document import PassageKind
+from sagerag.packs.store import IMAGE_MARK, FoundPassage, PageUnit
+from sagerag.retrieval.search import TraceKey
+from sagerag.signals import Tag
 
 MEASURE = 88  # widest line of prose; longer lines are hard to read
 INDENT = 4
@@ -76,7 +79,7 @@ def _clean(text: str) -> str:
 def _body(passage: FoundPassage):
     text = _clean(passage.text)
     plain = PurePath(passage.rel_path).suffix.lower() in _PLAIN_SUFFIXES
-    if plain and passage.kind == "paragraph":
+    if plain and passage.kind == PassageKind.PARAGRAPH:
         return Text(text)
     return Markdown(text, hyperlinks=False, code_theme="ansi_dark")
 
@@ -98,7 +101,7 @@ def passages(pack_name: str, rows: list[FoundPassage]) -> Group:
 
 def page(p) -> Group:
     """One page of a document: where it is, then its text."""
-    place = f"p.{p.number} of {p.last}" if p.unit == "page" else f"part {p.number} of {p.last}"
+    place = f"p.{p.number} of {p.last}" if p.unit is PageUnit.PAGE else f"part {p.number} of {p.last}"
     return Group(
         Text(_clean(p.rel_path), style="bold cyan"),
         Text(place, style="dim"),
@@ -175,12 +178,12 @@ def show_trace(trace: dict) -> None:
     """One row per chunk the last retrieve looked at: returned chunks first, then
     the rest in fused order, then those the fusion cut."""
     console = out()
-    console.print(Text.assemble(("query  ", "dim"), trace.get("query", "")))
-    for p in trace.get("packs", []):
-        dense = {d["id"]: d for d in p.get("dense", [])}
-        keyword = {k["id"]: k for k in p.get("keyword", [])}
-        fused = {f["id"]: f for f in p.get("fused", [])}
-        returned = {cid: n for n, cid in enumerate(p.get("returned", []), 1)}
+    console.print(Text.assemble(("query  ", "dim"), trace.get(TraceKey.QUERY, "")))
+    for p in trace.get(TraceKey.PACKS, []):
+        dense = {d[TraceKey.ID]: d for d in p.get(TraceKey.DENSE, [])}
+        keyword = {k[TraceKey.ID]: k for k in p.get(TraceKey.KEYWORD, [])}
+        fused = {f[TraceKey.ID]: f for f in p.get(TraceKey.FUSED, [])}
+        returned = {cid: n for n, cid in enumerate(p.get(TraceKey.RETURNED, []), 1)}
         table = _table(
             ("RETURNED", "right"),
             ("CHUNK", "right"),
@@ -195,15 +198,15 @@ def show_trace(trace: dict) -> None:
             table.add_row(
                 str(returned.get(cid, "")),
                 str(cid),
-                f"{f['score']:.4f}" if f else "",
-                str(d["rank"]) if d else "",
-                f"{d['distance']:.4f}" if d else "",
-                str(k["rank"]) if k else "",
-                f"{k['bm25']:.2f}" if k else "",
+                f"{f[TraceKey.SCORE]:.4f}" if f else "",
+                str(d[TraceKey.RANK]) if d else "",
+                f"{d[TraceKey.DISTANCE]:.4f}" if d else "",
+                str(k[TraceKey.RANK]) if k else "",
+                f"{k[TraceKey.BM25]:.2f}" if k else "",
                 style="" if cid in returned else "dim",
             )
         console.print()
-        console.print(Text(p.get("pack_name", "?"), style="bold"))
+        console.print(Text(p.get(TraceKey.PACK_NAME, "?"), style="bold"))
         console.print(table)
 
 
@@ -291,21 +294,21 @@ class BuildProgress:
 
     def __call__(self, tag: str, **p):
         result = self._emit(tag, **p)
-        if tag == "SOURCE_EXTRACTED":
+        if tag == Tag.SOURCE_EXTRACTED:
             self._file, self._figures, self._done = p["rel_path"], p["figure_count"], 0
             self._read += 1
             self._now(f"{self._file}")
-        elif tag in ("FIGURE_CAPTIONED", "FIGURE_UNCAPTIONED"):
+        elif tag in (Tag.FIGURE_CAPTIONED, Tag.FIGURE_UNCAPTIONED):
             self._done += 1
             self._now(f"{self._file}, figure {self._done} of {self._figures}")
-        elif tag == "SOURCE_SKIPPED":
+        elif tag == Tag.SOURCE_SKIPPED:
             say(f"skipped {p['rel_path']} ({p['reason'].replace('_', ' ')})", self._console)
-        elif tag == "EMBED_BATCH_RETURNED":
+        elif tag == Tag.EMBED_BATCH_RETURNED:
             self._embedded += p["batch_size"]
             self._now(f"{_count(self._read, 'document')} read, {_count(self._embedded, 'chunk')} embedded")
-        elif tag == "EMBED_FAILED":
+        elif tag == Tag.EMBED_FAILED:
             error(f"cannot embed with {p['model']}: {p['reason']}", console=self._console)
-        elif tag == "BUILD_COMPLETE":
+        elif tag == Tag.BUILD_COMPLETE:
             if p["exit_code"] == 1:
                 error(
                     f"{self._name} was not built",

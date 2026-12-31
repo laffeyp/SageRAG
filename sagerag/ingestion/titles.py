@@ -197,9 +197,9 @@ def _table_offset(result, table) -> int:
     that page before it."""
     start = _page_start(result, table.page)
     page = dict(result.pages).get(table.page, "")
-    at = page.find(table.markdown)
+    at = page.find(table.text)
     before = page[:at] if at > 0 else ""
     for other in result.tables:
         if other.page == table.page:
-            before = before.replace(other.markdown + "\n\n", "")
+            before = before.replace(other.text + "\n\n", "")
     return start + len(before)

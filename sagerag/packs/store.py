@@ -11,37 +11,16 @@ import json
 import re
 import sqlite3
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 import sqlite_vec
 
-from sagerag.exceptions import PageError
-from sagerag.packs.registry import PackInfo
-from sagerag.packs.schema import connect, create_schema
-
-
-@dataclass
-class _FigureRec:
-    page: int
-    bbox: str
-    caption: str  # the stored caption: the VLM caption if captioned, else the nearby document caption
-    image_path: str  # relative to the pack directory
-    chunk_id: int | None = None
-
-
-@dataclass
-class _Item:
-    """One row destined for `chunks`; `figure` is set on a figure_caption chunk."""
-
-    text: str
-    char_start: int
-    char_end: int
-    section: str | None
-    kind: str
-    figure: _FigureRec | None
-    page: int | None = None  # page of the chunk's first char; None for a pageless source
-    part: int | None = None  # numbered part, for a pageless source
-
+from sagerag.document import ENCODING, PassageKind
+from sagerag.exceptions import PageError, PageRefusal
+from sagerag.packs.registry import PACK_DB, PACK_JSON, PackInfo
+from sagerag.packs.schema import MetaKey, connect, create_schema
+from sagerag.signals import Tag
 
 IMAGE_MARK = "<!-- image -->"  # what Docling writes where a picture was
 
@@ -58,10 +37,10 @@ def _unfinished_sources(path: Path, recipe: str) -> tuple[dict[str, tuple[int, s
         conn = connect(path)
         try:
             meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
-            if meta.get("recipe") != recipe:
+            if meta.get(MetaKey.RECIPE) != recipe:
                 return {}, 0
             rows = conn.execute("SELECT id, rel_path, content_hash FROM sources").fetchall()
-            return {rel: (sid, ch) for sid, rel, ch in rows}, int(meta["embedding_dim"])
+            return {rel: (sid, ch) for sid, rel, ch in rows}, int(meta[MetaKey.EMBEDDING_DIM])
         finally:
             conn.close()
     except (sqlite3.Error, KeyError, ValueError):
@@ -74,32 +53,34 @@ def _new_pack(path: Path, dim: int, recipe: str):
     path.unlink(missing_ok=True)
     conn = connect(path)
     create_schema(conn, dim=dim)
-    conn.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", [("recipe", recipe), ("embedding_dim", str(dim))])
+    conn.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", [(MetaKey.RECIPE, recipe), (MetaKey.EMBEDDING_DIM, str(dim))])
     conn.commit()
     return conn
 
 
-def _save_source(conn, source: tuple[str, str, str], pages, items, titles, vectors, recs) -> None:
+def _save_source(conn, source: tuple[str, str, str], pages, passages, titles, vectors, figures) -> None:
     """Insert one source and all that belongs to it. The caller commits."""
     source_id = conn.execute("INSERT INTO sources (path, rel_path, content_hash) VALUES (?, ?, ?)", source).lastrowid
     conn.executemany(
         "INSERT INTO pages (source_id, number, text) VALUES (?, ?, ?)", [(source_id, n, text) for n, text in pages]
     )
-    for it, title, vec in zip(items, titles, vectors):
+    captioned = {}  # the passage that holds each figure's caption
+    for p, title, vector in zip(passages, titles, vectors):
+        end = len(p.text) if p.char_end is None else p.char_end
         chunk_id = conn.execute(
             "INSERT INTO chunks (source_id, text, char_start, char_end, section, kind, page, title, part) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (source_id, it.text, it.char_start, it.char_end, it.section, it.kind, it.page, title, it.part),
+            (source_id, p.text, p.char_start, end, p.section, p.kind, p.page, title, p.part),
         ).lastrowid
-        if it.figure is not None:
-            it.figure.chunk_id = chunk_id
+        if p.figure is not None:
+            captioned[p.figure.image_path] = chunk_id
         conn.execute(
-            "INSERT INTO vec_chunks (rowid, embedding) VALUES (?, ?)", (chunk_id, sqlite_vec.serialize_float32(vec))
+            "INSERT INTO vec_chunks (rowid, embedding) VALUES (?, ?)", (chunk_id, sqlite_vec.serialize_float32(vector))
         )
-        conn.execute("INSERT INTO fts_chunks (rowid, title, text) VALUES (?, ?, ?)", (chunk_id, title, it.text))
+        conn.execute("INSERT INTO fts_chunks (rowid, title, text) VALUES (?, ?, ?)", (chunk_id, title, p.text))
     conn.executemany(
         "INSERT INTO figures (source_id, page, bbox, caption, image_path, chunk_id) VALUES (?, ?, ?, ?, ?, ?)",
-        [(source_id, r.page, r.bbox, r.caption, r.image_path, r.chunk_id) for r in recs],
+        [(source_id, f.page, f.bbox, f.caption, f.image_path, captioned.get(f.image_path)) for f in figures],
     )
 
 
@@ -148,20 +129,27 @@ def remove_source(pack_path, rel_path: str, emit) -> int:
         chunk_count = conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
     finally:
         conn.close()
-    emit("SOURCE_REMOVED", rel_path=rel_path)
-    raw_path = pack_path.parent / "pack.json"
+    emit(Tag.SOURCE_REMOVED, rel_path=rel_path)
+    raw_path = pack_path.parent / PACK_JSON
     if raw_path.is_file():  # the counts alone change, so whatever else is there is kept
-        raw = json.loads(raw_path.read_text(encoding="utf-8"))
+        raw = json.loads(raw_path.read_text(encoding=ENCODING))
         raw.update(source_count=source_count, chunk_count=chunk_count)
-        raw_path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+        raw_path.write_text(json.dumps(raw, indent=2) + "\n", encoding=ENCODING)
     return 0
+
+
+class PageUnit(StrEnum):
+    """What a document is numbered in."""
+
+    PAGE = "page"
+    PART = "part"  # for a source without pages
 
 
 @dataclass(frozen=True)
 class Document:
     rel_path: str
     title: str
-    unit: str  # "page" or "part"
+    unit: PageUnit
     last: int  # the last page or part number; 0 when the pack holds none
 
 
@@ -169,7 +157,7 @@ class Document:
 class Page:
     pack_name: str
     rel_path: str
-    unit: str
+    unit: PageUnit
     number: int
     last: int
     text: str
@@ -180,7 +168,7 @@ def _has_pages(conn) -> bool:
 
 
 def documents(pack_dir) -> list[Document]:
-    conn = connect(Path(pack_dir) / "pack.db")
+    conn = connect(Path(pack_dir) / PACK_DB)
     try:
         last = "(SELECT MAX(number) FROM pages p WHERE p.source_id = s.id)" if _has_pages(conn) else "0"
         rows = conn.execute(
@@ -189,7 +177,7 @@ def documents(pack_dir) -> list[Document]:
         ).fetchall()
     finally:
         conn.close()
-    return [Document(r, book_title(r), "page" if paged else "part", n or 0) for r, n, paged in rows]
+    return [Document(r, book_title(r), PageUnit.PAGE if paged else PageUnit.PART, n or 0) for r, n, paged in rows]
 
 
 def _find(docs: list[Document], asked: str) -> list[Document]:
@@ -221,25 +209,28 @@ def open_page(pack_dir, document: str, number: int) -> Page:
         what = "matches more than one document" if found else "is not a document"
         listed = "; ".join(d.rel_path for d in found or docs)
         raise PageError(
-            "unknown_document", f"'{document}' {what} in {name}. Documents: {listed}", pack_name=name, rel_path=document
+            PageRefusal.UNKNOWN_DOCUMENT,
+            f"'{document}' {what} in {name}. Documents: {listed}",
+            pack_name=name,
+            rel_path=document,
         )
     doc = found[0]
     if not doc.last:
         raise PageError(
-            "no_pages",
+            PageRefusal.NO_PAGES,
             f"{name} was built before pages were stored. Rebuild it: sagerag build {name}",
             pack_name=name,
             rel_path=doc.rel_path,
         )
     if not 1 <= number <= doc.last:
         raise PageError(
-            "unknown_page",
+            PageRefusal.UNKNOWN_PAGE,
             f"{doc.rel_path} has {doc.unit}s 1 to {doc.last}",
             pack_name=name,
             rel_path=doc.rel_path,
             page=number,
         )
-    conn = connect(Path(pack_dir) / "pack.db")
+    conn = connect(Path(pack_dir) / PACK_DB)
     try:
         row = conn.execute(
             "SELECT p.text FROM pages p JOIN sources s ON p.source_id = s.id WHERE s.rel_path = ? AND p.number = ?",
@@ -271,7 +262,7 @@ class FoundPassage:
     part: int | None = None  # the numbered part, for a source without pages
     section: str | None = None
     title: str | None = None  # the title path it was indexed under
-    kind: str = "paragraph"
+    kind: str = PassageKind.PARAGRAPH
     id: int = 0
     score: float = 0.0
     rerank_score: float | None = None

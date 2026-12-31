@@ -7,9 +7,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "sagerag"
 TREE = {
-    "": {"__init__", "__main__", "exceptions", "signals"},
+    "": {"__init__", "__main__", "document", "exceptions", "signals"},
     "inference": {"embedding", "reranking", "pruning", "captioning"},
-    "ingestion": {"document", "reader", "text", "docling", "headings", "passages", "chunking", "titles", "pdf",
+    "ingestion": {"reader", "text", "docling", "headings", "passages", "chunking", "titles", "pdf",
                   "checking"},
     "packs": {"schema", "store", "registry"},
     "indexing": {"build", "workers", "figures", "corpus"},
@@ -65,3 +65,15 @@ def test_every_source_file_is_in_git():
     ignored = subprocess.run(["git", "check-ignore", *map(str, PACKAGE.rglob("*.py")), *map(str, (ROOT / "tests").rglob("*.py"))],
                              cwd=ROOT, capture_output=True, text=True)
     assert ignored.stdout == ""
+
+
+def test_the_tags_are_those_of_the_vocabulary():
+    from sagerag.signals import Tag, load_vocabulary
+    assert set(Tag) == set(load_vocabulary().tags())
+
+
+def test_nothing_is_looked_up_by_the_name_of_an_attribute():
+    """`getattr(embedder, "model", None)` turns a misspelled name into None."""
+    for path in modules():
+        calls = [n for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.Call)]
+        assert not [c.lineno for c in calls if ast.unparse(c.func) in ("getattr", "hasattr", "setattr")], path

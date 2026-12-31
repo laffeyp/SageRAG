@@ -18,10 +18,12 @@ from sagerag.cli.commands import (
     _cmd_serve,
 )
 from sagerag.cli.repl import _cmd_repl
+from sagerag.document import Structure
 from sagerag.indexing.build import DEFAULT_PROFILE, PROFILES
-from sagerag.ingestion.document import STRUCTURES
+from sagerag.indexing.corpus import CORPORA_FOLDER, MANIFEST
 from sagerag.packs.registry import TOP
 from sagerag.packs.store import PAGE_LIMIT
+from sagerag.retrieval.search import LAST_TRACE
 
 HELP = f"""\
 usage: sagerag <command> [options]
@@ -148,8 +150,8 @@ def main(argv=None) -> int:
     )
     p_add.add_argument(
         "--structure",
-        choices=STRUCTURES,
-        default=STRUCTURES[0],
+        choices=list(Structure),
+        default=Structure.DOCLING,
         help="how a PDF is divided and titled: by Docling's own structure, or by "
         "SageRAG's earlier rules (default: %(default)s)",
     )
@@ -178,13 +180,13 @@ def main(argv=None) -> int:
     p_packs.set_defaults(func=_cmd_packs)
 
     p_fetch = sub.add_parser("fetch", help="restore corpora/ from corpus.json (verify sha256)")
-    p_fetch.add_argument("--manifest", default="corpus.json", metavar="PATH")
-    p_fetch.add_argument("--corpora-dir", default="corpora", metavar="DIR")
+    p_fetch.add_argument("--manifest", default=MANIFEST, metavar="PATH")
+    p_fetch.add_argument("--corpora-dir", default=CORPORA_FOLDER, metavar="DIR")
     p_fetch.set_defaults(func=_cmd_fetch)
 
     p_inspect = sub.add_parser("inspect", help="print the last retrieve trace (read-only)")
     p_inspect.add_argument("what", choices=["last"])
-    p_inspect.add_argument("--trace-path", default="last_trace.json", metavar="PATH")
+    p_inspect.add_argument("--trace-path", default=LAST_TRACE, metavar="PATH")
     p_inspect.add_argument("--signals-out", metavar="PATH")
     p_inspect.set_defaults(func=_cmd_inspect)
 

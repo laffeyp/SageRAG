@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from mcp import types
 
-from sagerag.exceptions import PageError
+from sagerag.exceptions import PageError, PageRefusal
 from sagerag.packs.store import open_page
 from sagerag.retrieval.search import retrieve
 from sagerag.server.state import ServerState, _about, _names
+from sagerag.signals import Tag
 
 TOOL_NAME = "retrieve"
 OPEN_NAME = "open_page"
@@ -101,7 +102,7 @@ def handle_call_tool(state: ServerState, name: str, arguments: dict | None) -> l
 def _call_retrieve(state: ServerState, args: dict) -> list[types.TextContent]:
     packs = [str(p) for p in (args.get("packs") or state.active)]
     reg = state.registry()
-    state.emit("TOOL_CALLED", tool_name=TOOL_NAME, packs=packs)
+    state.emit(Tag.TOOL_CALLED, tool_name=TOOL_NAME, packs=packs)
     state.retrieves_served += 1
     state.pages_opened = 0
     result = retrieve(
@@ -134,13 +135,15 @@ def _call_retrieve(state: ServerState, args: dict) -> list[types.TextContent]:
 
 def _call_open(state: ServerState, args: dict) -> list[types.TextContent]:
     name, document, number = str(args.get("pack", "")), str(args.get("document", "")), args.get("page", 0)
-    state.emit("TOOL_CALLED", tool_name=OPEN_NAME, packs=[name])
+    state.emit(Tag.TOOL_CALLED, tool_name=OPEN_NAME, packs=[name])
     try:
         if name not in state.built_packs():
-            raise PageError("unknown_pack", f"No pack is named '{name}'. Packs: {_names(state)}", pack_name=name)
+            raise PageError(
+                PageRefusal.UNKNOWN_PACK, f"No pack is named '{name}'. Packs: {_names(state)}", pack_name=name
+            )
         if state.pages_opened >= state.page_limit:
             raise PageError(
-                "limit",
+                PageRefusal.LIMIT,
                 f"{state.pages_opened} pages opened for this question, and {state.page_limit} is the limit. "
                 f"Answer from what you have read, or ask a new question with `{TOOL_NAME}`.",
                 pack_name=name,
@@ -149,11 +152,11 @@ def _call_open(state: ServerState, args: dict) -> list[types.TextContent]:
             )
         page = open_page(state.pack_dir(name, state.registry()), document, number)
     except PageError as exc:
-        state.emit("PAGE_REFUSED", reason=exc.reason, **exc.where)
+        state.emit(Tag.PAGE_REFUSED, reason=exc.reason, **exc.where)
         return [_text(str(exc))]
     state.pages_opened += 1
     state.emit(
-        "PAGE_OPENED",
+        Tag.PAGE_OPENED,
         pack_name=page.pack_name,
         rel_path=page.rel_path,
         page=page.number,

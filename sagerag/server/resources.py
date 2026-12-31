@@ -15,6 +15,7 @@ from mcp import types
 from sagerag.packs.store import documents
 from sagerag.server.state import ServerState, _about, _names
 from sagerag.server.tools import OPEN_NAME, TOOL_NAME, _text
+from sagerag.signals import Tag
 
 RESOURCE_PREFIX = "sagerag://pack/"
 
@@ -26,7 +27,7 @@ def handle_list_resources(state: ServerState) -> list[types.Resource]:
         )
         for n, e in state.built_packs().items()
     ]
-    state.emit("RESOURCE_LISTED", resource_count=len(out))
+    state.emit(Tag.RESOURCE_LISTED, resource_count=len(out))
     return out
 
 
@@ -36,7 +37,7 @@ def handle_read_resource(state: ServerState, uri: str) -> str:
     if name not in built:
         raise ValueError(f"no such resource: {uri}. Packs: {_names(state)}")
     docs = documents(state.pack_dir(name, built))
-    state.emit("RESOURCE_READ", uri=uri)
+    state.emit(Tag.RESOURCE_READ, uri=uri)
     return json.dumps(
         {
             "pack": name,
@@ -57,17 +58,17 @@ def handle_list_prompts(state: ServerState) -> list[types.Prompt]:
         )
         for n, e in state.built_packs().items()
     ]
-    state.emit("PROMPT_LISTED", prompt_count=len(out))
+    state.emit(Tag.PROMPT_LISTED, prompt_count=len(out))
     return out
 
 
 def handle_get_prompt(state: ServerState, name: str, arguments: dict | None) -> types.GetPromptResult:
     if name not in state.built_packs():
         raise ValueError(f"no such prompt: {name!r}. Packs: {_names(state)}")
-    state.emit("PROMPT_ACTIVATED", prompt_name=name)
+    state.emit(Tag.PROMPT_ACTIVATED, prompt_name=name)
     if name not in state.active:
         state.active.append(name)
-        state.emit("SESSION_PACKS_CHANGED", packs=list(state.active))
+        state.emit(Tag.SESSION_PACKS_CHANGED, packs=list(state.active))
     read_on = f", and read the pages worth reading with `{OPEN_NAME}`" if state.page_limit else ""
     text = (
         f'Look this up in the SageRAG pack "{name}": search it with `{TOOL_NAME}`{read_on}. Cite the document and page.'

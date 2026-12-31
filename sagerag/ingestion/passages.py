@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from sagerag.ingestion.document import Passage
+from sagerag.document import Passage, PassageKind
+from sagerag.ingestion.chunking import CL100K
 
 
 def _chunk_tokenizer(model: str | None, max_tokens: int):
@@ -20,7 +21,7 @@ def _chunk_tokenizer(model: str | None, max_tokens: int):
     import tiktoken
     from docling_core.transforms.chunker.tokenizer.openai import OpenAITokenizer
 
-    return OpenAITokenizer(tokenizer=tiktoken.get_encoding("cl100k_base"), max_tokens=max_tokens)
+    return OpenAITokenizer(tokenizer=tiktoken.get_encoding(CL100K), max_tokens=max_tokens)
 
 
 SHORT_PASSAGE = 25  # tokens; below this a passage says too little to be found or used alone
@@ -51,7 +52,7 @@ def join_short(passages: list[Passage], tokenizer) -> list[Passage]:
         if tokenizer.count_tokens("\n".join((*mine[:shared], text))) > limit:
             return None
         page = a.page if a.page is not None else b.page
-        return Passage(text, mine[:shared], page, a.kind if a.kind == b.kind else "paragraph")
+        return Passage(text, mine[:shared], page, a.kind if a.kind == b.kind else PassageKind.PARAGRAPH)
 
     i = 0
     while i < len(out):
@@ -100,6 +101,11 @@ def docling_passages(doc, tokenizer, skip_pages=frozenset()) -> tuple[list[Passa
                 ),
             )
 
+    # A passage of one kind of item takes its kind; a mixed one is a paragraph.
+    kind_of = {
+        frozenset({DocItemLabel.TABLE}): PassageKind.TABLE,
+        frozenset({DocItemLabel.CODE}): PassageKind.CODE,
+    }
     left_out = sum(i.label == DocItemLabel.DOCUMENT_INDEX for i, _ in doc.iterate_items())
     out = []
     for chunk in HybridChunker(tokenizer=tokenizer, serializer_provider=Provider()).chunk(doc):
@@ -110,6 +116,6 @@ def docling_passages(doc, tokenizer, skip_pages=frozenset()) -> tuple[list[Passa
             left_out += 1
             continue
         kinds = {i.label for i in items}
-        kind = "table" if kinds == {DocItemLabel.TABLE} else "code" if kinds == {DocItemLabel.CODE} else "paragraph"
+        kind = kind_of.get(frozenset(kinds), PassageKind.PARAGRAPH)
         out.append(Passage(chunk.text, headings, page, kind))
     return join_short(out, tokenizer), left_out

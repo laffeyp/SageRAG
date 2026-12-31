@@ -3,8 +3,19 @@
 from __future__ import annotations
 
 import sqlite3
+from enum import StrEnum
 
 import sqlite_vec
+
+
+class MetaKey(StrEnum):
+    """The keys of the `meta` table."""
+
+    RECIPE = "recipe"  # what an unfinished pack is being built with
+    SCHEMA_VERSION = "schema_version"
+    EMBEDDING_MODEL = "embedding_model"
+    EMBEDDING_DIM = "embedding_dim"
+    VOCAB_VERSION = "vocab_version"
 
 
 def connect(path):

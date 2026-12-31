@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from sagerag.indexing.build import build_pack
+from sagerag.inference.embedding import Embedder
 from sagerag.packs.schema import connect
 from sagerag.signals import (
     assert_no_signal,
@@ -24,7 +25,7 @@ FIXTURES = Path(__file__).parents[1] / "fixtures" / "knowledge"
 DIM = 768
 
 
-class StubEmbedder:
+class StubEmbedder(Embedder):
     """Embedder-shaped stub: deterministic 768-dim vectors, a fixed function of each text's sha256."""
 
     model = "stub"
@@ -42,7 +43,7 @@ class StubEmbedder:
 stub = StubEmbedder()
 
 
-class BoomEmbedder:
+class BoomEmbedder(Embedder):
     model = "boom"
     adapter = "stub"
 

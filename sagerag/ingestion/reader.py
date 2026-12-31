@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sagerag.exceptions import NoExtractor
-from sagerag.ingestion.docling import DoclingExtractor
-from sagerag.ingestion.document import (
+from sagerag.document import (
     DOCLING_SUFFIXES,
     TEXT_SUFFIXES,
     Extractor,
     ExtractResult,
+    Structure,
 )
+from sagerag.exceptions import NoExtractor
+from sagerag.ingestion.docling import DoclingExtractor
 from sagerag.ingestion.text import TextExtractor
 
 
@@ -37,6 +38,8 @@ class _Dispatcher:
         return adapter.extract(path)
 
 
-def default_extractor(structure: str = "docling", model: str | None = None, max_tokens: int = 700) -> _Dispatcher:
+def default_extractor(
+    structure: Structure = Structure.DOCLING, model: str | None = None, max_tokens: int = 700
+) -> _Dispatcher:
     """`model` and `max_tokens` size Docling's passages; see DoclingExtractor."""
     return _Dispatcher(TextExtractor(), DoclingExtractor(structure, model, max_tokens))

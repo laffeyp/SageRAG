@@ -7,6 +7,7 @@ import hashlib
 import random
 
 from sagerag.indexing.build import build_pack
+from sagerag.inference.embedding import Embedder
 from sagerag.inference.pruning import prune_text, split_sentences
 from sagerag.retrieval.search import retrieve
 from sagerag.signals import new_emitter
@@ -25,7 +26,7 @@ class KeepWordReranker:
         return [5.0 if "keep" in p.lower() else -5.0 for p in passages]
 
 
-class StubEmbedder:
+class StubEmbedder(Embedder):
     model = "stub"
     adapter = "stub"
 

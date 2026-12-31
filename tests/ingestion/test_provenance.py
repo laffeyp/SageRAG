@@ -10,9 +10,10 @@ from pathlib import Path
 
 import pytest
 
+from sagerag.document import ExtractResult, Figure, page_at
 from sagerag.indexing.build import build_pack
 from sagerag.inference.captioning import StubCaptioner
-from sagerag.ingestion.document import ExtractResult, FigureData, page_at
+from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.text import TextExtractor
 from sagerag.packs.schema import connect
 from sagerag.packs.store import FoundPassage
@@ -26,7 +27,7 @@ PDFS = sorted((ROOT / "corpora" / "books").glob("Martin-Kleppmann*.pdf"))
 MARKERS = {"alpha": [1, 0, 0, 0], "beta": [0, 1, 0, 0], "figure": [0, 0, 1, 0]}
 
 
-class StubEmbedder:
+class StubEmbedder(Embedder):
     model = "stub"
     adapter = "stub"
 
@@ -55,7 +56,7 @@ class PagedStubExtractor:
 
     def extract(self, path):
         text = _paged_text()
-        fig = FigureData(b"\x89PNG-stub", 7, '{"l":0,"t":0,"r":1,"b":1,"origin":"BOTTOMLEFT"}', "Figure 1. alpha figure.")
+        fig = Figure(b"\x89PNG-stub", 7, '{"l":0,"t":0,"r":1,"b":1,"origin":"BOTTOMLEFT"}', "Figure 1. alpha figure.")
         return ExtractResult(text, 4, 0, 1, "docling", [fig], [], self.page_map)
 
 

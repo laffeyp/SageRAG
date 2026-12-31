@@ -9,11 +9,14 @@ drives it with the SDK's ClientSession over stdio against a tiny real-Ollama pac
 import asyncio
 import json
 import os
+import re
 import sys
 import urllib.request
 from pathlib import Path
 
 import pytest
+
+from sagerag.inference.embedding import Embedder
 
 pytest.importorskip("mcp")
 
@@ -151,7 +154,7 @@ def test_call_retrieve_with_unbuilt_pack_is_unanswered(kn):
     assert_signal(em, "QUERY_UNANSWERED")
 
 
-class BoomEmbedder:
+class BoomEmbedder(Embedder):
     """Raises on every embed, like a backend that is down."""
 
     model = "boom"
@@ -315,7 +318,7 @@ def test_server_module_emits_only_serve_tags():
     src = "".join(p.read_text(encoding="utf-8") for p in (PROJECT_ROOT / "sagerag" / "server").glob("*.py"))
     from sagerag.signals import load_vocabulary
     vocab = load_vocabulary()
-    emitted = {t for t in vocab.tags() if f'"{t}"' in src}
+    emitted = {t for t in vocab.tags() if re.search(rf"Tag\.{t}\b", src)}
     assert emitted == {t for t in vocab.tags() if vocab.category_of(t) == "serve"} | {"PAGE_OPENED", "PAGE_REFUSED"}
     assert "print(" not in src
 

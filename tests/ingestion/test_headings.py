@@ -16,8 +16,8 @@ from docling_core.types.doc import (  # noqa: E402
 )
 from docling_core.types.doc.document import TableCell, TableData  # noqa: E402
 
+from sagerag.document import Passage  # noqa: E402
 from sagerag.ingestion.docling import _markdown_with_pages  # noqa: E402
-from sagerag.ingestion.document import Passage  # noqa: E402
 from sagerag.ingestion.headings import BookHeadings  # noqa: E402
 from sagerag.ingestion.passages import _chunk_tokenizer, docling_passages, join_short  # noqa: E402
 from sagerag.ingestion.titles import index_pages  # noqa: E402

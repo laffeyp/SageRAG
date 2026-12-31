@@ -36,6 +36,8 @@ Each package hides one decision (rule 11).
 sagerag/
   __init__.py          public names
   __main__.py
+  document.py          Passage, Figure, and what is read from a file: shared by all that reads,
+                       builds and stores
   exceptions.py        SageRagError, and every error the package raises
   signals.py           the vocabulary, the emitter, the test assertions
   vendor/  vocab/  templates/        as now
@@ -47,7 +49,6 @@ sagerag/
     captioning.py      Captioner; OllamaCaptioner
 
   ingestion/
-    document.py        what is read from a file: ExtractedDocument, Passage, Page, Figure
     reader.py          which of the two reads a file
     text.py            text and Markdown files
     docling.py         PDF, Word, HTML and EPUB, through Docling
@@ -96,7 +97,7 @@ sagerag/
 |---|---|
 | `cli`, `server` | everything below; `cli` starts `server` |
 | `indexing`, `retrieval` | `inference`, `packs`, and for `indexing` also `ingestion`; not each other |
-| `inference`, `ingestion`, `packs` | only `signals` and `exceptions`; not each other |
+| `inference`, `ingestion`, `packs` | only `signals`, `document` and `exceptions`; not each other |
 
 ### 2.4 The main functions
 

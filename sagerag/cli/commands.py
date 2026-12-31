@@ -9,17 +9,20 @@ import sys
 from pathlib import Path
 
 from sagerag.cli import display
+from sagerag.document import ENCODING, Structure
 from sagerag.exceptions import PageError
 from sagerag.indexing.build import DEFAULT_PROFILE, build_pack
-from sagerag.indexing.corpus import fetch_corpus, load_manifest
+from sagerag.indexing.corpus import CORPORA_FOLDER, fetch_corpus, load_manifest
 from sagerag.inference.embedding import (
     DEFAULT_MODEL,
     default_embedder,
     resolve_embedder,
 )
 from sagerag.inference.reranking import DEFAULT_RERANKER_MODEL
-from sagerag.ingestion.document import STRUCTURES
 from sagerag.packs.registry import (
+    PACK_DB,
+    PACK_JSON,
+    PACKS_FOLDER,
     REGISTRY_FILE,
     TOP,
     PackEntry,
@@ -31,7 +34,8 @@ from sagerag.packs.registry import (
 )
 from sagerag.packs.store import documents, open_page, remove_source
 from sagerag.retrieval.presentation import load_template
-from sagerag.signals import dump_jsonl, new_emitter
+from sagerag.retrieval.search import LAST_TRACE, TraceKey
+from sagerag.signals import Tag, dump_jsonl, new_emitter
 
 ADD_HINT = "Add one: sagerag add ~/docs --name mydocs"
 
@@ -87,21 +91,21 @@ def _show(result, args, template_given: bool) -> None:
         print("\n\n".join(result.blocks) or "(no relevant passage found in this pack)")
         return
     for pack in result.packs:
-        display.show_passages(pack.pack_name, pack.rows, pager=not getattr(args, "no_pager", False))
+        display.show_passages(pack.pack_name, pack.rows, pager=not args.no_pager)
 
 
 def _cmd_add(args) -> int:
     src = Path(args.dir)
     entry = read_registry().get(args.name)
     held = entry.dir if entry else None
-    wanted = Path("corpora") / args.name if src.is_file() else src
+    wanted = Path(CORPORA_FOLDER) / args.name if src.is_file() else src
     if held and src.exists() and Path(held) != wanted.resolve():
         display.error(f"the pack {args.name} is already made from {held}", "Give this one another name.")
         return 1
     if src.is_file():
         # Document grain: add one file to the pack's folder (created if new), so
         # the unit a user adds is the unit `remove` drops.
-        doc_dir = Path("corpora") / args.name
+        doc_dir = Path(CORPORA_FOLDER) / args.name
         doc_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, doc_dir / src.name)
         abs_dir = str(doc_dir.resolve())
@@ -110,23 +114,23 @@ def _cmd_add(args) -> int:
     else:
         display.error(f"not a file or directory: {args.dir}")
         return 1
-    label = (getattr(args, "label", None) or "").strip()
+    label = (args.label or "").strip()
     noted = {"label": label} if label else {}
     registry = read_registry()
-    structure = getattr(args, "structure", None)
+    structure = args.structure
     # Adding a folder brings back all that was removed from the pack; adding one file, that one.
     before = registry[args.name].left_out if args.name in registry else []
     registry[args.name] = PackEntry(
         abs_dir,
         args.profile,
         label or None,
-        captions=bool(getattr(args, "captions", False)),
-        structure=structure if structure != STRUCTURES[0] else None,
+        captions=bool(args.captions),
+        structure=structure if structure != Structure.DOCLING else None,
         left_out=[d for d in before if src.is_file() and d != src.name],
     )
     write_registry(registry)
     em = new_emitter()
-    em.emit("SOURCE_REGISTERED", name=args.name, dir_path=abs_dir, **noted)
+    em.emit(Tag.SOURCE_REGISTERED, name=args.name, dir_path=abs_dir, **noted)
     display.say(f"Added {args.name}: {abs_dir}\nBuild it: sagerag build {args.name}")
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
@@ -167,12 +171,12 @@ def _cmd_remove(args) -> int:
         display.error(f"unknown pack name: {args.pack}", _known(registry))
         return 1
     entry = registry[args.pack]
-    pack_path = pack_dir("packs", args.pack) / "pack.db"
+    pack_path = pack_dir(PACKS_FOLDER, args.pack) / PACK_DB
     if not pack_path.is_file():
         display.error(f"pack not built: {args.pack}", f"Build it: sagerag build {args.pack}")
         return 1
     found = {d.rel_path for d in documents(pack_path.parent)}
-    if args.doc in found and not getattr(args, "yes", False):
+    if args.doc in found and not args.yes:
         display.say(
             f"This takes {args.doc} out of {args.pack}. The file itself is kept. "
             "To bring it back it has to be read again."
@@ -241,17 +245,17 @@ def _cmd_build(args) -> int:
                     pack_name=name,
                     source_dir=entry.dir,
                     # Always the new layout: a build never writes over a pack an older version made.
-                    pack_path=Path("packs") / name / "pack.db",
+                    pack_path=Path(PACKS_FOLDER) / name / PACK_DB,
                     emit=display.BuildProgress(em.emit, name, status),
                     embedder=embedder,
                     profile=entry.profile or DEFAULT_PROFILE,
                     label=entry.label,
                     captions=entry.captions,
-                    structure=entry.structure or STRUCTURES[0],
+                    structure=Structure(entry.structure or Structure.DOCLING),
                     leave_out=entry.left_out,
                 )
             )
-        gone = _not_in_folder(Path("packs") / name, Path(entry.dir))
+        gone = _not_in_folder(Path(PACKS_FOLDER) / name, Path(entry.dir))
         if gone:
             display.say(
                 f"{len(gone)} no longer in {entry.dir}, and kept in {name}: {'; '.join(gone[:5])}"
@@ -274,7 +278,7 @@ def _cmd_packs(args) -> int:
         print("no packs", flush=True)
         display.say(ADD_HINT)
     for name, entry in registry.items():
-        meta_path = pack_dir("packs", name) / "pack.json"
+        meta_path = pack_dir(PACKS_FOLDER, name) / PACK_JSON
         if not meta_path.is_file():
             rows.append((name, "", "not built", entry.label or ""))
             continue
@@ -295,7 +299,7 @@ def _cmd_packs(args) -> int:
             fields = [name, f"{chunks} chunks", f"built {when}"] if chunks else [name, when]
             print("\t".join(fields + ([note] if note else [])))
     em = new_emitter()
-    em.emit("PACKS_LISTED", pack_count=built)
+    em.emit(Tag.PACKS_LISTED, pack_count=built)
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     return 0
@@ -329,19 +333,19 @@ def _cmd_inspect(args) -> int:
     if not found:
         print(f"no retrieve has run yet ({args.trace_path} not found)")
     else:
-        trace = json.loads(path.read_text(encoding="utf-8"))
+        trace = json.loads(path.read_text(encoding=ENCODING))
     if found and display.on_screen():
         display.show_trace(trace)
     elif found:
-        print(f"query: {trace.get('query', '')}")
-        for p in trace.get("packs", []):
-            print(f"pack: {p.get('pack_name', '?')}")
-            print("  dense:    " + (", ".join(f"{d['id']}(d={d['distance']:.4f})" for d in p.get("dense", [])) or "-"))
-            print("  keyword:  " + (", ".join(f"{k['id']}(bm25={k['bm25']:.4f})" for k in p.get("keyword", [])) or "-"))
-            print("  fused:    " + (", ".join(f"{f['id']}({f['score']:.4f})" for f in p.get("fused", [])) or "-"))
-            print("  returned: " + (", ".join(str(i) for i in p.get("returned", [])) or "-"))
+        print(f"query: {trace.get(TraceKey.QUERY, '')}")
+        for p in trace.get(TraceKey.PACKS, []):
+            print(f"pack: {p.get(TraceKey.PACK_NAME, '?')}")
+            print("  dense:    " + (", ".join(f"{d[TraceKey.ID]}(d={d[TraceKey.DISTANCE]:.4f})" for d in p.get(TraceKey.DENSE, [])) or "-"))
+            print("  keyword:  " + (", ".join(f"{k[TraceKey.ID]}(bm25={k[TraceKey.BM25]:.4f})" for k in p.get(TraceKey.KEYWORD, [])) or "-"))
+            print("  fused:    " + (", ".join(f"{f[TraceKey.ID]}({f[TraceKey.SCORE]:.4f})" for f in p.get(TraceKey.FUSED, [])) or "-"))
+            print("  returned: " + (", ".join(str(i) for i in p.get(TraceKey.RETURNED, [])) or "-"))
     em = new_emitter()
-    em.emit("TRACE_READ", trace_path=str(args.trace_path), found=found)
+    em.emit(Tag.TRACE_READ, trace_path=str(args.trace_path), found=found)
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     return 0
@@ -352,12 +356,12 @@ def _open(emit, directory, document: str, number: int, args):
     try:
         page = open_page(directory, document, number)
     except PageError as exc:
-        emit("PAGE_REFUSED", reason=exc.reason, **exc.where)
+        emit(Tag.PAGE_REFUSED, reason=exc.reason, **exc.where)
         display.error(str(exc))
         return None
-    emit("PAGE_OPENED", pack_name=page.pack_name, rel_path=page.rel_path, page=page.number)
+    emit(Tag.PAGE_OPENED, pack_name=page.pack_name, rel_path=page.rel_path, page=page.number)
     if display.on_screen():
-        display.show_page(page, pager=not getattr(args, "no_pager", False))
+        display.show_page(page, pager=not args.no_pager)
     else:
         print(page.text)
     return page
@@ -369,8 +373,8 @@ def _cmd_open(args) -> int:
     if args.pack not in registry:
         display.error(f"unknown pack name: {args.pack}", _known(registry))
         return 1
-    directory = pack_dir("packs", args.pack)
-    if not (directory / "pack.db").is_file():
+    directory = pack_dir(PACKS_FOLDER, args.pack)
+    if not (directory / PACK_DB).is_file():
         display.error(f"pack not built: {args.pack}", f"Build it: sagerag build {args.pack}")
         return 1
     em = new_emitter()
@@ -390,20 +394,20 @@ def _cmd_query(args) -> int:
     if args.pack not in registry:
         display.error(f"unknown pack name: {args.pack}", _known(registry))
         return 1
-    built_at = pack_dir("packs", args.pack)
-    if not (built_at / "pack.db").is_file():
+    built_at = pack_dir(PACKS_FOLDER, args.pack)
+    if not (built_at / PACK_DB).is_file():
         display.error(f"pack not built: {args.pack}", f"Build it: sagerag build {args.pack}")
         return 1
     try:
-        template = load_template(getattr(args, "template", None))
+        template = load_template(args.template)
     except ValueError as exc:
         display.error(f"{exc}")
         return 1
     embedder, reranker = _start_search()
     if embedder is None:
         return 1
-    compress = getattr(args, "compress", None)
-    sentences = getattr(args, "sentences", None)
+    compress = args.compress
+    sentences = args.sentences
     compressor = None
     if compress is not None:
         try:
@@ -429,10 +433,10 @@ def _cmd_query(args) -> int:
                 max_sentences=sentences,
                 compress_min_score=compress,
                 template=template,
-                top_m=getattr(args, "top", None) or TOP,
-                trace_path=Path("last_trace.json"),
+                top_m=args.top or TOP,
+                trace_path=Path(LAST_TRACE),
             )
-        _show(res, args, getattr(args, "template", None) is not None)
+        _show(res, args, args.template is not None)
 
     if args.question is not None:
         run(args.question)
@@ -456,19 +460,19 @@ def _cmd_serve(args) -> int:
     # Read the template before --dir moves the process, so a relative path means
     # what it meant where the command was typed.
     try:
-        template = load_template(getattr(args, "template", None))
+        template = load_template(args.template)
     except ValueError as exc:
         display.error(f"{exc}")
         return 1
     # The server reads registry.json and packs/ from the working directory. A
     # client that launches it (an MCP registration) may start it anywhere, so
     # --dir names the project directory explicitly instead of relying on cwd.
-    if getattr(args, "dir", None):
+    if args.dir:
         os.chdir(args.dir)
     asyncio.run(
         serve(
             args.signals_out,
-            compress_min_score=getattr(args, "compress", None),
+            compress_min_score=args.compress,
             max_sentences=args.sentences,
             top_m=args.top,
             template=template,

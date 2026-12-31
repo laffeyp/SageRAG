@@ -10,7 +10,7 @@ import math
 from pathlib import Path
 
 from sagerag.packs.registry import DENSE_K, KEYWORD_K, RRF_K
-from sagerag.retrieval.search import retrieve
+from sagerag.retrieval.search import LAST_TRACE, retrieve
 from sagerag.signals import new_emitter
 
 
@@ -54,7 +54,7 @@ def _rows_for(pack_dir, query, embedder, reranker, dense_k, keyword_k, rrf_k, re
         emit=new_emitter().emit,
         embedder=embedder,
         reranker=reranker,
-        trace_path=Path(pack_dir).parent / "last_trace.json",
+        trace_path=Path(pack_dir).parent / LAST_TRACE,
         dense_k=dense_k,
         keyword_k=keyword_k,
         rrf_k=rrf_k,

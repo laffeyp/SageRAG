@@ -10,4 +10,5 @@ layers =
     sagerag.indexing | sagerag.retrieval
     sagerag.inference | sagerag.ingestion | sagerag.packs
     sagerag.signals
+    sagerag.document
     sagerag.exceptions

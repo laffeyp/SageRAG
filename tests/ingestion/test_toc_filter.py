@@ -10,6 +10,7 @@ import hashlib
 import random
 
 from sagerag.indexing.build import build_pack
+from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.titles import is_toc_like
 from sagerag.packs.schema import connect
 from sagerag.signals import new_emitter
@@ -29,7 +30,7 @@ PROSE = (
 )
 
 
-class StubEmbedder:
+class StubEmbedder(Embedder):
     model = "stub"
     adapter = "stub"
 

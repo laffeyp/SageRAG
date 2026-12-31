@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from sagerag.document import PDF_SUFFIX
+
 
 def pdf_outline(path) -> list[tuple[int, str, int]]:
     """The PDF's own outline as (level, title, page_no from 1). [] for a file that
     is not a PDF, has no outline, or cannot be read."""
-    if not str(path).lower().endswith(".pdf"):
+    if not str(path).lower().endswith(PDF_SUFFIX):
         return []
     try:
         import pypdfium2 as pdfium
@@ -32,7 +34,7 @@ def _pdf_needs_ocr(path) -> bool:
     layer with pypdfium2; non-PDF inputs never need it.
     """
     p = str(path)
-    if not p.lower().endswith(".pdf"):
+    if not p.lower().endswith(PDF_SUFFIX):
         return False
     try:
         import pypdfium2 as pdfium

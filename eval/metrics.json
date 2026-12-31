@@ -1,7 +1,7 @@
 {
   "embedder": "Qwen/Qwen3-Embedding-0.6B",
   "reranker": "BAAI/bge-reranker-v2-m3",
-  "measured_at": "2026-12-30T06:25:01Z",
+  "measured_at": "2026-12-31T06:35:45Z",
   "packs": {
     "sw-arch": {
       "questions_file": "questions-sw-arch.json",

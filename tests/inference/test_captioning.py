@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from sagerag.document import DecorativeFigure, ExtractResult, Figure
 from sagerag.indexing.build import build_pack
 from sagerag.inference import captioning
 from sagerag.inference.captioning import (
@@ -24,8 +25,8 @@ from sagerag.inference.captioning import (
     StubCaptioner,
     default_captioner,
 )
+from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.docling import DECORATIVE_CLASSES, DoclingExtractor
-from sagerag.ingestion.document import DecorativeFigure, ExtractResult, FigureData
 from sagerag.packs.schema import connect
 from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 
@@ -121,13 +122,13 @@ def test_default_captioner_is_ollama_vlm():
 
 def test_module_imports_without_vision_backend():
     src = (ROOT / "sagerag" / "inference" / "captioning.py").read_text()
-    top = [l for l in src.splitlines() if l.startswith(("import ", "from "))]
+    top = [l for l in src.splitlines() if l.startswith(("import ", "from ")) and not l.startswith("from sagerag")]
     assert not any(("torch" in l or "PIL" in l or "docling" in l or "ollama" in l) for l in top)
 
 
 # ---------- (b) deterministic build ----------
 
-class StubEmbedder:
+class StubEmbedder(Embedder):
     model = "stub"
     adapter = "stub"
 
@@ -148,7 +149,7 @@ class FigureExtractor:
 
     def extract(self, path):
         figs = [
-            FigureData(PNG + bytes([i]), 7 + i, '{"l":1,"t":2,"r":3,"b":4}', "Figure 1. A leader and followers")
+            Figure(PNG + bytes([i]), 7 + i, '{"l":1,"t":2,"r":3,"b":4}', "Figure 1. A leader and followers")
             for i in range(self.n)
         ]
         return ExtractResult("# Title\n\nsome body text about replication\n", 2, 0, self.n, self.engine, figs)

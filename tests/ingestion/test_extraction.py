@@ -10,11 +10,11 @@ from pathlib import Path
 
 import pytest
 
+from sagerag.document import ExtractResult
 from sagerag.exceptions import NoExtractor
 from sagerag.indexing.build import build_pack
 from sagerag.inference.captioning import StubCaptioner
 from sagerag.ingestion.docling import DoclingExtractor
-from sagerag.ingestion.document import ExtractResult
 from sagerag.ingestion.reader import default_extractor
 from sagerag.ingestion.text import TextExtractor
 from sagerag.packs.schema import connect

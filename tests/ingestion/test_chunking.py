@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import tiktoken
 
-from sagerag.ingestion.chunking import Chunk, chunk_document
+from sagerag.document import Passage
+from sagerag.ingestion.chunking import chunk_document
 
 ENC = tiktoken.get_encoding("cl100k_base")
 
@@ -27,7 +28,7 @@ MD = (
 PLAIN = "\n\n".join(para(f"p{i}", 4) for i in range(6))
 
 
-def assert_offsets(text: str, chunks: list[Chunk]) -> None:
+def assert_offsets(text: str, chunks: list[Passage]) -> None:
     prev = -1
     for c in chunks:
         assert 0 <= c.char_start < c.char_end <= len(text)

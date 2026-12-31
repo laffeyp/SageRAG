@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from sagerag.packs.registry import (
+    PACKS_FOLDER,
     REGISTRY_FILE,
     TOP,
     PackEntry,
@@ -13,6 +14,7 @@ from sagerag.packs.registry import (
     read_registry,
 )
 from sagerag.packs.store import PAGE_LIMIT, documents
+from sagerag.retrieval.search import LAST_TRACE
 
 DOCUMENTS_SHOWN = 12  # in a tool description, per pack
 
@@ -49,8 +51,8 @@ class ServerState:
         self.pages_opened = 0  # since the last question
         self.active: list[str] = []  # packs chosen through a prompt, this session
         root = self.registry_path.resolve().parent
-        self.packs_root = root / "packs"
-        self.trace_path = Path(trace_path) if trace_path else root / "last_trace.json"
+        self.packs_root = root / PACKS_FOLDER
+        self.trace_path = Path(trace_path) if trace_path else root / LAST_TRACE
         self.retrieves_served = 0
 
     def registry(self) -> dict[str, PackEntry]:

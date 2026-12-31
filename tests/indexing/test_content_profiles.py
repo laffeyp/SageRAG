@@ -40,4 +40,4 @@ def test_smaller_budget_makes_more_chunks():
 def test_profiles_table_is_well_formed():
     assert DEFAULT_PROFILE in PROFILES
     for name, p in PROFILES.items():
-        assert p["target"] >= 1 and 0 <= p["overlap"] < 1
+        assert p.target >= 1 and 0 <= p.overlap < 1

@@ -9,11 +9,12 @@ from pathlib import Path
 import pytest
 
 from sagerag.indexing.build import build_pack
+from sagerag.inference.embedding import Embedder
 from sagerag.retrieval.evaluation import score
 from sagerag.signals import new_emitter
 
 
-class StubEmbedder:
+class StubEmbedder(Embedder):
     model = "stub"
     adapter = "stub"
 

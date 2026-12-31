@@ -9,10 +9,12 @@ import threading
 from collections import deque
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
+from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
+from sagerag.document import Extractor, ExtractResult
 from sagerag.exceptions import NoExtractor
-from sagerag.ingestion.document import Extractor
 from sagerag.ingestion.reader import default_extractor
 
 WORKER_MEMORY = 24 * 2**30  # for each worker reading a book: one of 1,100 to 1,300 pages takes 17 to 20 GB
@@ -46,35 +48,37 @@ def _worker_init(*reading) -> None:
     _WORKER_EXTRACTOR = default_extractor(*reading)
 
 
-def _extract_file(path_str: str) -> dict:
-    """Pool worker: read, hash, and extract one file into a picklable outcome.
+class SkipReason(StrEnum):
+    """Why a file was not read."""
 
-    Signals are emitted by the main process in file order, never here, so the
-    trace and figure numbering do not depend on worker scheduling.
-    """
-    path = Path(path_str)
-    data = path.read_bytes()
-    content_hash = hashlib.sha256(data).hexdigest()
+    NO_EXTRACTOR = "no_extractor"
+    EXTRACTOR_ERROR = "extractor_error"
+
+
+@dataclass
+class ReadFile:
+    """What came of reading one file: its content, or why it was skipped."""
+
+    content_hash: str
+    byte_count: int
+    result: ExtractResult | None = None
+    skipped: SkipReason | None = None
+
+
+def _read_document(path: Path, extractor: Extractor) -> ReadFile:
+    data, digest = _read_source(path)
     try:
-        result = _WORKER_EXTRACTOR.extract(path)
+        return ReadFile(digest, len(data), extractor.extract(path))
     except NoExtractor:
-        return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "no_extractor"}
+        return ReadFile(digest, len(data), skipped=SkipReason.NO_EXTRACTOR)
     except Exception:
-        return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "extractor_error"}
-    return {"content_hash": content_hash, "byte_count": len(data), "result": result, "skip": None}
+        return ReadFile(digest, len(data), skipped=SkipReason.EXTRACTOR_ERROR)
 
 
-def _extract_file_serial(path: Path, extractor: Extractor) -> dict:
-    """Serial sibling of `_extract_file`, using an injected extractor (tests, in-place)."""
-    data = path.read_bytes()
-    content_hash = hashlib.sha256(data).hexdigest()
-    try:
-        result = extractor.extract(path)
-    except NoExtractor:
-        return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "no_extractor"}
-    except Exception:
-        return {"content_hash": content_hash, "byte_count": len(data), "result": None, "skip": "extractor_error"}
-    return {"content_hash": content_hash, "byte_count": len(data), "result": result, "skip": None}
+def _read_in_worker(path: Path) -> ReadFile:
+    """Signals are emitted by the build and never here, so a trace does not depend on which
+    worker did what."""
+    return _read_document(path, _WORKER_EXTRACTOR)
 
 
 def _worker_count() -> int:
@@ -104,7 +108,7 @@ def _extract_in_pool(paths: list[Path], reading: tuple, workers: int):
         try:
             while queue or running:
                 while queue and len(running) < size * (1 if alone else 2):
-                    future = pool.submit(_extract_file, str(paths[queue[0]]))  # may raise, so take it off after
+                    future = pool.submit(_read_in_worker, paths[queue[0]])  # may raise, so take it off after
                     running[future] = queue.popleft()
                 for future in wait(running, return_when=FIRST_COMPLETED).done:
                     outcome = future.result()  # raises BrokenProcessPool when a worker died
@@ -113,10 +117,7 @@ def _extract_in_pool(paths: list[Path], reading: tuple, workers: int):
             if alone:
                 for i in running.values():
                     data, digest = _read_source(paths[i])
-                    yield (
-                        i,
-                        {"content_hash": digest, "byte_count": len(data), "result": None, "skip": "extractor_error"},
-                    )
+                    yield i, ReadFile(digest, len(data), skipped=SkipReason.EXTRACTOR_ERROR)
             else:
                 suspects.extend(running.values())
         finally:

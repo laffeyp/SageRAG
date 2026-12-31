@@ -7,13 +7,12 @@ loading it and still ends a generation that is stuck.
 from __future__ import annotations
 
 import base64
-import json
 import os
-import urllib.request
 from typing import Protocol
 
-from sagerag.inference.embedding import DEFAULT_OLLAMA_URL
+from sagerag.inference.embedding import ask_ollama, ollama_url
 
+GENERATE_ROUTE = "/api/generate"
 DEFAULT_VLM = "qwen2.5vl:7b"
 DEFAULT_CAPTION_TIMEOUT = 90.0
 INSTRUCTION = (
@@ -31,7 +30,7 @@ class Captioner(Protocol):
 class OllamaVLMCaptioner:
     def __init__(self, model: str, base_url: str | None = None, timeout: float | None = None):
         self.model = model
-        self.base_url = (base_url or os.environ.get("OLLAMA_BASE_URL") or DEFAULT_OLLAMA_URL).rstrip("/")
+        self.base_url = ollama_url(base_url)
         if timeout is None:
             timeout = float(os.environ.get("SAGERAG_CAPTION_TIMEOUT") or DEFAULT_CAPTION_TIMEOUT)
         self.timeout = timeout
@@ -46,15 +45,7 @@ class OllamaVLMCaptioner:
             "images": [base64.b64encode(image_png).decode("ascii")],
             "stream": False,
         }
-        req = urllib.request.Request(
-            f"{self.base_url}/api/generate",
-            data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        # urlopen raises HTTPError (non-2xx) and URLError (connection); both propagate.
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        data = ask_ollama(self.base_url, GENERATE_ROUTE, body, self.timeout)
         text = str(data.get("response", "")).strip()
         if not text:
             raise ValueError("vision model returned an empty caption")

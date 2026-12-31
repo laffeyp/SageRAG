@@ -10,10 +10,35 @@ from __future__ import annotations
 import json
 import os
 import urllib.request
+from enum import StrEnum
 from typing import Protocol
+
+from sagerag.document import ENCODING
 
 DEFAULT_MODEL = "Qwen/Qwen3-Embedding-0.6B"
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
+OLLAMA_URL_VARIABLE = "OLLAMA_BASE_URL"
+EMBED_ROUTE = "/api/embed"
+JSON_HEADERS = {"Content-Type": "application/json"}
+SENTENCE_TRANSFORMERS_SHORT = "st"  # what `--embed` calls that adapter
+QUERY_PROMPT = "query"  # the name a sentence-transformers model gives its instruction for queries
+
+
+class Adapter(StrEnum):
+    """How a model is run. `pack.json` records it."""
+
+    OLLAMA = "ollama"
+    SENTENCE_TRANSFORMERS = "sentence-transformers"
+
+
+class ChunkTokenizer(Protocol):
+    """Counts text in the tokens of one model, and says where each token starts."""
+
+    name: str
+
+    def count(self, text: str) -> int: ...
+
+    def char_starts(self, text: str) -> list[int]: ...
 
 
 class Embedder(Protocol):
@@ -24,44 +49,43 @@ class Embedder(Protocol):
 
     def __call__(self, texts: list[str]) -> list[list[float]]: ...
 
-    # Document embedding is __call__ (no prompt). Query embedding is separate
-    # because Qwen3-Embedding is asymmetric: the query carries an instruction
-    # prompt, the document does not (config_sentence_transformers.json).
-    def embed_query(self, text: str) -> list[float]: ...
+    def embed_query(self, text: str) -> list[float]:
+        """A query is embedded as a document is, unless the model wants an instruction before it."""
+        return self([text])[0]
+
+    def chunk_tokenizer(self) -> ChunkTokenizer | None:
+        """The model's own tokenizer, or None when it cannot be had."""
+        return None
 
 
-class OllamaEmbedder:
-    adapter = "ollama"
+def ollama_url(given: str | None) -> str:
+    return (given or os.environ.get(OLLAMA_URL_VARIABLE) or DEFAULT_OLLAMA_URL).rstrip("/")
+
+
+def ask_ollama(base_url: str, route: str, body: dict, timeout: float) -> dict:
+    """One request to a running Ollama. An HTTP or connection error is the caller's."""
+    request = urllib.request.Request(
+        base_url + route, data=json.dumps(body).encode(ENCODING), headers=JSON_HEADERS, method="POST"
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read().decode(ENCODING))
+
+
+class OllamaEmbedder(Embedder):
+    adapter = Adapter.OLLAMA
 
     def __init__(self, model: str, base_url: str | None = None, timeout: float = 300.0):
         self.model = model
-        self.base_url = (base_url or os.environ.get("OLLAMA_BASE_URL") or DEFAULT_OLLAMA_URL).rstrip("/")
+        self.base_url = ollama_url(base_url)
         self.timeout = timeout
 
-    def _post(self, body: dict) -> dict:
-        req = urllib.request.Request(
-            f"{self.base_url}/api/embed",
-            data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        # urlopen raises HTTPError (non-2xx) and URLError (connection); both propagate.
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-
     def __call__(self, texts: list[str]) -> list[list[float]]:
-        data = self._post({"model": self.model, "input": list(texts)})
+        data = ask_ollama(self.base_url, EMBED_ROUTE, {"model": self.model, "input": list(texts)}, self.timeout)
         return [[float(x) for x in vec] for vec in data["embeddings"]]
 
-    def embed_query(self, text: str) -> list[float]:
-        # Ollama's /api/embed exposes no prompt-name mechanism; a model that
-        # needs a query instruction must have it prepended by the caller. Plain
-        # embed here, which matches the document path for Ollama-served models.
-        return self([text])[0]
 
-
-class SentenceTransformerEmbedder:
-    adapter = "sentence-transformers"
+class SentenceTransformerEmbedder(Embedder):
+    adapter = Adapter.SENTENCE_TRANSFORMERS
 
     def __init__(self, model: str = DEFAULT_MODEL):
         try:
@@ -80,14 +104,9 @@ class SentenceTransformerEmbedder:
         return self._st.encode(list(texts), convert_to_numpy=True).tolist()
 
     def embed_query(self, text: str) -> list[float]:
-        # Queries: apply the model's own "query" prompt when it ships one
-        # (Qwen3-Embedding's config_sentence_transformers.json defines
-        # prompts.query = "Instruct: ...\nQuery:"). Fall back to a bare encode
-        # for a model that ships no query prompt.
-        kwargs = {"convert_to_numpy": True}
-        if "query" in getattr(self._st, "prompts", {}):
-            kwargs["prompt_name"] = "query"
-        return self._st.encode([text], **kwargs)[0].tolist()
+        # The model's own instruction for queries, when it ships one. Documents get none.
+        prompt = QUERY_PROMPT if QUERY_PROMPT in self._st.prompts else None
+        return self._st.encode([text], prompt_name=prompt, convert_to_numpy=True)[0].tolist()
 
     def chunk_tokenizer(self) -> "_SentenceTransformerChunkTokenizer":
         # The chunker counts a chunk's token budget in this model's own tokens,
@@ -127,17 +146,17 @@ def resolve_embedder(spec: str | None):
     adapter, sep, model = spec.partition(":")
     if not sep or not model:
         raise ValueError(f"--embed must be <adapter:model>, got {spec!r}")
-    if adapter == "ollama":
+    if adapter == Adapter.OLLAMA:
         return OllamaEmbedder(model=model)
-    if adapter == "st":
+    if adapter == SENTENCE_TRANSFORMERS_SHORT:
         return SentenceTransformerEmbedder(model)
     raise ValueError(f"unknown embed adapter {adapter!r}; expected 'ollama' or 'st'")
 
 
 def embedder_for(adapter: str | None, model: str) -> Embedder:
     """The embedder a pack was made with."""
-    if adapter == "ollama":
+    if adapter == Adapter.OLLAMA:
         return OllamaEmbedder(model=model)
-    if adapter == "sentence-transformers":
+    if adapter == Adapter.SENTENCE_TRANSFORMERS:
         return SentenceTransformerEmbedder(model)
     raise ValueError(f"cannot build an embedder for adapter {adapter!r} (model {model!r})")

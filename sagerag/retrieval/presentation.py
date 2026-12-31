@@ -13,6 +13,7 @@ import re
 from importlib.resources import files
 from pathlib import Path
 
+from sagerag.document import ENCODING
 from sagerag.packs.store import FoundPassage
 
 BLOCK_KIND = "CONTEXT"
@@ -29,9 +30,9 @@ def load_template(path=None) -> str:
     `{{passages}}` marker.
     """
     if path is None:
-        return (files("sagerag.templates") / "commentary.txt").read_text(encoding="utf-8")
+        return (files("sagerag.templates") / "commentary.txt").read_text(encoding=ENCODING)
     try:
-        template = Path(path).read_text(encoding="utf-8")
+        template = Path(path).read_text(encoding=ENCODING)
     except (OSError, UnicodeDecodeError) as exc:
         raise ValueError(f"cannot read template {path}: {exc}") from exc
     if PASSAGES_MARKER not in template:

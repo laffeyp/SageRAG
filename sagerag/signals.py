@@ -7,13 +7,59 @@ A payload field that a tag does not declare raises ValueError. The vocabulary is
 from __future__ import annotations
 
 import json
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, Iterable, Union
 
+from sagerag.document import ENCODING
 from sagerag.vendor.sdd import Signal, SignalEmitter, SignalVocabulary
 
 DEFAULT_VOCABULARY_PATH = "signals/0.7.json"
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+class Tag(StrEnum):
+    """Every signal in the locked vocabulary. A test holds the two together."""
+
+    SOURCE_REGISTERED = "SOURCE_REGISTERED"
+    BUILD_STARTED = "BUILD_STARTED"
+    SOURCE_READ = "SOURCE_READ"
+    SOURCE_EXTRACTED = "SOURCE_EXTRACTED"
+    OCR_RAN = "OCR_RAN"
+    FIGURE_CAPTIONED = "FIGURE_CAPTIONED"
+    FIGURE_UNCAPTIONED = "FIGURE_UNCAPTIONED"
+    FIGURE_SKIPPED = "FIGURE_SKIPPED"
+    SOURCE_UNCHANGED = "SOURCE_UNCHANGED"
+    SOURCE_REMOVED = "SOURCE_REMOVED"
+    SOURCE_SKIPPED = "SOURCE_SKIPPED"
+    SOURCE_CHUNKED = "SOURCE_CHUNKED"
+    PACK_WRITTEN = "PACK_WRITTEN"
+    BUILD_COMPLETE = "BUILD_COMPLETE"
+    EMBED_BATCH_REQUESTED = "EMBED_BATCH_REQUESTED"
+    EMBED_BATCH_RETURNED = "EMBED_BATCH_RETURNED"
+    EMBED_FAILED = "EMBED_FAILED"
+    QUERY_RECEIVED = "QUERY_RECEIVED"
+    QUERY_EMBEDDED = "QUERY_EMBEDDED"
+    QUERY_EMBED_FAILED = "QUERY_EMBED_FAILED"
+    DENSE_RANKED = "DENSE_RANKED"
+    KEYWORD_RANKED = "KEYWORD_RANKED"
+    RESULTS_FUSED = "RESULTS_FUSED"
+    CONTEXT_BLOCK_BUILT = "CONTEXT_BLOCK_BUILT"
+    RETRIEVE_COMPLETE = "RETRIEVE_COMPLETE"
+    QUERY_UNANSWERED = "QUERY_UNANSWERED"
+    PAGE_OPENED = "PAGE_OPENED"
+    PAGE_REFUSED = "PAGE_REFUSED"
+    SERVER_STARTED = "SERVER_STARTED"
+    TOOLS_LISTED = "TOOLS_LISTED"
+    TOOL_CALLED = "TOOL_CALLED"
+    PROMPT_LISTED = "PROMPT_LISTED"
+    PROMPT_ACTIVATED = "PROMPT_ACTIVATED"
+    SESSION_PACKS_CHANGED = "SESSION_PACKS_CHANGED"
+    RESOURCE_LISTED = "RESOURCE_LISTED"
+    RESOURCE_READ = "RESOURCE_READ"
+    SERVER_STOPPED = "SERVER_STOPPED"
+    TRACE_READ = "TRACE_READ"
+    PACKS_LISTED = "PACKS_LISTED"
 
 
 class StrictSignalVocabulary(SignalVocabulary):
@@ -50,7 +96,7 @@ def _resolve(path: Union[str, Path]) -> Path:
 
 def load_vocabulary(path: Union[str, Path] = DEFAULT_VOCABULARY_PATH) -> StrictSignalVocabulary:
     """Load a locked vocabulary JSON file into a strict SignalVocabulary."""
-    raw = json.loads(_resolve(path).read_text(encoding="utf-8"))
+    raw = json.loads(_resolve(path).read_text(encoding=ENCODING))
     schema: dict[str, dict] = {}
     for tag in raw["tags"]:
         schema[tag["name"]] = {
@@ -87,7 +133,7 @@ def _signals(source: SignalSource) -> list[Signal]:
 
 def dump_jsonl(emitter: SignalEmitter, path: Union[str, Path]) -> None:
     """Write the emitter's current snapshot to `path`, one JSON object per line."""
-    with open(path, "w", encoding="utf-8") as fh:
+    with open(path, "w", encoding=ENCODING) as fh:
         for sig in emitter.snapshot():
             fh.write(json.dumps(sig.to_dict()) + "\n")
 

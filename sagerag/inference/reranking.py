@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from sagerag.inference.embedding import Adapter
+
 DEFAULT_RERANKER_MODEL = "BAAI/bge-reranker-v2-m3"
 
 
@@ -17,7 +19,7 @@ class Reranker(Protocol):
 
 
 class CrossEncoderReranker:
-    adapter = "sentence-transformers"
+    adapter = Adapter.SENTENCE_TRANSFORMERS
 
     def __init__(self, model: str = DEFAULT_RERANKER_MODEL):
         try:

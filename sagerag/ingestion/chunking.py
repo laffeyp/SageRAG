@@ -13,29 +13,23 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from functools import lru_cache
 
 import tiktoken
 
-SECTION_SEP = " > "
+from sagerag.document import Passage
+
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
 _FENCE_RE = re.compile(r"^ {0,3}(```|~~~)")
 _SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+CL100K = "cl100k_base"  # OpenAI's encoding, for a model whose own tokenizer cannot be had
+
 Span = tuple[int, int]
-
-
-@dataclass(frozen=True)
-class Chunk:
-    text: str
-    char_start: int
-    char_end: int
-    section: str | None
 
 
 @lru_cache(maxsize=1)
 def _enc() -> tiktoken.Encoding:
-    return tiktoken.get_encoding("cl100k_base")
+    return tiktoken.get_encoding(CL100K)
 
 
 def count_tokens(s: str) -> int:
@@ -58,7 +52,7 @@ class _Cl100kTokenizer:
     back to this, preserving the pre-profile behavior and the pure-function tests.
     """
 
-    name = "cl100k_base"
+    name = CL100K
 
     def count(self, s: str) -> int:
         return count_tokens(s)
@@ -67,9 +61,9 @@ class _Cl100kTokenizer:
         return _token_char_starts(s)
 
 
-def _scan(text: str, markdown: bool) -> list[tuple[str | None, list[Span]]]:
-    """Walk lines once; return (section, paragraph spans) per section."""
-    sections: list[tuple[str | None, list[Span]]] = [(None, [])]
+def _scan(text: str, markdown: bool) -> list[tuple[tuple[str, ...], list[Span]]]:
+    """Walk lines once; return (headings, paragraph spans) per section."""
+    sections: list[tuple[tuple[str, ...], list[Span]]] = [((), [])]
     stack: list[tuple[int, str]] = []
     fence: str | None = None
     para_start: int | None = None
@@ -102,8 +96,8 @@ def _scan(text: str, markdown: bool) -> list[tuple[str | None, list[Span]]]:
                     while stack and stack[-1][0] >= level:
                         stack.pop()
                     stack.append((level, title))
-                    path = SECTION_SEP.join(t for _, t in stack if t)
-                    sections.append((path or None, []))
+                    path = tuple(t for _, t in stack if t)
+                    sections.append((path, []))
                     continue
         if body.strip() == "":
             close_para()
@@ -171,8 +165,8 @@ def _overlap_start(text: str, cur: Span, nxt: Span, n_ov: int, target: int, toke
     return nxt[0] if lo == 0 else cur[0] + offs[len(offs) - lo]
 
 
-def _pack(text: str, pieces: list[Span], target: int, n_ov: int, section: str | None, tokenizer) -> list[Chunk]:
-    chunks: list[Chunk] = []
+def _pack(text: str, pieces: list[Span], target: int, n_ov: int, headings: tuple[str, ...], tokenizer) -> list[Passage]:
+    chunks: list[Passage] = []
     cur: Span | None = None  # span of the chunk being built
     for piece in pieces:
         if cur is None:
@@ -181,11 +175,11 @@ def _pack(text: str, pieces: list[Span], target: int, n_ov: int, section: str | 
         if tokenizer.count(text[cur[0] : piece[1]]) <= target:
             cur = (cur[0], piece[1])
             continue
-        chunks.append(Chunk(text[cur[0] : cur[1]], cur[0], cur[1], section))
+        chunks.append(Passage(text[cur[0] : cur[1]], headings, char_start=cur[0], char_end=cur[1]))
         start = _overlap_start(text, cur, piece, n_ov, target, tokenizer)
         cur = (start, piece[1])
     if cur is not None:
-        chunks.append(Chunk(text[cur[0] : cur[1]], cur[0], cur[1], section))
+        chunks.append(Passage(text[cur[0] : cur[1]], headings, char_start=cur[0], char_end=cur[1]))
     return chunks
 
 
@@ -196,7 +190,7 @@ def chunk_document(
     overlap: float = 0.15,
     markdown: bool = True,
     tokenizer=None,
-) -> list[Chunk]:
+) -> list[Passage]:
     """Split `text` into chunks of at most `target_tokens` tokens.
 
     Tokens are counted by `tokenizer` (any object with `count` and
@@ -209,10 +203,10 @@ def chunk_document(
         raise ValueError(f"overlap must be in [0, 1), got {overlap}")
     tokenizer = tokenizer or _Cl100kTokenizer()
     n_ov = round(overlap * target_tokens)
-    chunks: list[Chunk] = []
-    for section, paras in _scan(text, markdown):
+    chunks: list[Passage] = []
+    for headings, paras in _scan(text, markdown):
         pieces: list[Span] = []
         for para in paras:
             pieces.extend(_pieces(text, para, target_tokens, tokenizer))
-        chunks.extend(_pack(text, pieces, target_tokens, n_ov, section if markdown else None, tokenizer))
+        chunks.extend(_pack(text, pieces, target_tokens, n_ov, headings if markdown else (), tokenizer))
     return chunks

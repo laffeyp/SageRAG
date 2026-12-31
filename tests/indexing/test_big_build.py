@@ -15,11 +15,12 @@ import pytest
 
 import sagerag.indexing.workers as workers
 from sagerag.indexing.build import build_pack
+from sagerag.inference.embedding import Embedder
 from sagerag.packs.schema import connect
 from sagerag.signals import assert_signal, new_emitter
 
 
-class Embedder:
+class CountingEmbedder(Embedder):
     model = adapter = "stub"
 
     def __init__(self, stop_at=None):
@@ -67,10 +68,10 @@ def check_index(db):
 
 def test_a_stopped_build_goes_on_from_the_documents_it_saved(place):
     unfinished = place[1].with_name("pack.building.db")
-    code, _ = run(place, Embedder(stop_at="gamma"))
+    code, _ = run(place, CountingEmbedder(stop_at="gamma"))
     assert code == 1 and unfinished.exists() and not place[1].exists()
 
-    again = Embedder()
+    again = CountingEmbedder()
     code, em = run(place, again)
     assert code == 0 and len(again.texts) == 1 and "gamma" in again.texts[0]
     assert_signal(em, "BUILD_COMPLETE", sources_built=1, sources_unchanged=2, chunk_count=3)
@@ -80,31 +81,31 @@ def test_a_stopped_build_goes_on_from_the_documents_it_saved(place):
 
 
 def test_an_unfinished_pack_built_with_other_settings_is_started_again(place):
-    run(place, Embedder(stop_at="gamma"))
-    embedder = Embedder()
+    run(place, CountingEmbedder(stop_at="gamma"))
+    embedder = CountingEmbedder()
     code, _ = run(place, embedder, profile="prose")
     assert code == 0 and len(embedder.texts) == 3
 
 
 def test_the_old_pack_is_whole_until_the_new_one_is(place):
-    run(place, Embedder())
-    code, _ = run(place, Embedder(stop_at="gamma"), profile="prose")
+    run(place, CountingEmbedder())
+    code, _ = run(place, CountingEmbedder(stop_at="gamma"), profile="prose")
     assert code == 1 and found(place[1], "gammaword") == ["gamma.md"]
     assert json.loads(place[1].with_name("pack.json").read_text())["chunking"]["profile"] == "technical"
 
 
 def test_a_rebuilt_pack_leaves_the_one_before_it(place):
-    run(place, Embedder())
-    run(place, Embedder(), profile="prose")
+    run(place, CountingEmbedder())
+    run(place, CountingEmbedder(), profile="prose")
     before = place[1].with_name("pack.previous.db")
     assert found(before, "gammaword") == ["gamma.md"]
     assert json.loads(before.with_suffix(".json").read_text())["chunking"]["profile"] == "technical"
 
 
 def test_the_keyword_index_follows_a_changed_and_a_removed_document(place):
-    run(place, Embedder())
+    run(place, CountingEmbedder())
     (place[0] / "beta.md").write_text("# beta\n\nnow about deltaword.\n", encoding="utf-8")
-    code, _ = run(place, Embedder(), leave_out=("alpha.md",))
+    code, _ = run(place, CountingEmbedder(), leave_out=("alpha.md",))
     assert code == 0
     assert [found(place[1], w) for w in ("alphaword", "betaword", "deltaword")] == [[], [], ["beta.md"]]
     check_index(place[1])
@@ -112,7 +113,7 @@ def test_the_keyword_index_follows_a_changed_and_a_removed_document(place):
 
 def test_an_empty_document_read_first_is_kept(place):
     (place[0] / "a.md").write_text("", encoding="utf-8")
-    code, em = run(place, Embedder())
+    code, em = run(place, CountingEmbedder())
     assert code == 0
     assert_signal(em, "PACK_WRITTEN", source_count=4)
 
@@ -132,7 +133,7 @@ def _dying_worker(*_):
 
 def test_a_document_that_kills_its_worker_is_skipped_and_the_rest_are_built(place, monkeypatch):
     monkeypatch.setattr(workers, "_worker_init", _dying_worker)
-    code, em = run(place, Embedder(), workers=3)
+    code, em = run(place, CountingEmbedder(), workers=3)
     assert code == 2
     assert_signal(em, "SOURCE_SKIPPED", rel_path="beta.md", reason="extractor_error")
     assert_signal(em, "BUILD_COMPLETE", sources_built=2, sources_skipped=1, chunk_count=2)

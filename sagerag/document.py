@@ -3,38 +3,68 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Protocol
 
 TEXT_SUFFIXES = frozenset(
     {".md", ".txt", ".py", ".js", ".ts", ".go", ".rs", ".java", ".c", ".h", ".cpp", ".rb", ".sh", ".sql"}
 )
 DOCLING_SUFFIXES = frozenset({".pdf", ".epub", ".docx", ".html", ".htm"})
-STRUCTURES = ("docling", "own")
+
+
+class Structure(StrEnum):
+    """What divides and titles a PDF."""
+
+    DOCLING = "docling"  # Docling's own headings and chunker
+    OWN = "own"  # `titles` and `chunking`
+
+
+class Engine(StrEnum):
+    """What read a file."""
+
+    DOCLING = "docling"
+    TEXT = "text"
+
+
+class PassageKind(StrEnum):
+    PARAGRAPH = "paragraph"
+    TABLE = "table"
+    CODE = "code"
+    FIGURE_CAPTION = "figure_caption"
+
+
+SECTION_SEP = " > "
+ENCODING = "utf-8"  # of every text file read or written
+PDF_SUFFIX = ".pdf"
 
 
 @dataclass
-class FigureData:
+class Figure:
+    """A picture in a document, and its caption: the document's own, or a vision model's."""
+
     image_png: bytes
     page: int
     bbox: str  # JSON {"l","t","r","b","origin"} in PDF points
-    caption: str  # nearby caption text from the document, "" when none
-
-
-@dataclass
-class TableData:
-    markdown: str  # the table serialized as a Markdown table
-    page: int
-    caption: str  # nearby caption text, "" when none
+    caption: str  # "" when there is none
+    image_path: str = ""  # where the pack keeps it, relative to the pack's folder
 
 
 @dataclass
 class Passage:
-    """One passage as Docling's chunker cut it."""
+    """A piece of a document that is found and shown as one."""
 
     text: str
-    headings: tuple[str, ...]  # the headings it falls under, outermost first
-    page: int | None
-    kind: str  # paragraph | table | code
+    headings: tuple[str, ...] = ()  # the headings it falls under, outermost first
+    page: int | None = None  # the page it starts on, for a source with pages
+    kind: PassageKind = PassageKind.PARAGRAPH
+    part: int | None = None  # the numbered part it is in, for a source without pages
+    char_start: int = 0  # where it stood in the text it was cut from, if it was
+    char_end: int | None = None
+    figure: Figure | None = None  # for a caption, the figure it describes
+
+    @property
+    def section(self) -> str | None:
+        return SECTION_SEP.join(self.headings) or None
 
 
 @dataclass
@@ -49,8 +79,8 @@ class ExtractResult:
     element_count: int
     table_count: int
     figure_count: int  # content figures (decoratives excluded)
-    engine: str
-    figures: list[FigureData] = field(default_factory=list)  # content figures only
+    engine: Engine
+    figures: list[Figure] = field(default_factory=list)  # content figures only
     decoratives: list[DecorativeFigure] = field(default_factory=list)
     # Page provenance: (char_offset, page_no) breakpoints into `markdown`, ascending by
     # offset. The page of char c is the page of the last breakpoint with offset <= c; a
@@ -59,7 +89,7 @@ class ExtractResult:
     page_map: list[tuple[int, int]] | None = None
     # Tables lifted out of `markdown` and emitted as their own kind="table" chunks
     # so a table stays one unit instead of being split by the chunker.
-    tables: list[TableData] = field(default_factory=list)
+    tables: list[Passage] = field(default_factory=list)
     # The document page by page, tables included: (page_no, markdown), ascending.
     # Empty when the source has no pages.
     pages: list[tuple[int, str]] = field(default_factory=list)
@@ -89,6 +119,6 @@ def page_at(page_map: list[tuple[int, int]] | None, offset: int) -> int | None:
 
 
 class Extractor(Protocol):
-    engine: str
+    engine: Engine
 
     def extract(self, path) -> ExtractResult: ...

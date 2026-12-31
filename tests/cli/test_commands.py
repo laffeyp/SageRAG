@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from sagerag.inference.embedding import (
+    Embedder,
     OllamaEmbedder,
     SentenceTransformerEmbedder,
     resolve_embedder,
@@ -135,7 +136,7 @@ def test_real_cli_build_against_ollama(tmp_path):
 # --- sprint 014: `packs` and `inspect last` (read-only, deterministic, no network) ---
 
 
-class _StubEmbedder:
+class _StubEmbedder(Embedder):
     model = "stub"
     adapter = "stub"
 

@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from sagerag.ingestion.document import DOCLING_SUFFIXES, TEXT_SUFFIXES
+from sagerag.document import DOCLING_SUFFIXES, PDF_SUFFIX, TEXT_SUFFIXES
 from sagerag.ingestion.pdf import _pdf_needs_ocr, pdf_outline
 from sagerag.ingestion.titles import index_pages
 
@@ -51,7 +51,7 @@ def check_file(path) -> Report:
     path = Path(path)
     report = Report(path.name)
     suffix = path.suffix.lower()
-    if suffix != ".pdf":
+    if suffix != PDF_SUFFIX:
         if suffix not in DOCLING_SUFFIXES | TEXT_SUFFIXES:
             report.notes.append("not a kind of file SageRAG reads; it will be skipped")
         return report
