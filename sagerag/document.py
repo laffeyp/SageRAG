@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import Protocol
 
 TEXT_SUFFIXES = frozenset(
@@ -118,7 +119,17 @@ def page_at(page_map: list[tuple[int, int]] | None, offset: int) -> int | None:
     return hit
 
 
+class ChunkTokenizer(Protocol):
+    """Counts text in the tokens of one model, and says where each token starts."""
+
+    name: str
+
+    def count(self, text: str) -> int: ...
+
+    def char_starts(self, text: str) -> list[int]: ...
+
+
 class Extractor(Protocol):
     engine: Engine
 
-    def extract(self, path) -> ExtractResult: ...
+    def extract(self, path: Path) -> ExtractResult: ...

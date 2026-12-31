@@ -1,9 +1,146 @@
-"""A Docling document cut into passages by Docling's chunker, with short sections joined."""
+"""A document divided into the passages that are stored.
+
+`divide` puts together everything a pack stores of one document as passages. With
+`structure="docling"` the document comes to it already cut by `docling_passages`, which uses
+Docling's chunker and joins short sections.
+"""
 
 from __future__ import annotations
 
-from sagerag.document import Passage, PassageKind
-from sagerag.ingestion.chunking import CL100K
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, cast
+
+import tiktoken
+
+from sagerag.document import ChunkTokenizer, ExtractResult, Passage, PassageKind, page_at
+from sagerag.ingestion.chunking import CL100K, chunk_document
+from sagerag.ingestion.text import split_parts
+from sagerag.ingestion.titles import (
+    _is_front_or_back,
+    _page_start,
+    _table_offset,
+    is_contents,
+    path_at,
+    title_paths,
+)
+
+if TYPE_CHECKING:
+    from docling_core.transforms.chunker.tokenizer.base import BaseTokenizer
+    from docling_core.types.doc.document import DoclingDocument
+
+TitlePaths = list[tuple[int, tuple[str, ...]]]  # (offset, title path), as `title_paths` gives them
+Parts = list[tuple[int, int, str]]  # (number, char_start, text), as `split_parts` gives them
+
+
+@dataclass
+class Divided:
+    """What one document gives a pack to store."""
+
+    passages: list[Passage]
+    pages: list[tuple[int, str]]  # pages, or numbered parts for a source without pages
+    left_out: int  # contents and index passages that were dropped
+
+
+def divide(
+    document: ExtractResult,
+    captions: list[Passage],
+    *,
+    target_tokens: int,
+    overlap: float,
+    tokenizer: ChunkTokenizer | None,
+) -> Divided:
+    """Divide `document`: the passages Docling cut, then the chunks of the text it did not
+    cut, then `captions`, then the tables. Contents pages and back indexes are left out."""
+    paths = title_paths(document.markdown, document.page_map, document.outline) if document.page_map else []
+    last_page = document.pages[-1][0] if document.pages else None
+    parts = [] if document.pages else split_parts(document.markdown)
+    chunks = _cut_chunks(document, target_tokens=target_tokens, overlap=overlap, tokenizer=tokenizer)
+    body_chunks = _body_chunks(chunks, document.page_map, paths, last_page)
+    body_tables = _body_tables(document, paths, last_page)
+    passages = [
+        *(document.passages or []),
+        *_place_chunks(body_chunks, document.page_map, paths, parts),
+        *_place_captions(captions, document, paths),
+        *_place_tables(body_tables, document, paths),
+    ]
+    pages = document.pages or [(number, text) for number, _, text in parts]
+    left_out = len(chunks) - len(body_chunks) + len(document.tables) - len(body_tables) + document.left_out
+    return Divided(passages, pages, left_out)
+
+
+def _cut_chunks(
+    document: ExtractResult, *, target_tokens: int, overlap: float, tokenizer: ChunkTokenizer | None
+) -> list[Passage]:
+    """The chunks of the Markdown; none when Docling has already cut the document."""
+    if document.passages is not None:
+        return []
+    return chunk_document(
+        document.markdown, target_tokens=target_tokens, overlap=overlap, markdown=True, tokenizer=tokenizer
+    )
+
+
+def _body_chunks(
+    chunks: list[Passage], page_map: list[tuple[int, int]] | None, paths: TitlePaths, last_page: int | None
+) -> list[Passage]:
+    """The chunks that are neither a contents page nor a back index."""
+    return [
+        chunk
+        for chunk in chunks
+        if not _is_front_or_back(
+            chunk.text, path_at(paths, chunk.char_start), page_at(page_map, chunk.char_start), last_page
+        )
+    ]
+
+
+def _body_tables(document: ExtractResult, paths: TitlePaths, last_page: int | None) -> list[Passage]:
+    """The tables that are neither a contents page nor a back index."""
+    return [
+        table
+        for table in document.tables
+        if not _is_front_or_back(table.text, path_at(paths, _table_offset(document, table)), table.page, last_page)
+    ]
+
+
+def _place_chunks(
+    chunks: list[Passage], page_map: list[tuple[int, int]] | None, paths: TitlePaths, parts: Parts
+) -> list[Passage]:
+    """Each chunk with its headings, its page, and its part when there is more than one.
+
+    Docling's headings are nearly all one level, so a source with a page map takes its
+    headings from the title path. Without one, Markdown's own levels are real and are kept."""
+    return [
+        replace(
+            chunk,
+            headings=path_at(paths, chunk.char_start) if paths else chunk.headings,
+            page=page_at(page_map, chunk.char_start),
+            part=_part_at(parts, chunk.char_start) if len(parts) > 1 else None,
+        )
+        for chunk in chunks
+    ]
+
+
+def _part_at(parts: Parts, offset: int) -> int | None:
+    return next((number for number, start, _ in reversed(parts) if start <= offset), None)
+
+
+def _place_captions(captions: list[Passage], document: ExtractResult, paths: TitlePaths) -> list[Passage]:
+    """Each caption under the headings of its page."""
+    return [replace(caption, headings=_headings_of_page(document, paths, caption.page)) for caption in captions]
+
+
+def _headings_of_page(document: ExtractResult, paths: TitlePaths, page: int | None) -> tuple[str, ...]:
+    """The title path where `page` begins, or the headings of the last passage Docling cut at
+    or before it."""
+    if document.passages is None:
+        return path_at(paths, _page_start(document, page))
+    here = [p for p in document.passages if p.page is not None and p.page <= (page or 0)]
+    return here[-1].headings if here else ()
+
+
+def _place_tables(tables: list[Passage], document: ExtractResult, paths: TitlePaths) -> list[Passage]:
+    """Each table under the title path of where it stood."""
+    return [replace(table, headings=path_at(paths, _table_offset(document, table))) for table in tables]
+
 
 PARAMS_FIELD = "params"
 LABELS = "labels"
@@ -11,7 +148,7 @@ TRAVERSE_PICTURES = "traverse_pictures"
 INCLUDE_PICTURE_CLASSIFICATION = "include_picture_classification"
 
 
-def _chunk_tokenizer(model: str | None, max_tokens: int):
+def _chunk_tokenizer(model: str | None, max_tokens: int) -> BaseTokenizer:
     """Docling's tokenizer for the embedding model, so a passage is measured in the tokens
     that will be embedded; cl100k_base when the model has no Hugging Face tokenizer."""
     if model:
@@ -21,9 +158,8 @@ def _chunk_tokenizer(model: str | None, max_tokens: int):
             )
 
             return HuggingFaceTokenizer.from_pretrained(model_name=model, max_tokens=max_tokens)
-        except Exception:  # not a Hugging Face model (an Ollama name, a stub)
+        except Exception:  # noqa: BLE001, S110 -- not a Hugging Face model (an Ollama name, a stub)
             pass
-    import tiktoken
     from docling_core.transforms.chunker.tokenizer.openai import OpenAITokenizer
 
     return OpenAITokenizer(tokenizer=tiktoken.get_encoding(CL100K), max_tokens=max_tokens)
@@ -32,7 +168,7 @@ def _chunk_tokenizer(model: str | None, max_tokens: int):
 SHORT_PASSAGE = 25  # tokens; below this a passage says too little to be found or used alone
 
 
-def join_short(passages: list[Passage], tokenizer) -> list[Passage]:
+def join_short(passages: list[Passage], tokenizer: BaseTokenizer) -> list[Passage]:
     """Join each short passage to the one before or after it, where the two belong together.
 
     Docling's chunker joins neighbors only under the same headings, so a one-line section
@@ -75,19 +211,21 @@ def join_short(passages: list[Passage], tokenizer) -> list[Passage]:
     return out
 
 
-def docling_passages(doc, tokenizer, skip_pages=frozenset()) -> tuple[list[Passage], int]:
+def docling_passages(
+    doc: DoclingDocument, tokenizer: BaseTokenizer, skip_pages: frozenset[int] = frozenset()
+) -> tuple[list[Passage], int]:
     """Cut `doc` with Docling's HybridChunker. Returns the passages, and how many contents or
     index items were left out: what Docling labels `document_index`, what stands directly
     under a Contents heading, and what lies on `skip_pages`."""
+    from docling_core.transforms.chunker.doc_chunk import DocMeta
     from docling_core.transforms.chunker.hierarchical_chunker import (
         ChunkingDocSerializer,
         ChunkingSerializerProvider,
     )
     from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
     from docling_core.transforms.serializer.markdown import MarkdownTableSerializer
-    from docling_core.types.doc import DocItemLabel
-
-    from sagerag.ingestion.titles import is_contents
+    from docling_core.types.doc.items.node import DocItem
+    from docling_core.types.doc.labels import DocItemLabel
 
     # traverse_pictures keeps the words inside a picture. In a book laid out as pictures
     # (Head First Design Patterns) they are a third of the text.
@@ -97,7 +235,7 @@ def docling_passages(doc, tokenizer, skip_pages=frozenset()) -> tuple[list[Passa
     labels = params.labels - {DocItemLabel.DOCUMENT_INDEX}
 
     class Provider(ChunkingSerializerProvider):
-        def get_serializer(self, doc):
+        def get_serializer(self, doc: DoclingDocument) -> ChunkingDocSerializer:
             return ChunkingDocSerializer(
                 doc=doc,
                 table_serializer=MarkdownTableSerializer(),
@@ -111,12 +249,15 @@ def docling_passages(doc, tokenizer, skip_pages=frozenset()) -> tuple[list[Passa
         frozenset({DocItemLabel.TABLE}): PassageKind.TABLE,
         frozenset({DocItemLabel.CODE}): PassageKind.CODE,
     }
-    left_out = sum(i.label == DocItemLabel.DOCUMENT_INDEX for i, _ in doc.iterate_items())
+    left_out = sum(
+        isinstance(i, DocItem) and i.label == DocItemLabel.DOCUMENT_INDEX for i, _ in doc.iterate_items()
+    )
     out = []
     for chunk in HybridChunker(tokenizer=tokenizer, serializer_provider=Provider()).chunk(doc):
-        items = chunk.meta.doc_items
+        meta = cast(DocMeta, chunk.meta)
+        items = meta.doc_items
         page = next((p.page_no for i in items for p in i.prov), None)
-        headings = tuple(chunk.meta.headings or ())
+        headings = tuple(meta.headings or ())
         if page in skip_pages or (headings and is_contents(headings[-1])):
             left_out += 1
             continue

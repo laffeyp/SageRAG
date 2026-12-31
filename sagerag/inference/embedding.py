@@ -10,10 +10,14 @@ from __future__ import annotations
 import json
 import os
 import urllib.request
+from collections.abc import Mapping
 from enum import StrEnum
-from typing import Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
-from sagerag.document import ENCODING
+from sagerag.document import ENCODING, ChunkTokenizer
+
+if TYPE_CHECKING:
+    from transformers import PreTrainedTokenizerFast
 
 POST = "POST"
 OFFSET_MAPPING = "offset_mapping"
@@ -38,16 +42,6 @@ class Adapter(StrEnum):
     SENTENCE_TRANSFORMERS = "sentence-transformers"
 
 
-class ChunkTokenizer(Protocol):
-    """Counts text in the tokens of one model, and says where each token starts."""
-
-    name: str
-
-    def count(self, text: str) -> int: ...
-
-    def char_starts(self, text: str) -> list[int]: ...
-
-
 class Embedder(Protocol):
     """Maps texts to vectors; `model` and `adapter` are recorded in pack.json."""
 
@@ -69,19 +63,20 @@ def ollama_url(given: str | None) -> str:
     return (given or os.environ.get(OLLAMA_URL_VARIABLE) or DEFAULT_OLLAMA_URL).rstrip("/")
 
 
-def ask_ollama(base_url: str, route: str, body: dict, timeout: float) -> dict:
+def ask_ollama(base_url: str, route: str, body: Mapping[str, object], timeout: float) -> dict[str, Any]:
     """One request to a running Ollama. An HTTP or connection error is the caller's."""
     request = urllib.request.Request(
         base_url + route, data=json.dumps(body).encode(ENCODING), headers=JSON_HEADERS, method=POST
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode(ENCODING))
+        reply: dict[str, Any] = json.loads(response.read().decode(ENCODING))
+        return reply
 
 
 class OllamaEmbedder(Embedder):
     adapter = Adapter.OLLAMA
 
-    def __init__(self, model: str, base_url: str | None = None, timeout: float = 300.0):
+    def __init__(self, model: str, base_url: str | None = None, timeout: float = 300.0) -> None:
         self.model = model
         self.base_url = ollama_url(base_url)
         self.timeout = timeout
@@ -94,7 +89,7 @@ class OllamaEmbedder(Embedder):
 class SentenceTransformerEmbedder(Embedder):
     adapter = Adapter.SENTENCE_TRANSFORMERS
 
-    def __init__(self, model: str = DEFAULT_MODEL):
+    def __init__(self, model: str = DEFAULT_MODEL) -> None:
         try:
             from sentence_transformers import SentenceTransformer
         except ImportError as exc:
@@ -108,12 +103,14 @@ class SentenceTransformerEmbedder(Embedder):
     def __call__(self, texts: list[str]) -> list[list[float]]:
         # Documents: no prompt. Qwen3-Embedding's document prompt is empty, so a
         # bare encode is the correct document path.
-        return self._st.encode(list(texts), convert_to_numpy=True).tolist()
+        vectors: list[list[float]] = self._st.encode(list(texts), convert_to_numpy=True).tolist()
+        return vectors
 
     def embed_query(self, text: str) -> list[float]:
         # The model's own instruction for queries, when it ships one. Documents get none.
         prompt = QUERY_PROMPT if QUERY_PROMPT in self._st.prompts else None
-        return self._st.encode([text], prompt_name=prompt, convert_to_numpy=True)[0].tolist()
+        vector: list[float] = self._st.encode([text], prompt_name=prompt, convert_to_numpy=True)[0].tolist()
+        return vector
 
     def chunk_tokenizer(self) -> ChunkTokenizer:
         # The chunker counts a chunk's token budget in this model's own tokens,
@@ -130,7 +127,7 @@ class _SentenceTransformerChunkTokenizer:
     Special tokens are excluded so the count is the content's own.
     """
 
-    def __init__(self, hf_tokenizer, name: str):
+    def __init__(self, hf_tokenizer: PreTrainedTokenizerFast, name: str) -> None:
         self._hf = hf_tokenizer
         self.name = name
 
@@ -146,7 +143,7 @@ def default_embedder() -> Embedder:
     return SentenceTransformerEmbedder(DEFAULT_MODEL)
 
 
-def resolve_embedder(spec: str | None):
+def resolve_embedder(spec: str | None) -> Embedder:
     """Map an `--embed` spec to an Embedder. Raises ValueError on a malformed spec."""
     if spec is None:
         return default_embedder()

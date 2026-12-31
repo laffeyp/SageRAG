@@ -14,13 +14,12 @@ from __future__ import annotations
 import json
 import os
 import time
-from dataclasses import replace
 from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
-from sagerag.document import SECTION_SEP, Extractor, Structure, page_at
+from sagerag.document import SECTION_SEP, Extractor, Structure
 from sagerag.indexing.figures import _handle_figures, _max_figure_number
 from sagerag.indexing.workers import (
     _extract_in_pool,
@@ -30,16 +29,9 @@ from sagerag.indexing.workers import (
 )
 from sagerag.inference.captioning import Captioner, default_captioner
 from sagerag.inference.embedding import Embedder
-from sagerag.ingestion.chunking import CL100K, chunk_document
+from sagerag.ingestion.chunking import CL100K
+from sagerag.ingestion.passages import divide
 from sagerag.ingestion.reader import default_extractor
-from sagerag.ingestion.text import split_parts
-from sagerag.ingestion.titles import (
-    _is_front_or_back,
-    _page_start,
-    _table_offset,
-    path_at,
-    title_paths,
-)
 from sagerag.packs.registry import FIGURES_FOLDER, PACK_JSON, UNFINISHED_DB, PackInfo
 from sagerag.packs.schema import SCHEMA_VERSION, MetaKey, connect
 from sagerag.packs.store import (
@@ -248,59 +240,12 @@ def build_pack(
             emit(Tag.FIGURE_SKIPPED, rel_path=rel_path, page=d.page, reason=d.reason)
 
         figure_n, figures, captioned = _handle_figures(result, rel_path, figures_dir, figure_n, captioner, emit)
-        chunks = (
-            []
-            if result.passages is not None
-            else chunk_document(
-                result.markdown,
-                target_tokens=target_tokens,
-                overlap=overlap,
-                markdown=True,
-                tokenizer=chunk_tokenizer,
-            )
+        divided = divide(
+            result, captioned, target_tokens=target_tokens, overlap=overlap, tokenizer=chunk_tokenizer
         )
-        paths = title_paths(result.markdown, result.page_map, result.outline) if result.page_map else []
-        last_page = result.pages[-1][0] if result.pages else None
-        kept = []
-        for ch in chunks:
-            page = page_at(result.page_map, ch.char_start)
-            if not _is_front_or_back(ch.text, path_at(paths, ch.char_start), page, last_page):
-                kept.append(ch)
-        tables = [
-            td
-            for td in result.tables
-            if not _is_front_or_back(td.text, path_at(paths, _table_offset(result, td)), td.page, last_page)
-        ]
-        dropped = len(chunks) - len(kept) + len(result.tables) - len(tables) + result.left_out
-        chunks = kept
-        # Docling's headings are nearly all one level, so a paged source takes its
-        # section from the title path; Markdown's own levels are real and are kept.
-        parts = [] if result.pages else split_parts(result.markdown)
-
-        def headings_of_page(page: int | None) -> tuple[str, ...]:
-            if result.passages is None:
-                return path_at(paths, _page_start(result, page))
-            here = [p for p in result.passages if p.page is not None and p.page <= (page or 0)]
-            return here[-1].headings if here else ()
-
-        passages = [
-            *(result.passages or []),
-            *(
-                replace(
-                    ch,
-                    headings=path_at(paths, ch.char_start) if paths else ch.headings,
-                    page=page_at(result.page_map, ch.char_start),
-                    part=next((n for n, start, _ in reversed(parts) if start <= ch.char_start), None)
-                    if len(parts) > 1
-                    else None,
-                )
-                for ch in chunks
-            ),
-            *(replace(p, headings=headings_of_page(p.page)) for p in captioned),
-            *(replace(td, headings=path_at(paths, _table_offset(result, td))) for td in tables),
-        ]
+        passages = divided.passages
         # chunk_count includes this source's figure_caption and table chunks.
-        emit(Tag.SOURCE_CHUNKED, rel_path=rel_path, chunk_count=len(passages), dropped_count=dropped)
+        emit(Tag.SOURCE_CHUNKED, rel_path=rel_path, chunk_count=len(passages), dropped_count=divided.left_out)
         built += 1
 
         # What is indexed is the title path and then the passage, so search can match on
@@ -327,7 +272,7 @@ def build_pack(
         # Save the book: all of its rows or none of them.
         rows = (
             (str(path.resolve()), rel_path, read.content_hash),
-            result.pages or [(n, text) for n, _, text in parts],
+            divided.pages,
             passages,
             titles,
             vectors,
