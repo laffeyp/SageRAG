@@ -58,3 +58,10 @@ def test_the_test_folders_match_the_package():
 def test_packages_import_only_what_they_may():
     done = subprocess.run([Path(sys.executable).with_name("lint-imports")], cwd=ROOT, capture_output=True, text=True)
     assert done.returncode == 0, done.stdout
+
+
+def test_every_source_file_is_in_git():
+    """`packs/` in .gitignore once hid `sagerag/packs/`, and a commit went out without it."""
+    ignored = subprocess.run(["git", "check-ignore", *map(str, PACKAGE.rglob("*.py")), *map(str, (ROOT / "tests").rglob("*.py"))],
+                             cwd=ROOT, capture_output=True, text=True)
+    assert ignored.stdout == ""

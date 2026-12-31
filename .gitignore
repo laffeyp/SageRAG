@@ -1,7 +1,7 @@
 # Heavy, non-source artifacts — durable but out of history (design §1.1)
 .venv/
-corpora/
-packs/
+/corpora/
+/packs/
 
 # Machine-local state and generated output
 registry.json
