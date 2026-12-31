@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from enum import StrEnum
+from pathlib import Path
 
 import sqlite_vec
 
@@ -18,7 +19,7 @@ class MetaKey(StrEnum):
     VOCAB_VERSION = "vocab_version"
 
 
-def connect(path):
+def connect(path: Path | str) -> sqlite3.Connection:
     """Open a pack database with the sqlite-vec extension loaded."""
     conn = sqlite3.connect(path)
     conn.enable_load_extension(True)
@@ -27,7 +28,7 @@ def connect(path):
     return conn
 
 
-def create_schema(conn, dim):
+def create_schema(conn: sqlite3.Connection, dim: int) -> None:
     """Create sources, chunks, figures, vec_chunks, fts_chunks, and meta."""
     dim = int(dim)
     conn.executescript(
