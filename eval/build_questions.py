@@ -24,7 +24,7 @@ from pathlib import Path
 PROJ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJ))
 
-from sagerag.pack import pack_dir  # noqa: E402
+from sagerag.packs.registry import pack_dir  # noqa: E402
 
 OUT = PROJ / "eval"
 

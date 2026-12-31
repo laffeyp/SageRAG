@@ -25,26 +25,22 @@
 
 *Per hard rule 7. Provisional at the founding act; rows firm up as types stabilize. Consult before authoring; do not open a second home for a listed type.*
 
-| Type / module | Canonical home (planned) |
+| Type / module | Canonical home |
 |---|---|
-| Signal vocabulary wiring (`SignalVocabulary` from `lib/sdd.py`) | `sagerag/signals.py` |
-| `pack.db` schema DDL (sources, chunks, vec_chunks, fts_chunks, meta) | `sagerag/schema.py` |
-| Pack location on disk (`pack_dir`, old and new layout) | `sagerag/pack.py` (sprint 035); `pack.json` is written in `sagerag/build.py` |
-| `Extractor` interface + adapters; default engine Docling (MIT), optional MinerU (GPU); per-format extractors, OCR fallback; page provenance (`ExtractResult.page_map`, `page_at`, sprint 013) | `sagerag/extraction.py` |
-| `Captioner` — vision-model figure captioning behind a Generator adapter (local Qwen-VL via Ollama default) | `sagerag/captioning.py` |
-| `heading_aware` chunker over Document elements + token counting (`tiktoken` cl100k_base) | `sagerag/chunking.py` |
-| `Embedder` interface + adapters; default model Qwen3-Embedding, default adapter in-process (`sentence-transformers`), Ollama/remote optional | `sagerag/embedding.py` |
-| Build pipeline (read, extract, chunk, embed, write, build_report.json) | `sagerag/build.py` |
-| Retrieval (dense, keyword, RRF fuse, fetch; `fts_query` escaping; `last_trace.json` writer) | `sagerag/retrieval.py` (registered sprint 011) |
-| How a PDF is divided and titled | Docling, through `sagerag/extraction.py` (`docling_passages`) and `sagerag/docling_headings.py` (sprint 046) |
-| The earlier rules for the same, used with `--structure own` | `sagerag/titles.py` (sprints 039–040) |
-| What to look at in a book before a build | `sagerag/checking.py` (sprint 048) |
-| Reading back: a pack's documents, one page of a document | `sagerag/reading.py` (sprint 042) |
-| Presentation: template loading and filling, the default template | `sagerag/blocks.py`, `sagerag/templates/commentary.txt` (sprint 032) |
-| Retrieve trace read (`sagerag inspect last`); the trace writer lives in `retrieval.py` until a reader needs a shared module | `sagerag/trace.py` (planned) |
-| MCP stdio server (tools, prompts, resources, the page limit) | `sagerag/server.py` (registered sprint 012; `python -m sagerag.server` or `sagerag serve`) |
-| Terminal output: passages, tables, pager, spinner, errors | `sagerag/display.py` (sprint 036) |
-| CLI (`add`, `remove`, `build`, `packs`, `fetch`, `inspect`, `query`, `open`, `repl`, `serve`) | `sagerag/cli.py` |
+| Signals: vocabulary, emitter, assertions | `sagerag/signals.py` |
+| Errors | `sagerag/exceptions.py` |
+| Embedding, reranking, sentence pruning, captioning: the interfaces and their adapters | `sagerag/inference/` |
+| Reading a document into passages, tables, figures and pages | `sagerag/ingestion/` |
+| How a PDF is divided and titled: Docling's way; ours | `ingestion/passages.py`, `ingestion/headings.py`; `ingestion/titles.py`, `ingestion/chunking.py` |
+| What to look at in a book before a build | `sagerag/ingestion/checking.py` |
+| Tables, and all that is written to or read from a pack | `sagerag/packs/schema.py`, `sagerag/packs/store.py` |
+| Where packs are; the registry | `sagerag/packs/registry.py` |
+| The build: its steps, worker processes, figures | `sagerag/indexing/` |
+| Search: its steps, fusion, templates, `last_trace.json` | `sagerag/retrieval/` |
+| Commands, the read loop, what a terminal shows | `sagerag/cli/` |
+| The MCP server | `sagerag/server/` |
+
+`tests/test_structure.py` holds the layout to `process/planning/2026-12-30-restructure/`.
 
 The layout is a plan drawn from the spec, not a commitment; a sprint that needs a different split settles it on the grounds, adds the row, and records an agent-resolved decision.
 

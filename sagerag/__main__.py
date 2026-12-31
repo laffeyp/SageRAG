@@ -1,3 +1,4 @@
+"""Run the command line: `python -m sagerag`."""
 import sys
 
 from sagerag.cli import main

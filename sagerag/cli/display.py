@@ -1,0 +1,334 @@
+"""What a person sees at a terminal.
+
+The rules are the published ones: clig.dev (Command Line Interface Guidelines) for what goes
+to a screen and what to a pipe, no-color.org for color, git's defaults for the pager.
+
+- stdout is a terminal: passages and tables are formatted, and text longer than the screen
+  goes through the pager.
+- stdout is a pipe or a file: the commands print plain text, one record to a line where
+  there are records.
+- Progress, messages and errors go to stderr, so a pipe never carries them.
+
+Text from a document is never read as Rich markup, and its control characters are removed
+before it is drawn.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from contextlib import contextmanager
+from pathlib import PurePath
+
+from rich.console import Console, Group
+from rich.markdown import Markdown
+from rich.padding import Padding
+from rich.table import Table
+from rich.text import Text
+from rich.theme import Theme
+
+MEASURE = 88  # widest line of prose; longer lines are hard to read
+INDENT = 4
+_THEME = Theme({f"markdown.h{n}": "bold" for n in range(1, 7)})
+# Files the text reader takes as they are: a line break or an indent is the
+# author's, not Markdown. Everything else reaches the pack as Markdown.
+_PLAIN_SUFFIXES = {"", ".txt", ".text"}
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_IMAGE_MARK = "<!-- image -->"  # Docling's placeholder for a picture
+
+
+def out() -> Console:
+    return Console(theme=_THEME, highlight=False)
+
+
+def err() -> Console:
+    return Console(stderr=True, highlight=False)
+
+
+def on_screen() -> bool:
+    return out().is_terminal
+
+
+def say(message: str, console: Console | None = None) -> None:
+    """A message to the person, on stderr. While a spinner runs, pass its console,
+    so the line goes above the spinner and not through it."""
+    (console or err()).print(Text(message), soft_wrap=True)
+
+
+def error(message: str, hint: str | None = None, console: Console | None = None) -> None:
+    """`error: ...` on stderr, then what to do about it."""
+    (console or err()).print(Text.assemble(("error: ", "bold red"), message), soft_wrap=True)
+    if hint:
+        say(hint, console)
+
+
+def _count(n: int, thing: str) -> str:
+    return f"{n} {thing}" + ("" if n == 1 else "s")
+
+
+def _clean(text: str) -> str:
+    text = text.replace("\r\n", "\n").replace(_IMAGE_MARK, "")
+    return re.sub(r"\n{3,}", "\n\n", _CONTROL.sub("", text)).strip("\n")
+
+
+def _body(row: dict):
+    text = _clean(row["text"])
+    plain = PurePath(row["rel_path"]).suffix.lower() in _PLAIN_SUFFIXES
+    if plain and row.get("kind", "paragraph") == "paragraph":
+        return Text(text)
+    return Markdown(text, hyperlinks=False, code_theme="ansi_dark")
+
+
+def passages(pack_name: str, rows: list[dict]) -> Group:
+    """One pack's passages: number and source, page and section, then the text."""
+    if not rows:
+        return Group(Text(f"No relevant passage found in {pack_name}."))
+    parts = [Text.assemble((pack_name, "bold"), (f"  {_count(len(rows), 'passage')}", "dim")), Text()]
+    for n, row in enumerate(rows, 1):
+        parts.append(Text.assemble((f"{n:>2}  ", "bold cyan"), (_clean(row["rel_path"]), "bold cyan")))
+        place = (
+            [f"p.{row['page']}"]
+            if row.get("page") is not None
+            else ([f"part {row['part']}"] if row.get("part") is not None else [])
+        )
+        place += [_clean(row["section"])] if row.get("section") else []
+        if place:
+            parts.append(Padding(Text(" · ".join(place), style="dim"), (0, 0, 0, INDENT)))
+        parts += [Text(), Padding(_body(row), (0, 0, 0, INDENT)), Text()]
+    return Group(*parts)
+
+
+def page(p) -> Group:
+    """One page of a document: where it is, then its text."""
+    place = f"p.{p.number} of {p.last}" if p.unit == "page" else f"part {p.number} of {p.last}"
+    return Group(
+        Text(_clean(p.rel_path), style="bold cyan"),
+        Text(place, style="dim"),
+        Text(),
+        _body({"text": p.text, "rel_path": p.rel_path}),
+        Text(),
+    )
+
+
+def show_page(p, *, pager: bool = True) -> None:
+    _draw(page(p), MEASURE, pager)
+
+
+def show_passages(pack_name: str, rows: list[dict], *, pager: bool = True) -> None:
+    """Draw passages on the screen, through the pager when they overflow it."""
+    _draw(passages(pack_name, rows), MEASURE + INDENT, pager)
+
+
+def _draw(drawn, width: int, pager: bool) -> None:
+    console = out()
+    width = min(console.width, width)
+    if not (pager and sys.stdin.isatty()):
+        console.print(drawn, width=width)
+        return
+    # git's default: quit if it fits on one screen, keep color, leave the text
+    # on the screen afterwards. A LESS or PAGER the user has set is respected.
+    os.environ.setdefault("LESS", "FRX")
+    with console.pager(styles=True):
+        console.print(drawn, width=width)
+
+
+def _table(*columns: tuple[str, str]) -> Table:
+    table = Table(box=None, pad_edge=False, padding=(0, 3, 0, 0), header_style="dim")
+    for name, justify in columns:
+        table.add_column(name, justify=justify)
+    return table
+
+
+def show_packs(rows: list[tuple[str, str, str, str]]) -> None:
+    """`rows` are (name, chunks, built, note)."""
+    noted = any(r[3] for r in rows)
+    table = _table(("PACK", "left"), ("CHUNKS", "right"), ("BUILT", "left"), *([("NOTE", "left")] if noted else []))
+    for row in rows:
+        table.add_row(*(Text(c) for c in (row if noted else row[:3])))
+    out().print(table)
+
+
+def show_check(reports) -> None:
+    """Each file on a line, and under it what a person should look at."""
+    from sagerag.ingestion.checking import ranges
+
+    table = _table(
+        ("FILE", "left"), ("PAGES", "right"), ("BOOKMARKS", "right"), ("LEVELS", "right"), ("INDEX LEFT OUT", "left")
+    )
+    for r in reports:
+        blank = not r.pages
+        table.add_row(
+            Text(r.name, style="bold"),
+            "" if blank else str(r.pages),
+            "" if blank else str(r.bookmarks),
+            "" if blank else str(r.depth),
+            f"p.{ranges(r.left_out)}" if r.left_out else "",
+        )
+    out().print(table)
+    for r in reports:
+        if r.notes:
+            out().print()
+            out().print(Text(r.name, style="bold"))
+            for note in r.notes:
+                out().print(Padding(Text(note), (0, 0, 0, 2)))
+
+
+def show_trace(trace: dict) -> None:
+    """One row per chunk the last retrieve looked at: returned chunks first, then
+    the rest in fused order, then those the fusion cut."""
+    console = out()
+    console.print(Text.assemble(("query  ", "dim"), trace.get("query", "")))
+    for p in trace.get("packs", []):
+        dense = {d["id"]: d for d in p.get("dense", [])}
+        keyword = {k["id"]: k for k in p.get("keyword", [])}
+        fused = {f["id"]: f for f in p.get("fused", [])}
+        returned = {cid: n for n, cid in enumerate(p.get("returned", []), 1)}
+        table = _table(
+            ("RETURNED", "right"),
+            ("CHUNK", "right"),
+            ("FUSED", "right"),
+            ("DENSE RANK", "right"),
+            ("DISTANCE", "right"),
+            ("KEYWORD RANK", "right"),
+            ("BM25", "right"),
+        )
+        for cid in dict.fromkeys([*returned, *fused, *dense, *keyword]):
+            d, k, f = dense.get(cid), keyword.get(cid), fused.get(cid)
+            table.add_row(
+                str(returned.get(cid, "")),
+                str(cid),
+                f"{f['score']:.4f}" if f else "",
+                str(d["rank"]) if d else "",
+                f"{d['distance']:.4f}" if d else "",
+                str(k["rank"]) if k else "",
+                f"{k['bm25']:.2f}" if k else "",
+                style="" if cid in returned else "dim",
+            )
+        console.print()
+        console.print(Text(p.get("pack_name", "?"), style="bold"))
+        console.print(table)
+
+
+def show_commands(rows: list[tuple[str, str]], *, console: Console | None = None) -> None:
+    """Two aligned columns: what to type, what it does."""
+    grid = Table.grid(padding=(0, 3, 0, 0))
+    grid.add_column(no_wrap=True, style="cyan")
+    grid.add_column()
+    for typed, does in rows:
+        grid.add_row(Text(typed), Text(does))
+    (console or out()).print(Padding(grid, (0, 0, 0, 2)))
+
+
+@contextmanager
+def working(message: str):
+    """A spinner on stderr while something runs; silent when stderr is not a terminal."""
+    with err().status(Text(message)) as status:
+        yield status
+
+
+# What each downloaded part is, and its size in GB. Never a bare "model": to most people
+# that means a chat AI.
+PARTS = {
+    "Qwen/Qwen3-Embedding-0.6B": ("embedding model", 1.2),
+    "BAAI/bge-reranker-v2-m3": ("reranker", 2.3),
+    "naver/xprovence-reranker-bgem3-v2": ("sentence pruner", 2.3),
+}
+
+
+def missing_parts(*names: str) -> list[str]:
+    """Those of `names` that are not on this computer yet."""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except ImportError:
+        return []  # the loader reports what is missing
+    return [n for n in names if not isinstance(try_to_load_from_cache(n, "config.json"), str)]
+
+
+def quiet_libraries(downloading: bool = False) -> None:
+    """Hide the login warning and the bar Hugging Face prints at every start. While a part
+    is being downloaded its bar stays, since that takes minutes."""
+    os.environ.setdefault("HF_HUB_VERBOSITY", "error")
+    os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
+    try:
+        from huggingface_hub.utils import enable_progress_bars
+        from transformers.utils import logging as hf_logging
+
+        hf_logging.disable_progress_bar()  # turns the download bars off as well
+        if downloading:
+            enable_progress_bars()
+    except ImportError:
+        pass
+
+
+@contextmanager
+def starting(*names: str):
+    """Load the parts of search named, saying what is downloaded if any has to be."""
+    kinds = " and ".join(PARTS.get(n, (n, None))[0] for n in names)
+    missing = missing_parts(*names)
+    quiet_libraries(downloading=bool(missing))
+    if not missing:
+        with working(f"Loading {kinds}"):
+            yield
+        return
+    say("Downloading, once:")
+    for name in missing:
+        kind, size = PARTS.get(name, ("embedding model", None))
+        say(f"  {kind:<18}{name.split('/')[-1]:<30}{f'{size} GB' if size else ''}".rstrip())
+    yield
+
+
+class BuildProgress:
+    """Follows a build through its signals: a live line while it runs, a line for
+    each file skipped, and one line at the end. Passes every signal on to `emit`."""
+
+    def __init__(self, emit, name: str, status=None):
+        self._emit, self._name, self._status = emit, name, status
+        self._console = status.console if status is not None else None
+        self._file, self._figures, self._done, self._embedded, self._read = "", 0, 0, 0, 0
+        self._now("reading documents")
+
+    def _now(self, doing: str) -> None:
+        if self._status is not None:
+            self._status.update(Text(f"{self._name}: {doing}"))
+
+    def __call__(self, tag: str, **p):
+        result = self._emit(tag, **p)
+        if tag == "SOURCE_EXTRACTED":
+            self._file, self._figures, self._done = p["rel_path"], p["figure_count"], 0
+            self._read += 1
+            self._now(f"{self._file}")
+        elif tag in ("FIGURE_CAPTIONED", "FIGURE_UNCAPTIONED"):
+            self._done += 1
+            self._now(f"{self._file}, figure {self._done} of {self._figures}")
+        elif tag == "SOURCE_SKIPPED":
+            say(f"skipped {p['rel_path']} ({p['reason'].replace('_', ' ')})", self._console)
+        elif tag == "EMBED_BATCH_RETURNED":
+            self._embedded += p["batch_size"]
+            self._now(f"{_count(self._read, 'document')} read, {_count(self._embedded, 'chunk')} embedded")
+        elif tag == "EMBED_FAILED":
+            error(f"cannot embed with {p['model']}: {p['reason']}", console=self._console)
+        elif tag == "BUILD_COMPLETE":
+            if p["exit_code"] == 1:
+                error(
+                    f"{self._name} was not built",
+                    "what was finished is kept; the next build goes on from it" if p["sources_built"] > 1 else None,
+                    console=self._console,
+                )
+            else:
+                counts = [
+                    f"{p['sources_' + k]} {k}"
+                    for k in ("built", "unchanged", "removed", "skipped")
+                    if p["sources_" + k]
+                ]
+                say(
+                    f"{self._name}: {_count(p['chunk_count'], 'chunk')}; documents: {', '.join(counts) or 'none'}; "
+                    f"{_duration(p['elapsed_seconds'])}",
+                    self._console,
+                )
+        return result
+
+
+def _duration(seconds: float) -> str:
+    whole = round(seconds)
+    return f"{seconds:.1f}s" if whole < 10 else f"{whole}s" if whole < 60 else f"{whole // 60}m {whole % 60}s"

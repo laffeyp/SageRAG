@@ -121,10 +121,10 @@ Run from source with `.venv/bin/python -m sagerag <command>`. Edit the package u
 ## Tests only
 
 ```
-.venv/bin/python -m pytest -q -k "not through_real and not real_ollama and not kleppmann"   # fast, stub-backed; 246 passed (2026-12-30)
+.venv/bin/python -m pytest -q -k "not through_real and not real_ollama and not kleppmann"   # fast, stub-backed; 252 passed (2026-12-30)
 .venv/bin/python -m pytest -m through_real -q                                                # real backends; 17 tests; the whole-book page test takes minutes
 .venv/bin/python eval/run.py                                                                  # score both packs; writes eval/metrics.json
-.venv/bin/python -m pytest tests/test_served_real.py::test_answer_present_in_served_block -v  # one real gate
+.venv/bin/python -m pytest tests/retrieval/test_served_real.py::test_answer_present_in_served_block -v  # one real gate
 ```
 
 The fast suite runs on stub embedders and needs no backend. The `through_real` suite loads the real Qwen3 embedder and the bge reranker and runs against the built packs; it skips loudly if a backend or a pack is absent.
@@ -146,7 +146,7 @@ Requests are recorded as task cards under `process/tasks/` before work starts, a
 | `Warning: You are sending unauthenticated requests to the HF Hub` | No `HF_TOKEN` | Harmless; set `HF_TOKEN` to raise the download rate limit |
 | A retrieve returns the fused order, not reranked, with a stderr line | torch or `sentence-transformers` absent | Install the deps; the server degrades loudly rather than crash |
 
-**Known failures on the current tree (checked 2026-12-28):** the tests pass: 246 quick, and the real-backend tests. `eval/acceptance.py` was not run; its two README-recall checks will fail, because the README has not stated the recall figures since 2026-12-11.
+**Known failures on the current tree (checked 2026-12-28):** the tests pass: 252 quick, and the real-backend tests. `eval/acceptance.py` was not run; its two README-recall checks will fail, because the README has not stated the recall figures since 2026-12-11.
 
 ---
 

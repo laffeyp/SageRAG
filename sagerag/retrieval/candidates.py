@@ -1,0 +1,55 @@
+"""The keyword query, and joining two ranked lists into one."""
+
+from __future__ import annotations
+
+import re
+
+_TOKEN_RE = re.compile(r"\w+", re.UNICODE)
+# Common English words carry no retrieval signal; ORing them into the FTS match
+# pulls in any chunk that happens to share one, which RRF then floats. Dropped
+# before building the match. (unicode61, the FTS5 default tokenizer on
+# fts_chunks, removes no stopwords of its own.)
+_STOPWORDS = frozenset(
+    "a an and or but the this that these those of to in on at for with by as from "
+    "into out up down over under is are was were be been being am it its it's they "
+    "them their he she we you your i me my our us do does did done how what when "
+    "where which who whom why whose can could should would will shall may might "
+    "must not no so if then than there here about then also more most some any each "
+    "between within without".split()
+)
+
+
+def fts_query(query: str) -> str:
+    """Rewrite a raw query as a safe FTS5 MATCH string: `"tok1" OR "tok2" ...`.
+
+    Tokens are the `\\w+` runs of the query, so hyphens, quotes, parentheses,
+    and the operators AND/OR/NOT/NEAR become plain quoted terms. Stopwords are
+    dropped so the match rides on content terms; if every token is a stopword,
+    all tokens are kept (better a noisy match than none). OR makes any content
+    token match; bm25 ranks multi-token hits higher. Empty string if the query
+    has no word tokens.
+    """
+    toks = _TOKEN_RE.findall(query)
+    content = [t for t in toks if t.lower() not in _STOPWORDS]
+    use = content or toks
+    return " OR ".join(f'"{t}"' for t in use)
+
+
+def _keyword(conn, query, k):
+    match = fts_query(query)
+    if not match:
+        return []
+    rows = conn.execute(
+        "SELECT rowid, bm25(fts_chunks) AS s FROM fts_chunks WHERE fts_chunks MATCH ? ORDER BY s LIMIT ?",
+        (match, k),
+    ).fetchall()
+    return [{"id": r[0], "rank": i, "bm25": r[1]} for i, r in enumerate(rows, 1)]
+
+
+def _fuse(dense, keyword, rrf_k, top_m):
+    scores: dict[int, float] = {}
+    for lst in (dense, keyword):
+        for item in lst:
+            scores[item["id"]] = scores.get(item["id"], 0.0) + 1.0 / (rrf_k + item["rank"])
+    ordered = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
+    return [{"id": cid, "score": sc} for cid, sc in ordered[:top_m]]

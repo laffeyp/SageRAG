@@ -1,0 +1,13 @@
+[importlinter]
+root_package = sagerag
+
+[importlinter:contract:layers]
+name = What may import what
+type = layers
+layers =
+    sagerag.cli
+    sagerag.server
+    sagerag.indexing | sagerag.retrieval
+    sagerag.inference | sagerag.ingestion | sagerag.packs
+    sagerag.signals
+    sagerag.exceptions

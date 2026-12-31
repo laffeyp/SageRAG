@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from sagerag.pack import pack_dir  # noqa: E402
+from sagerag.packs.registry import pack_dir  # noqa: E402
 
 LATENCY_BUDGET_MS = 5000
 CANONICAL = ["books", "git", "sw-arch", "writing", "writing-focus"]
@@ -70,9 +70,9 @@ rt = subprocess.run([sys.executable, "-m", "pytest", "-m", "through_real", "-q"]
 record("real_backend_tests_green", rt.returncode == 0, {"returncode": rt.returncode, "tail": rt.stdout.strip().splitlines()[-1:] if rt.stdout else []})
 
 # 6. per-query served latency within budget
-from sagerag.embedding import SentenceTransformerEmbedder  # noqa: E402
-from sagerag.reranking import default_reranker  # noqa: E402
-from sagerag.retrieval import retrieve  # noqa: E402
+from sagerag.inference.embedding import SentenceTransformerEmbedder  # noqa: E402
+from sagerag.inference.reranking import default_reranker  # noqa: E402
+from sagerag.retrieval.search import retrieve  # noqa: E402
 from sagerag.signals import new_emitter  # noqa: E402
 
 pack = pack_dir(ROOT / "packs", "sw-arch")

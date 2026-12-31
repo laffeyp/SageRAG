@@ -769,3 +769,10 @@ This replaces the list of 2026-12-27. Lookup, the MCP prompts and resources, and
 - **Scans** are read by Apple's recognizer on a Mac (`docling[ocrmac]`): 8 to 10 times faster than RapidOCR and more accurate on the three books compared.
 - **2026-12-30 user** — "Model" alone means a chat AI to most people. Use the specific term: embedding model, reranker.
 - **Now:** every message says embedding model, reranker, sentence pruner or vision model, and never a bare "model". The REPL's prompt no longer waits for search to start.
+
+### The restructure: files and packages (sprints 060–061) (2026-12-30)
+- **2026-12-30 user** — The target and the list of what does not change are approved. No indirection.
+- **The package is seven folders,** each hiding one decision: `inference`, `ingestion`, `packs`, `indexing`, `retrieval`, `cli`, `server`. The code in them is unchanged; `scripts/compare_with_target.py` checked every piece against the starting commit.
+- **Dataclasses stay,** against rule 15 of the Python standard.
+- **`scripts/saved_outputs.py compare`** says whether behavior has changed. It covers the commands, the MCP surface, a search of each pack and a build of two documents.
+- **To do:** one type for each thing (pass 2), short functions and one home for SQL (pass 3), and removing what is left over (pass 4).

@@ -20,9 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from sagerag.evalharness import score  # noqa: E402
-from sagerag.embedding import SentenceTransformerEmbedder  # noqa: E402
-from sagerag.pack import pack_dir as find_pack  # noqa: E402
+from sagerag.inference.embedding import SentenceTransformerEmbedder  # noqa: E402
+from sagerag.packs.registry import pack_dir as find_pack  # noqa: E402
+from sagerag.retrieval.evaluation import score  # noqa: E402
 
 DEPTH = 200
 emb = SentenceTransformerEmbedder()

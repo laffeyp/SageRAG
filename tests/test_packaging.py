@@ -35,7 +35,7 @@ def test_resolve_falls_back_to_packaged(tmp_path, monkeypatch):
 
 
 def test_default_template_ships_with_the_package():
-    from sagerag.blocks import PASSAGES_MARKER, load_template
+    from sagerag.retrieval.presentation import PASSAGES_MARKER, load_template
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert data["tool"]["setuptools"]["package-data"]["sagerag.templates"] == ["*.txt"]
     assert PASSAGES_MARKER in load_template()

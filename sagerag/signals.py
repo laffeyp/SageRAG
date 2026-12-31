@@ -1,13 +1,9 @@
-"""Signal spine: the sole home of SageRAG's signal machinery.
+"""The signals the program emits: their locked vocabulary, the emitter, and test assertions.
 
-Loads the locked vocabulary (signals/0.7.json) into a SignalEmitter from the
-vendored kit library, enforces the strict validator-extras posture (a payload
-field outside a tag's `payload` + `optional_payload` raises ValueError), writes
-captured signals to JSONL, and provides the assert_signal / assert_no_signal
-test primitives.
-
-This module emits no vocabulary tags itself.
+A payload field that a tag does not declare raises ValueError. The vocabulary is read from
+`signals/` in the repository, or from the copy inside the installed package.
 """
+
 from __future__ import annotations
 
 import json
@@ -17,7 +13,6 @@ from typing import Any, Iterable, Union
 from sagerag.vendor.sdd import Signal, SignalEmitter, SignalVocabulary
 
 DEFAULT_VOCABULARY_PATH = "signals/0.7.json"
-
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -35,9 +30,7 @@ class StrictSignalVocabulary(SignalVocabulary):
         allowed = set(spec.get("payload", [])) | set(spec.get("optional_payload", []))
         extras = sorted(f for f in payload if f not in allowed)
         if extras:
-            raise ValueError(
-                f"Signal '{tag}' has payload fields not in its vocabulary entry: {extras}"
-            )
+            raise ValueError(f"Signal '{tag}' has payload fields not in its vocabulary entry: {extras}")
 
 
 def _resolve(path: Union[str, Path]) -> Path:
@@ -51,6 +44,7 @@ def _resolve(path: Union[str, Path]) -> Path:
         return root
     # Installed outside the repo: load the locked vocabulary shipped as package data.
     from importlib.resources import files
+
     return Path(str(files("sagerag.vocab") / Path(path).name))
 
 
@@ -121,3 +115,6 @@ def assert_no_signal(source: SignalSource, tag: str) -> None:
     found = [s for s in _signals(source) if s.tag == tag]
     if found:
         raise AssertionError(f"Unexpected signal '{tag}' captured {len(found)}x")
+
+
+VOCAB_VERSION = "0.7"

@@ -4,7 +4,8 @@
 
 The target, `pass-1-target.json`, says which file each name of the starting commit goes to.
 This lists every name that is not there yet, and every function, class or constant whose
-code is no longer what it was. Docstrings are not compared.
+code is no longer what it was. Docstrings are not compared, nor where a function imports
+from inside this package.
 """
 import ast
 import json
@@ -28,6 +29,8 @@ def names(source: str) -> dict[str, str]:
         else:
             continue
         for part in ast.walk(node):
+            if isinstance(part, ast.ImportFrom) and (part.module or "").startswith("sagerag"):
+                part.module, part.names = "sagerag", []
             body = getattr(part, "body", None)
             if (isinstance(part, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and body
                     and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant)

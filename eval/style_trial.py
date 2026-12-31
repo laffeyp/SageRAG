@@ -65,9 +65,9 @@ def generate(model: str, prompt: str, num_predict: int = 160) -> str:
 
 
 def main() -> int:
-    from sagerag.build import build_pack
-    from sagerag.embedding import default_embedder
-    from sagerag.retrieval import retrieve
+    from sagerag.indexing.build import build_pack
+    from sagerag.inference.embedding import default_embedder
+    from sagerag.retrieval.search import retrieve
     from sagerag.signals import new_emitter
 
     with tempfile.TemporaryDirectory() as td:

@@ -18,10 +18,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from sagerag.evalharness import score  # noqa: E402
-from sagerag.embedding import SentenceTransformerEmbedder  # noqa: E402
-from sagerag.pack import pack_dir as find_pack  # noqa: E402
-from sagerag.reranking import default_reranker  # noqa: E402
+from sagerag.inference.embedding import SentenceTransformerEmbedder  # noqa: E402
+from sagerag.inference.reranking import default_reranker  # noqa: E402
+from sagerag.packs.registry import pack_dir as find_pack  # noqa: E402
+from sagerag.retrieval.evaluation import score  # noqa: E402
 
 # (dense_k, keyword_k, rrf_k, rerank_k). First row is the current default.
 CONFIGS = [
