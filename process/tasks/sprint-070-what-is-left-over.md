@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 070
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -91,6 +91,18 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 The signatures are those of the skeleton and every check above passes.
+
+---
+
+## outcome (closed 2026-12-31)
+
+`prune_text`, two old copies of the vocabulary and `scripts/compare_with_target.py` are gone. `StubCaptioner` is in `tests/support/stub_captioner.py`. Seven files had comments that named things no longer there. The search for more dead names and parameters found none that could go.
+
+The quick tests went from 329 to 325: the four that went tested `prune_text`.
+
+Left in place, and read by nothing in the repository: `model` and `adapter` on the reranker and the sentence pruner, which a caller can reach; `Tag.OCR_RAN`, which the vocabulary holds.
+
+Rubber Duck Pass: no signal was added or removed.
 
 ---
 

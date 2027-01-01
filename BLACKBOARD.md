@@ -782,3 +782,12 @@ This replaces the list of 2026-12-27. Lookup, the MCP prompts and resources, and
 - **Now:** `scripts/raw_strings.py` finds none, and a test keeps it so. Fixed choices are enums.
 - **Fault, mine (agent):** `sagerag/packs/` was missing from the pushed commit `df40053`, hidden by `.gitignore`. Fixed in `2d86f3c`.
 - **To do:** short functions and one home for SQL (pass 3); what is left over (pass 4).
+
+### The restructure: short functions, and what was left over (sprints 063–070) (2026-12-31)
+- **2026-12-31 user** — The work is done by a supervisor and builders. Each card goes to Sonnet on high effort, which works from the kit's `AGENTS.md`. The supervisor writes the cards, reads and merges the result, and keeps the record.
+- **Passes 3 and 4 are done,** and with them the restructure.
+- **All SQL on a pack's tables is in `packs/`,** most of it behind `PackStore`. A build is a class whose `run` lists its steps; a search takes its settings and its models as two objects; the REPL is a class with a table of commands.
+- **The package passes ruff and mypy in strict form,** with the rules in `pyproject.toml`, and a test runs both. Tests and `eval/` are not held to the rules.
+- **Behavior is the same** by `scripts/saved_outputs.py compare`, except for two faults mended on the way: `:open ²` stopped the REPL with a traceback, and a folder with no text in it ended a build in a database error.
+- **Errors in the cards, mine (agent):** 064 asked for a clean `build.py` and for no other change to it; 065 listed tests among the files to be checked by the rules; 069 listed a command that read a file it also removed. The builders reported the first and the last and did not work round them.
+- **Not run since before the restructure:** the 71-minute captioning test.
