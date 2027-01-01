@@ -105,6 +105,8 @@ The card was wrong in one place: its last command names `ruff-form.toml`, which 
 
 `huggingface_hub` stays inside its function, though the plan does not list it among the heavy libraries: at the top it added 0.33 s to every command.
 
+After the merge the mypy test failed on the main checkout, with 5 errors in `sagerag/vendor/sdd.py`. The builder's run had `PYTHONPATH` set, as the card told it to, and mypy hides errors in what it finds that way. `pyproject.toml` now tells mypy to pass over the vendored code.
+
 Tests and `eval/` do not meet the rules, so a bare `ruff check` from the root reports 1115 errors. The card covers the package only.
 
 Rubber Duck Pass: no signal was added, and the fields of each are as they were.

@@ -67,6 +67,10 @@ files = ["sagerag"]
 exclude = ["^sagerag/vendor/"]
 
 [[tool.mypy.overrides]]
+module = ["sagerag.vendor.*"]  # a copy of another project's code; `exclude` alone does not stop an import being followed
+ignore_errors = true
+
+[[tool.mypy.overrides]]
 module = ["pypdfium2", "sqlite_vec"]  # they ship no types
 ignore_missing_imports = true
 
