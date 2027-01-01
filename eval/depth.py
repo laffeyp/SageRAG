@@ -20,12 +20,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from check_questions import faults, report  # noqa: E402
+
 from sagerag.inference.embedding import SentenceTransformerEmbedder  # noqa: E402
 from sagerag.packs.registry import pack_dir as find_pack  # noqa: E402
 from sagerag.retrieval.evaluation import score  # noqa: E402
 from sagerag.retrieval.search import SearchModels, SearchSettings  # noqa: E402
 
 DEPTH = 200
+
+found = faults()
+if found:
+    report(found)
+    raise SystemExit(1)
+
 emb = SentenceTransformerEmbedder()
 
 out = {"depth": DEPTH, "measured_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "packs": {}}

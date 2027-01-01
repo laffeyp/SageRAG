@@ -1,31 +1,19 @@
 """Build the held-out question set (sprint 022): the committed, reproducible
 source of eval/questions-writing-focus.json and eval/questions-sw-arch.json.
 
-Run from the repo: `python eval/build_questions.py`. It reads the built packs
-and writes the two question files; check_questions.py then validates them. This
-script is the provenance of the eval set and lives in the tree, not in scratch.
+Run from the repo: `python eval/build_questions.py`. It writes the two question
+files and opens no pack; check_questions.py then validates them. This script is
+the provenance of the eval set and lives in the tree, not in scratch.
 
-
-Two kinds of in-corpus entry, both grounded in the book's extracted text pulled
-before any retrieval:
-  - explicit: (alias, answer_phrase, question) -- a verbatim span chosen by hand.
-  - term:     (alias, term, question) -- the generator derives answer_phrase as a
-              window from a single RAW line of a chunk containing `term`, so a
-              newline in the extraction can never break the harness's substring
-              match. A term that cannot be located is dropped with a warning.
+Each in-corpus entry is (alias, answer_phrase, question). The phrase is written
+out word for word, from the book's extracted text, taken before any retrieval.
 The question is always a paraphrase that does not contain the phrase;
 check_questions.py enforces that against the packs.
 """
 import json
-import sqlite3
-import sys
 from pathlib import Path
 
 PROJ = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PROJ))
-
-from sagerag.packs.registry import pack_dir  # noqa: E402
-
 OUT = PROJ / "eval"
 
 WF = {"eos": "elements-of-style.txt", "ke": "kings-english.txt", "oaw": "on-the-art-of-writing.txt"}
@@ -41,42 +29,6 @@ SA = {
     "bm": "Building Microservices.pdf",
     "sap": "Software Architecture Patterns.pdf",
 }
-
-
-def raw_chunks(pack, doc):
-    con = sqlite3.connect(pack_dir(PROJ / "packs", pack) / "pack.db")
-    rows = con.execute(
-        "select ch.text from chunks ch join sources s on ch.source_id=s.id where s.rel_path=?",
-        (doc,),
-    ).fetchall()
-    con.close()
-    return [r[0] or "" for r in rows]
-
-
-def derive(chunks, term):
-    tl = term.lower()
-    for t in chunks:
-        low = t.lower()
-        i = low.find(tl)
-        if i < 0:
-            continue
-        ls = t.rfind("\n", 0, i) + 1
-        le = t.find("\n", i)
-        le = len(t) if le < 0 else le
-        line = t[ls:le]
-        pos = line.lower().find(tl)
-        a = max(0, pos - 55)
-        b = min(len(line), pos + len(term) + 55)
-        if a > 0:
-            sp = line.find(" ", a)
-            if sp != -1 and sp < pos:
-                a = sp + 1
-        if b < len(line):
-            sp = line.rfind(" ", pos + len(term), b)
-            if sp != -1 and sp > pos + len(term):
-                b = sp
-        return line[a:b].strip()
-    return None
 
 
 writing = [
@@ -101,12 +53,10 @@ writing = [
     ("oaw", "the active verb and the concrete noun", "What does Quiller-Couch call the touchstone of a masculine style?"),
     ("oaw", "the Style is the Man", "What phrase does Quiller-Couch use to bind a writer's character to their prose?"),
     ("oaw", "If your language be Jargon", "What does Quiller-Couch say your use of empty, abstract language reveals about your mind?"),
-]
-writing_terms = [
-    ("eos", "participial phrase at the beginning", "If a sentence opens with an -ing phrase, what must that phrase describe?"),
-    ("oaw", "first aim of speech is to be understood", "What does Quiller-Couch say speech must do before all else?"),
-    ("eos", "Keep related words together", "How should a writer arrange words that belong to one another in a sentence?"),
-    ("oaw", "the capital difficulty of Prose", "What does Quiller-Couch promise to examine in prose writing?"),
+    ("eos", "7. A participial phrase at the beginning of a sentence must", "If a sentence opens with an -ing phrase, what must that phrase describe?"),
+    ("oaw", "first aim of speech is to be understood. The more clearly you write the", "What does Quiller-Couch say speech must do before all else?"),
+    ("eos", "16. Keep related words together.", "How should a writer arrange words that belong to one another in a sentence?"),
+    ("oaw", "VI    ON THE CAPITAL DIFFICULTY OF PROSE", "What does Quiller-Couch promise to examine in prose writing?"),
 ]
 writing_out = [
     "How does a B-tree store data on disk?",
@@ -135,7 +85,7 @@ sw = [
     ("gof", "Program to an interface, not an implementation", "What is the first principle of reusable design the Gang of Four state about coding against types?"),
     ("gof", "Favor object composition over class inheritance", "What do the Gang of Four say to prefer over subclassing for reuse?"),
     ("gof", "Composite lets clients treat individual objects and compositions of objects uniformly", "Which pattern lets client code treat a single object and a group of objects the same way?"),
-    ("gof", "defines a family of algorithms, encapsulates each one, and makes them interchangeable", "Which pattern wraps a family of interchangeable algorithms behind one interface?"),
+    ("gof", "Define a family of algorithms, encapsulate each one, and make them interchangeable", "Which pattern wraps a family of interchangeable algorithms behind one interface?"),
     ("gof", "Factory Method lets a class defer instantiation to subclasses", "Which creational pattern lets subclasses decide which concrete class to create?"),
     ("gof", "a proxy acts as a convenient surrogate or placeholder for another object", "Which pattern provides a stand-in that controls access to another object?"),
     ("gof", "Represent an operation to be performed on the elements of an object structure", "Which pattern adds an operation over a set of objects without changing their classes?"),
@@ -156,7 +106,7 @@ sw = [
     ("ddd", "your model is a CONFORMIST", "What does DDD call a downstream team that adopts the upstream model wholesale?"),
     ("ddd", "Choose MODULES that tell the story of the system", "What does Evans say should guide how a model is carved into packages?"),
     ("ddd", "Taking SEPARATE WAYS", "What does DDD call the choice to drop integration between two contexts entirely?"),
-    ("eip", "channel where expired messages are routed", "In messaging, where does a system send a message it cannot deliver or that has expired?"),
+    ("eip", "it may elect to move the message to a Dead Letter Channel", "In messaging, where does a system send a message it cannot deliver or that has expired?"),
     ("eip", "the Content-Based Router pattern", "Which pattern routes a message to a destination chosen from the message's own content?"),
     ("eip", "a special case of the Message Translator", "Which pattern converts a message from one data format to another between systems?"),
     ("eip", "reliable by using Guaranteed Delivery", "Which pattern makes sure a message survives a crash and is delivered even if a party fails?"),
@@ -166,13 +116,13 @@ sw = [
     ("eip", "uses an Aggregator to collect the responses", "Which pattern collects related messages and combines them into one?"),
     ("eip", "The processors act as Competing Consumers", "Which pattern lets several consumers share a channel so each message goes to exactly one?"),
     ("eip", "contain a Return Address that indicates where to send the reply", "What does a request message carry so the replier knows where to send its answer?"),
-    ("eip", "all destinations in the recipient list", "Which router sends a message to a computed set of recipients?"),
+    ("eip", "determine the list of desired recipients, and forward the message to all channels", "Which router sends a message to a computed set of recipients?"),
     ("eip", "The Routing Slip is most useful", "Which pattern attaches a list of steps to a message so it visits each in turn?"),
-    ("eip", "store the correlation identifiers", "What does a reply carry so the requestor can match it to its original request?"),
+    ("eip", "a unique identifier that indicates which request message this reply is for", "What does a reply carry so the requestor can match it to its original request?"),
     ("eip", "a Message Filter inside the messaging infrastructure", "Which pattern discards messages that fail a criterion and passes the rest?"),
     ("eip", "A Message Bus requires that all of the applications", "Which pattern is a shared backbone letting many applications talk through a common interface?"),
     ("eip", "collaboration by the Request-Reply", "Which messaging pattern pairs a request message with a reply on a return channel?"),
-    ("poeaa", "found in the identity map", "Which pattern ensures each object loads only once by keeping loaded objects in a map?"),
+    ("poeaa", "Ensures that each object gets loaded only once by keeping every loaded object in a map", "Which pattern ensures each object loads only once by keeping loaded objects in a map?"),
     ("poeaa", "a problem with Lazy Load", "Which pattern delays loading an object's data until it is actually needed?"),
     ("poeaa", "locate the Data Mapper", "Which pattern moves data between objects and the database while keeping them ignorant of each other?"),
     ("poeaa", "pull the SQL away from the domain logic", "Which pattern gives one object that handles all the SQL for an entire table?"),
@@ -226,76 +176,74 @@ sw = [
     ("hf", "Encapsulate what varies", "Which OO principle does Head First state about separating the parts of code that change?"),
     ("hf", "When two objects are loosely coupled, they can interact, but have very little knowledge of each other", "How does Head First describe two objects that work together while barely knowing each other?"),
     ("hf", "take the Strategy Pattern just a little further", "Which pattern does Head First introduce first, with ducks whose fly and quack behaviors are swappable?"),
-    ("hf", "the Factory Method pattern, which is a creational design pattern", "Which pattern does Head First teach with the pizza-store example, letting subclasses pick the product?"),
+    ("hf", "encapsulates object creation by letting subclasses decide what objects to create", "Which pattern does Head First teach with the pizza-store example, letting subclasses pick the product?"),
     ("bm", "Microservices are small, autonomous services that work together", "How does Sam Newman define microservices in one sentence?"),
     ("bm", "fashioned around bounded contexts", "What domain concept does Building Microservices say service boundaries should follow?"),
     ("bm", "using consumer-driven contracts", "Which kind of test lets a consumer state its expectations of a service so breakage is caught early?"),
     ("bm", "with a strangler you capture and intercept calls to the old system", "Which migration pattern gradually replaces a legacy system by intercepting its calls?"),
     ("bm", "Strong cohesion and loose coupling", "Which two properties does Newman say shared-database integration destroys?"),
     ("bm", "event-based collaboration", "Which style of service interaction does Newman set against request-response orchestration?"),
-    ("sap", "clean separation of concerns", "What quality does the layered pattern provide by giving each layer one responsibility?"),
+    ("sap", "is the separation of concerns among components", "What quality does the layered pattern provide by giving each layer one responsibility?"),
     ("sap", "layers of isolation", "What concept in the layered pattern means a change in one layer does not ripple to others?"),
     ("sap", "The event-driven architecture pattern consists of two main topologies, the mediator and the broker", "Which architecture pattern comes in a mediator form and a broker form?"),
     ("sap", "the architecture sinkhole anti-pattern", "What anti-pattern is it when requests pass through layers that only forward them?"),
     ("sap", "the plug-in is accessed through SOAP", "In the microkernel pattern, how might a plug-in component reach the core system?"),
-]
-sw_terms = [
-    ("ddd", "UBIQUITOUS LANGUAGE", "What does Evans call the shared, rigorous language developers and domain experts build together?"),
-    ("ddd", "VALUE OBJECT", "What does DDD call an object defined only by its attributes, with no identity of its own?"),
-    ("ddd", "PUBLISHED LANGUAGE", "What does DDD call a documented shared language used for integration between contexts?"),
-    ("ddd", "INTENTION-REVEALING", "What does DDD call an interface named so its effect is plain without reading the code?"),
-    ("ddd", "CLOSURE OF OPERATIONS", "What DDD term describes an operation whose return type matches its argument type?"),
-    ("ddd", "Generic Subdomain", "What does DDD call a needed but non-core subdomain, such as money or time zones?"),
+    ("ddd", "Ubiquitous Language", "What does Evans call the shared, rigorous language developers and domain experts build together?"),
+    ("ddd", "- Entities, value objects, services, and modules", "What does DDD call an object defined only by its attributes, with no identity of its own?"),
+    ("ddd", "Published Language", "What does DDD call a documented shared language used for integration between contexts?"),
+    ("ddd", "Intention-Revealing Interfaces", "What does DDD call an interface named so its effect is plain without reading the code?"),
+    ("ddd", "Closure of Operations", "What DDD term describes an operation whose return type matches its argument type?"),
+    ("ddd", "Generic Subdomains", "What does DDD call a needed but non-core subdomain, such as money or time zones?"),
     ("ddd", "Segregated Core", "Which DDD refactoring pulls the most valuable model elements into their own module?"),
-    ("ddd", "CUSTOMER/SUPPLIER", "What does DDD call the relationship where a downstream team's needs enter an upstream team's plan?"),
-    ("ddd", "declarative design", "What does DDD call a style where you state what you want and the framework produces behavior?"),
-    ("ddd", "a bounded context provides a service to other bounded contexts", "Which DDD integration pattern publishes a context's functionality as a protocol for others?"),
-    ("ddd", "REPOSITORY", "Which DDD pattern gives a collection-like interface for fetching aggregates from storage?"),
-    ("gof", "the Bridge pattern", "Which pattern decouples an abstraction from its implementation so the two vary independently?"),
-    ("gof", "the Prototype pattern", "Which creational pattern makes new objects by cloning an existing instance?"),
-    ("gof", "Builder", "Which creational pattern separates constructing a complex object from its representation?"),
-    ("gof", "Iterator", "Which pattern provides sequential access to a collection without exposing its internals?"),
-    ("gof", "Template Method", "Which pattern defines the skeleton of an algorithm and defers some steps to subclasses?"),
-    ("gof", "Abstract Factory", "Which pattern gives an interface for creating families of related objects?"),
-    ("gof", "Flyweight", "Which pattern shares many fine-grained objects to save memory?"),
-    ("gof", "communicate with the subsystem through the interface of the abstract Facade", "Which pattern offers a single simplified entry point to a complex subsystem?"),
-    ("eip", "Publish-Subscribe Channel", "Which channel delivers a copy of each message to every interested receiver?"),
-    ("eip", "Datatype Channel is the principle that all of the data on a channel", "Which pattern keeps a single channel carrying only one type of message?"),
-    ("eip", "see Resequencer", "Which pattern restores the correct order of messages that arrived out of sequence?"),
-    ("eip", "a Process Manager results in a so-called hub-and-spoke", "Which pattern coordinates a multi-step message flow from a central point?"),
-    ("eip", "Wire Tap", "Which pattern copies every message on a channel to a second channel for inspection?"),
-    ("eip", "Message Store", "Which pattern keeps a copy of message data for later reporting without disturbing the flow?"),
-    ("eip", "part of the Control Bus", "Which pattern provides a separate channel to monitor and manage a messaging system?"),
-    ("eip", "point-to-point communication", "Which channel ensures exactly one receiver consumes each message?"),
-    ("eip", "specialized Message Endpoint", "What does EIP call the code connecting an application to a messaging channel?"),
-    ("poeaa", "If you don't have a Unit of Work", "Which pattern tracks objects changed in a transaction and coordinates writing them out?"),
+    ("ddd", "Customer/Supplier Development Teams", "What does DDD call the relationship where a downstream team's needs enter an upstream team's plan?"),
+    ("ddd", "Declarative Design", "What does DDD call a style where you state what you want and the framework produces behavior?"),
+    ("ddd", "Define a protocol that gives access to your subsystem as a set of SERVICES", "Which DDD integration pattern publishes a context's functionality as a protocol for others?"),
+    ("ddd", "model diagram, or even the all-encompassing database repository of UML. It leads us toward simplified diagrams of", "Which DDD pattern gives a collection-like interface for fetching aggregates from storage?"),
+    ("gof", "for capturing different implementations of windows. The Bridge pattern lets us maintain and enhance our logical windowing", "Which pattern decouples an abstraction from its implementation so the two vary independently?"),
+    ("gof", "Object Creational We can use the Prototype pattern to reduce the number of classes even further. We have", "Which creational pattern makes new objects by cloning an existing instance?"),
+    ("gof", "- Builder (97) Separate the construction of a complex object", "Which creational pattern separates constructing a complex object from its representation?"),
+    ("gof", "- Iterator (257) Provide a way to access the elements of an", "Which pattern provides sequential access to a collection without exposing its internals?"),
+    ("gof", "- Template Method (325) Define the skeleton of an algorithm in an", "Which pattern defines the skeleton of an algorithm and defers some steps to subclasses?"),
+    ("gof", "- Abstract Factory (87) Provide an interface for creating families of", "Which pattern gives an interface for creating families of related objects?"),
+    ("gof", "- Flyweight (195) Use sharing to support large numbers of", "Which pattern shares many fine-grained objects to save memory?"),
+    ("gof", "implementations of a subsystem. Then clients can communicate with the subsystem through the interface of the abstract Facade class. This abstract coupling keeps clients from", "Which pattern offers a single simplified entry point to a complex subsystem?"),
+    ("eip", "activity diagram into an integration design, we use a Publish-Subscribe Channel to implement the fork action and an Aggregator to", "Which channel delivers a copy of each message to every interested receiver?"),
+    ("eip", "that the receiver understands the data's structure. Datatype Channel is the principle that all of the data on a channel has to be of the same type. This is the main reason", "Which pattern keeps a single channel carrying only one type of message?"),
+    ("eip", "parallel, messages can (and will) get out of order (see Resequencer.", "Which pattern restores the correct order of messages that arrived out of sequence?"),
+    ("eip", "Using a Process Manager results in a so-called hub-and-spoke pattern of message flow (see diagram). An incoming", "Which pattern coordinates a multi-step message flow from a central point?"),
+    ("eip", "by a single subscriber. However, we can insert a Wire Tap, a simple component that consumes a message off one", "Which pattern copies every message on a channel to a second channel for inspection?"),
+    ("eip", "in to new and validated orders and store them into a Message Store. We could then query the Message Store database for", "Which pattern keeps a copy of message data for later reporting without disturbing the flow?"),
+    ("eip", "channel that carries a copy of the message as part of the Control Bus. Sending a second message in a 'fire-and-forget' mode", "Which pattern provides a separate channel to monitor and manage a messaging system?"),
+    ("eip", "A Point-to-Point Channel ensures that only one receiver consumes any given message", "Which channel ensures exactly one receiver consumes each message?"),
+    ("eip", "Bridge for your enterprise yourself. The bridge is a specialized Message Endpoint application that is a client of both messaging", "What does EIP call the code connecting an application to a messaging channel?"),
+    ("poeaa", "track of data coming in or out of the database. If you don't have a Unit of Work (184), the best bet is a Registry (480) that's tied", "Which pattern tracks objects changed in a transaction and coordinates writing them out?"),
     ("poeaa", "Active Record", "Which pattern puts database methods on a domain object that wraps a single table row?"),
-    ("poeaa", "acquire the Pessimistic Offline Lock", "Which concurrency pattern prevents conflict by locking data for the whole transaction?"),
-    ("poeaa", "combines the Page Controller", "Which web pattern uses one handler object per page or action?"),
-    ("poeaa", "the same Record Set", "Which pattern is an in-memory representation of tabular data, like a query result?"),
+    ("poeaa", "to perform an optimistic check on an item after you acquire the Pessimistic Offline Lock. You should be very sure that you have the latest", "Which concurrency pattern prevents conflict by locking data for the whole transaction?"),
+    ("poeaa", "(ASP, PHP, JSP, etc.). Using a server page usually combines the Page Controller and a Template View (350) in the same file. This", "Which web pattern uses one handler object per page or action?"),
+    ("poeaa", "times you see multiple Table Modules operating on the same Record Set (508) (Figure 9.4 ).", "Which pattern is an in-memory representation of tabular data, like a query result?"),
     ("poeaa", "Row Data Gateway", "Which pattern is an object acting as a gateway to a single record in a data source?"),
     ("poeaa", "Application Controller", "Which pattern centralizes screen navigation and the flow of an application?"),
-    ("poeaa", "a Template View", "Which view pattern renders a page by embedding markers in the HTML itself?"),
-    ("poeaa", "the Data Transfer Object", "Which pattern carries data across a remote boundary to cut the number of calls?"),
-    ("poeaa", "form a Repository", "Which PoEAA pattern hides the database behind a collection-like interface for the domain?"),
-    ("ref", "Inline Method is when you have a group of methods", "Which refactoring replaces a call with the method body when the body is as clear as its name?"),
-    ("ref", "You see message chains", "What smell is a long run of getThis().getThat().getOther() calls?"),
-    ("ref", "long method that uses local variables", "What smell is a routine so long it is hard to follow and reuse?"),
-    ("ref", "Long parameter lists", "What smell is a method that takes too many arguments?"),
-    ("rel", "Integration Points", "What does Release It call calls to other systems, a leading source of instability?"),
-    ("rel", "Stability Antipatterns", "What does Release It call the recurring patterns of failure that threaten uptime?"),
-    ("rel", "The Timeouts pattern", "Which pattern puts a time limit on every call to an integration point?"),
-    ("rel", "Decoupling Middleware", "Which pattern uses messaging to break the tight link between caller and callee?"),
-    ("sap", "microkernel architecture", "Which pattern pairs a minimal core with plug-in modules?"),
-    ("sap", "microservices architecture", "Which pattern builds an application from small, separately deployed services?"),
-    ("sap", "space-based architecture", "Which pattern removes the central-database bottleneck using replicated in-memory data grids?"),
-    ("ca", "Screaming Architecture", "What does Clean Architecture say a good directory structure should shout about a system?"),
-    ("gof", "Chain of Responsibility", "Which pattern passes a request along a line of handlers until one handles it?"),
-    ("gof", "the Singleton pattern", "Which pattern ensures a class has just one instance with a global point of access?"),
-    ("ddd", "Standalone Classes", "What does DDD call a class with no dependencies, easiest to understand and test in isolation?"),
-    ("eip", "Invalid Message Channel", "Where does a receiver put a message it cannot process because it is malformed?"),
-    ("sap", "Broker topology", "In event-driven architecture, which topology chains events between processors with no central orchestrator?"),
-    ("sap", "Mediator topology", "In event-driven architecture, which topology uses a central component to orchestrate the steps of an event?"),
+    ("poeaa", "which will lead you to a Front Controller (344) and a Template View (350).", "Which view pattern renders a page by embedding markers in the HTML itself?"),
+    ("poeaa", "with other meanings of the term Value Object (486)). The Data Transfer Object (401) appears on both sides of the wire, so it's", "Which pattern carries data across a remote boundary to cut the number of calls?"),
+    ("poeaa", "Take this far enough and you can form a Repository (322) that largely hides the database from view. Any", "Which PoEAA pattern hides the database behind a collection-like interface for the domain?"),
+    ("ref", "Another time to use Inline Method is when you have a group of methods that seem badly factored. You can inline them all", "Which refactoring replaces a call with the method body when the body is as clear as its name?"),
+    ("ref", "You see message chains when a client asks one object for another object,", "What smell is a long run of getThis().getThat().getOther() calls?"),
+    ("ref", "You have a long method that uses local variables in such a way that you cannot apply Extract Method.", "What smell is a routine so long it is hard to follow and reuse?"),
+    ("ref", "This is good because long parameter lists are hard to understand, because they become", "What smell is a method that takes too many arguments?"),
+    ("rel", "Integration points are the number-one killer of systems. Every single", "What does Release It call calls to other systems, a leading source of instability?"),
+    ("rel", "for this problem to amplify that way. These are the stability antipatterns. Chapter 4, Stability Antipatterns, on page 44 deals", "What does Release It call the recurring patterns of failure that threaten uptime?"),
+    ("rel", "and Fail Fast patterns both address latency problems. The Timeouts pattern is useful when you need to protect your system from", "Which pattern puts a time limit on every call to an integration point?"),
+    ("rel", "integration point failures are Circuit Breaker and Decoupling Middleware.", "Which pattern uses messaging to break the tight link between caller and callee?"),
+    ("sap", "The microkernel architecture pattern (sometimes referred to as the plug-in", "Which pattern pairs a minimal core with plug-in modules?"),
+    ("sap", "using this pattern. In this case, you can embed the microservices architecture pattern in another pattern you are using (e.g.,", "Which pattern builds an application from small, separately deployed services?"),
+    ("sap", "The space-based architecture pattern is specifically designed to address and solve", "Which pattern removes the central-database bottleneck using replicated in-memory data grids?"),
+    ("ca", "Chapter 21 Screaming Architecture Conclusion", "What does Clean Architecture say a good directory structure should shout about a system?"),
+    ("gof", "- Chain of Responsibility (223) Avoid coupling the sender of a request to its", "Which pattern passes a request along a line of handlers until one handles it?"),
+    ("gof", "it can provide a way to access the instance. This is the Singleton pattern.", "Which pattern ensures a class has just one instance with a global point of access?"),
+    ("ddd", "- Standalone classes", "What does DDD call a class with no dependencies, easiest to understand and test in isolation?"),
+    ("eip", "the customer. This channel is a typical example of an Invalid Message Channel. This is example highlights the fact that the meaning", "Where does a receiver put a message it cannot process because it is malformed?"),
+    ("sap", "an event through a central mediator, whereas the broker topology is used when you want to chain events together", "In event-driven architecture, which topology chains events between processors with no central orchestrator?"),
+    ("sap", "two main topologies, the mediator and the broker. The mediator topology is commonly used when you need to orchestrate", "In event-driven architecture, which topology uses a central component to orchestrate the steps of an event?"),
 ]
 sw_out = [
     "How do I poach an egg so the white stays together?",
@@ -307,23 +255,13 @@ sw_out = [
 ]
 
 
-def build(pack, amap, explicit, terms, out_qs, note):
-    qs, dropped = [], []
-    chunk_cache = {}
-    for alias, phrase, q in explicit:
+def build(pack, amap, entries, out_qs, note):
+    qs = []
+    for alias, phrase, q in entries:
         qs.append({"question": q, "answer_doc": amap[alias], "answer_phrase": phrase, "in_corpus": True})
-    for alias, term, q in terms:
-        doc = amap[alias]
-        if doc not in chunk_cache:
-            chunk_cache[doc] = raw_chunks(pack, doc)
-        phrase = derive(chunk_cache[doc], term)
-        if not phrase:
-            dropped.append((alias, term))
-            continue
-        qs.append({"question": q, "answer_doc": doc, "answer_phrase": phrase, "in_corpus": True})
     for q in out_qs:
         qs.append({"question": q, "answer_doc": None, "answer_phrase": None, "in_corpus": False})
-    return {"_note": note, "pack": pack, "questions": qs}, dropped
+    return {"_note": note, "pack": pack, "questions": qs}
 
 
 wf_note = ("Held-out set for the writing-focus pack (Strunk, Fowler, Quiller-Couch). Each in-corpus "
@@ -335,13 +273,13 @@ sa_note = ("Held-out set for the sw-arch pack (ten architecture and design books
            "retrieval; the question is a paraphrase that does not contain the phrase. "
            "Out-of-corpus questions calibrate refusal.")
 
-wf_doc, wf_drop = build("writing-focus", WF, writing, writing_terms, writing_out, wf_note)
-sa_doc, sa_drop = build("sw-arch", SA, sw, sw_terms, sw_out, sa_note)
+wf_doc = build("writing-focus", WF, writing, writing_out, wf_note)
+sa_doc = build("sw-arch", SA, sw, sw_out, sa_note)
 (OUT / "questions-writing-focus.json").write_text(json.dumps(wf_doc, indent=2) + "\n", encoding="utf-8")
 (OUT / "questions-sw-arch.json").write_text(json.dumps(sa_doc, indent=2) + "\n", encoding="utf-8")
 
 wf_in = sum(1 for q in wf_doc["questions"] if q["in_corpus"])
 sa_in = sum(1 for q in sa_doc["questions"] if q["in_corpus"])
-print("writing-focus in_corpus:", wf_in, "dropped-terms:", wf_drop)
-print("sw-arch in_corpus:", sa_in, "dropped-terms:", sa_drop)
+print("writing-focus in_corpus:", wf_in)
+print("sw-arch in_corpus:", sa_in)
 print("TOTAL in_corpus:", wf_in + sa_in)

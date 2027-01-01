@@ -107,7 +107,7 @@
     {
       "question": "Which pattern wraps a family of interchangeable algorithms behind one interface?",
       "answer_doc": "Design Patterns Elements of Reusable Object-Oriented Software.pdf",
-      "answer_phrase": "defines a family of algorithms, encapsulates each one, and makes them interchangeable",
+      "answer_phrase": "Define a family of algorithms, encapsulate each one, and make them interchangeable",
       "in_corpus": true
     },
     {
@@ -233,7 +233,7 @@
     {
       "question": "In messaging, where does a system send a message it cannot deliver or that has expired?",
       "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
-      "answer_phrase": "channel where expired messages are routed",
+      "answer_phrase": "it may elect to move the message to a Dead Letter Channel",
       "in_corpus": true
     },
     {
@@ -293,7 +293,7 @@
     {
       "question": "Which router sends a message to a computed set of recipients?",
       "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
-      "answer_phrase": "all destinations in the recipient list",
+      "answer_phrase": "determine the list of desired recipients, and forward the message to all channels",
       "in_corpus": true
     },
     {
@@ -305,7 +305,7 @@
     {
       "question": "What does a reply carry so the requestor can match it to its original request?",
       "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
-      "answer_phrase": "store the correlation identifiers",
+      "answer_phrase": "a unique identifier that indicates which request message this reply is for",
       "in_corpus": true
     },
     {
@@ -329,7 +329,7 @@
     {
       "question": "Which pattern ensures each object loads only once by keeping loaded objects in a map?",
       "answer_doc": "Patterns of Enterprise Application Architecture.pdf",
-      "answer_phrase": "found in the identity map",
+      "answer_phrase": "Ensures that each object gets loaded only once by keeping every loaded object in a map",
       "in_corpus": true
     },
     {
@@ -653,7 +653,7 @@
     {
       "question": "Which pattern does Head First teach with the pizza-store example, letting subclasses pick the product?",
       "answer_doc": "Head First Design Patterns.pdf",
-      "answer_phrase": "the Factory Method pattern, which is a creational design pattern",
+      "answer_phrase": "encapsulates object creation by letting subclasses decide what objects to create",
       "in_corpus": true
     },
     {
@@ -695,7 +695,7 @@
     {
       "question": "What quality does the layered pattern provide by giving each layer one responsibility?",
       "answer_doc": "Software Architecture Patterns.pdf",
-      "answer_phrase": "clean separation of concerns",
+      "answer_phrase": "is the separation of concerns among components",
       "in_corpus": true
     },
     {
@@ -779,7 +779,7 @@
     {
       "question": "Which DDD integration pattern publishes a context's functionality as a protocol for others?",
       "answer_doc": "Domain Driven Design.pdf",
-      "answer_phrase": "8. **Open Host Service**: This is a pattern where a bounded context provides a service to other bounded contexts. It helps to support multiple clients and free teams",
+      "answer_phrase": "Define a protocol that gives access to your subsystem as a set of SERVICES",
       "in_corpus": true
     },
     {
@@ -881,7 +881,7 @@
     {
       "question": "Which channel ensures exactly one receiver consumes each message?",
       "answer_doc": "Enterprise Integration Patterns - Designing, Building And Deploying Messaging.pdf",
-      "answer_phrase": "- This channel is used for point-to-point communication. It is connected to the content-based router and",
+      "answer_phrase": "A Point-to-Point Channel ensures that only one receiver consumes any given message",
       "in_corpus": true
     },
     {

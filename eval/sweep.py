@@ -18,6 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from check_questions import faults, report  # noqa: E402
+
 from sagerag.inference.embedding import SentenceTransformerEmbedder  # noqa: E402
 from sagerag.inference.reranking import default_reranker  # noqa: E402
 from sagerag.packs.registry import pack_dir as find_pack  # noqa: E402
@@ -31,6 +33,11 @@ CONFIGS = [
     (100, 100, 60, 100),
     (100, 100, 60, 30),
 ]
+
+found = faults()
+if found:
+    report(found)
+    raise SystemExit(1)
 
 emb = SentenceTransformerEmbedder()
 rr = default_reranker()

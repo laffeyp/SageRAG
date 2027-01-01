@@ -143,7 +143,7 @@
     {
       "question": "How should a writer arrange words that belong to one another in a sentence?",
       "answer_doc": "elements-of-style.txt",
-      "answer_phrase": "16. Keep related words together                                  28",
+      "answer_phrase": "16. Keep related words together.",
       "in_corpus": true
     },
     {
