@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from sagerag.document import ExtractResult, Figure, page_at
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
 from sagerag.inference.captioning import StubCaptioner
 from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.text import TextExtractor
@@ -67,10 +67,8 @@ def _build(tmp, extractor, files=None):
         (src / name).write_text(body, encoding="utf-8")
     pack_dir = tmp / "packs" / "p"
     em = new_emitter()
-    code = build_pack(
-        pack_name="p", source_dir=src, pack_path=pack_dir / "pack.db",
-        emit=em.emit, embedder=StubEmbedder(), extractor=extractor, captioner=StubCaptioner(),
-    )
+    tools = BuildTools(StubEmbedder(), extractor, StubCaptioner())
+    code = build_pack("p", src, pack_dir / "pack.db", BuildSettings(), tools, em.emit)
     assert code == 0
     return pack_dir
 
@@ -148,11 +146,8 @@ def test_kleppmann_pages_through_real_docling(tmp_path):
     shutil.copy(PDFS[0], src / "ddia.pdf")
     pack_dir = tmp_path / "packs" / "ddia"
     em = new_emitter()
-    code = build_pack(
-        pack_name="ddia", source_dir=src, pack_path=pack_dir / "pack.db",
-        emit=em.emit, embedder=StubEmbedder(), extractor=DoclingExtractor(),
-        captioner=StubCaptioner(),
-    )
+    tools = BuildTools(StubEmbedder(), DoclingExtractor(), StubCaptioner())
+    code = build_pack("ddia", src, pack_dir / "pack.db", BuildSettings(), tools, em.emit)
     assert code == 0
     done = assert_signal(em, "BUILD_COMPLETE", exit_code=0).payload
     print("elapsed_seconds", done["elapsed_seconds"])

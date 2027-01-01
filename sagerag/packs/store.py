@@ -197,8 +197,8 @@ class PackStore:
         """Save one source whole, in place of the source `replaces` if given: all of it or nothing."""
         with self._conn:
             if replaces is not None:
-                _unindex(self._conn, replaces)
-                _delete_source_rows(self._conn, replaces)
+                self._unindex(replaces)
+                self._delete_source_rows(replaces)
             self._insert(source)
 
     def _insert(self, source: IndexedSource) -> None:
@@ -247,8 +247,29 @@ class PackStore:
             return
         with self._conn:
             for source_id in ids:
-                _delete_source_rows(self._conn, source_id)
+                self._delete_source_rows(source_id)
             self._conn.execute("INSERT INTO fts_chunks(fts_chunks) VALUES ('rebuild')")
+
+    def _unindex(self, source_id: int) -> None:
+        """Take one source out of the keyword index. An external-content FTS5 table is told the
+        values it indexed, so this comes before the rows themselves are deleted."""
+        self._conn.execute(
+            "INSERT INTO fts_chunks (fts_chunks, rowid, title, text) "
+            "SELECT 'delete', id, title, text FROM chunks WHERE source_id = ?",
+            (source_id,),
+        )
+
+    def _delete_source_rows(self, source_id: int) -> None:
+        """Delete one source's chunks, their vectors, and its figures (vec0 has no rebuild,
+        so its rows go explicitly by rowid; the keyword index is the caller's: `_unindex`
+        before, or a rebuild after)."""
+        chunk_ids = [r[0] for r in self._conn.execute("SELECT id FROM chunks WHERE source_id = ?", (source_id,))]
+        for cid in chunk_ids:
+            self._conn.execute("DELETE FROM vec_chunks WHERE rowid = ?", (cid,))
+        self._conn.execute("DELETE FROM figures WHERE source_id = ?", (source_id,))
+        self._conn.execute("DELETE FROM pages WHERE source_id = ?", (source_id,))
+        self._conn.execute("DELETE FROM chunks WHERE source_id = ?", (source_id,))
+        self._conn.execute("DELETE FROM sources WHERE id = ?", (source_id,))
 
     def finish(self, meta: Mapping[MetaKey, str]) -> None:
         """Optimize the keyword index, write `meta`, and commit."""
@@ -382,55 +403,3 @@ def remove_source(pack_path: Path | str, rel_path: str, emit: Emit) -> int:
         raw.update(source_count=counts.sources, chunk_count=counts.passages)
         raw_path.write_text(json.dumps(raw, indent=2) + "\n", encoding=ENCODING)
     return 0
-
-
-# `build_pack` reaches a pack through these.
-
-
-def _unfinished_sources(path: Path, recipe: str) -> tuple[dict[str, tuple[int, str]], int]:
-    """The sources saved in an unfinished pack, and its vectors' dimension; none when it was
-    built with other settings or cannot be read."""
-    try:
-        with PackStore.open(path) as store:
-            meta = store.meta()
-            if meta.get(MetaKey.RECIPE) != recipe:
-                return {}, 0
-            sources = {rel_path: (s.id, s.content_hash) for rel_path, s in store.sources().items()}
-            return sources, int(meta[MetaKey.EMBEDDING_DIM])
-    except (sqlite3.Error, KeyError, ValueError):
-        return {}, 0
-
-
-def _new_pack(path: Path, dim: int, recipe: str) -> sqlite3.Connection:
-    """`PackStore.create`, as an open connection."""
-    PackStore.create(path, dim, recipe).close()
-    return connect(path)
-
-
-def _save_source(conn: sqlite3.Connection, source: tuple[str, str, str], *rows: list[Any]) -> None:
-    """`PackStore.save` on an open connection: `rows` are the pages, passages, titles, vectors
-    and figures."""
-    PackStore(conn).save(IndexedSource(*source, *rows))
-
-
-def _unindex(conn: sqlite3.Connection, source_id: int) -> None:
-    """Take one source out of the keyword index. An external-content FTS5 table is told the
-    values it indexed, so this comes before the rows themselves are deleted."""
-    conn.execute(
-        "INSERT INTO fts_chunks (fts_chunks, rowid, title, text) "
-        "SELECT 'delete', id, title, text FROM chunks WHERE source_id = ?",
-        (source_id,),
-    )
-
-
-def _delete_source_rows(conn: sqlite3.Connection, source_id: int) -> None:
-    """Delete one source's chunks, their vectors, and its figures (vec0 has no rebuild,
-    so its rows go explicitly by rowid; the keyword index is the caller's: `_unindex`
-    before, or a rebuild after)."""
-    chunk_ids = [r[0] for r in conn.execute("SELECT id FROM chunks WHERE source_id = ?", (source_id,))]
-    for cid in chunk_ids:
-        conn.execute("DELETE FROM vec_chunks WHERE rowid = ?", (cid,))
-    conn.execute("DELETE FROM figures WHERE source_id = ?", (source_id,))
-    conn.execute("DELETE FROM pages WHERE source_id = ?", (source_id,))
-    conn.execute("DELETE FROM chunks WHERE source_id = ?", (source_id,))
-    conn.execute("DELETE FROM sources WHERE id = ?", (source_id,))

@@ -10,8 +10,10 @@ from __future__ import annotations
 import hashlib
 import json
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from sagerag.document import ENCODING
 
@@ -35,9 +37,9 @@ _USER_AGENT = "sagerag-corpus-fetch"  # generic; never carries the user's identi
 _CHUNK = 1 << 16
 
 
-def load_manifest(path: Path) -> dict:
+def load_manifest(path: Path) -> dict[str, Any]:
     """Load and minimally validate corpus.json."""
-    data = json.loads(Path(path).read_text(encoding=ENCODING))
+    data: dict[str, Any] = json.loads(Path(path).read_text(encoding=ENCODING))
     if PACKS_KEY not in data or not isinstance(data[PACKS_KEY], dict):
         raise ValueError(f"{path}: manifest has no 'packs' object")
     return data
@@ -78,7 +80,9 @@ class FetchResult:
         return 0
 
 
-def fetch_corpus(manifest: dict, corpora_dir: Path, report=lambda s: None) -> FetchResult:
+def fetch_corpus(
+    manifest: dict[str, Any], corpora_dir: Path, report: Callable[[str], object] = lambda s: None
+) -> FetchResult:
     """Restore `corpora/` from the manifest; verify each file's sha256.
 
     `report` is called with one human-readable line per document (for stderr).
@@ -118,7 +122,7 @@ def fetch_corpus(manifest: dict, corpora_dir: Path, report=lambda s: None) -> Fe
             try:
                 report(f"fetching {ref} <- {source[URL_KIND]}")
                 _download(source[URL_KIND], dest)
-            except Exception as exc:  # network / IO / HTTP
+            except Exception as exc:  # noqa: BLE001 - network, IO or HTTP: reported, and the others go on
                 res.failed.append((ref, str(exc)))
                 report(f"FAILED   {ref} ({exc})")
                 continue

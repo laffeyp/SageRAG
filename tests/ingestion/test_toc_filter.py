@@ -9,7 +9,7 @@ real TOC text and spares prose, and a built pack excludes the TOC page.
 import hashlib
 import random
 
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, Profile, build_pack
 from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.titles import is_toc_like
 from sagerag.packs.schema import connect
@@ -56,9 +56,8 @@ def test_built_pack_excludes_the_toc_page(tmp_path):
         f"# Contents\n\n{REAL_TOC}\n\n# Stability Patterns\n\n{PROSE}\n", encoding="utf-8"
     )
     pack = tmp_path / "packs" / "book" / "pack.db"
-    code = build_pack(pack_name="book", source_dir=src,
-                      pack_path=pack, emit=new_emitter().emit, embedder=StubEmbedder(),
-                      profile="technical")
+    settings = BuildSettings(profile=Profile.TECHNICAL)
+    code = build_pack("book", src, pack, settings, BuildTools(StubEmbedder()), new_emitter().emit)
     assert code == 0
     conn = connect(pack)
     try:

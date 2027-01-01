@@ -12,7 +12,7 @@ from pathlib import Path
 from sagerag.cli import display
 from sagerag.document import ENCODING, Structure
 from sagerag.exceptions import PageError
-from sagerag.indexing.build import DEFAULT_PROFILE, build_pack
+from sagerag.indexing.build import DEFAULT_PROFILE, BuildSettings, BuildTools, Profile, build_pack
 from sagerag.indexing.corpus import CORPORA_FOLDER, fetch_corpus, load_manifest
 from sagerag.inference.embedding import (
     DEFAULT_MODEL,
@@ -256,21 +256,17 @@ def _cmd_build(args) -> int:
             codes.append(1)
             continue
         with display.working(name) as status:
-            codes.append(
-                build_pack(
-                    pack_name=name,
-                    source_dir=entry.dir,
-                    # Always the new layout: a build never writes over a pack an older version made.
-                    pack_path=Path(PACKS_FOLDER) / name / PACK_DB,
-                    emit=display.BuildProgress(em.emit, name, status),
-                    embedder=embedder,
-                    profile=entry.profile or DEFAULT_PROFILE,
-                    label=entry.label,
-                    captions=entry.captions,
-                    structure=Structure(entry.structure or Structure.DOCLING),
-                    leave_out=entry.left_out,
-                )
+            settings = BuildSettings(
+                profile=Profile(entry.profile or DEFAULT_PROFILE),
+                structure=Structure(entry.structure or Structure.DOCLING),
+                captions=entry.captions,
+                label=entry.label,
+                leave_out=frozenset(entry.left_out),
             )
+            # Always the new layout: a build never writes over a pack an older version made.
+            pack_path = Path(PACKS_FOLDER) / name / PACK_DB
+            progress = display.BuildProgress(em.emit, name, status)
+            codes.append(build_pack(name, Path(entry.dir), pack_path, settings, BuildTools(embedder), progress))
         gone = _not_in_folder(Path(PACKS_FOLDER) / name, Path(entry.dir))
         if gone:
             display.say(

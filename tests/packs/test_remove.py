@@ -8,7 +8,7 @@ import random
 
 from sagerag import cli
 from sagerag.cli import commands, repl
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, Profile, build_pack
 from sagerag.inference.embedding import Embedder
 from sagerag.packs.schema import connect
 from sagerag.signals import new_emitter
@@ -58,10 +58,8 @@ def _build_two_doc(tmp):
     (src / "a.md").write_text("# A\n\nalpha text about replication of data.\n", encoding="utf-8")
     (src / "b.md").write_text("# B\n\nbeta text about indexing of keywords.\n", encoding="utf-8")
     pack_db = tmp / "packs" / "demo" / "pack.db"
-    code = build_pack(
-        pack_name="demo", source_dir=src, pack_path=pack_db,
-        emit=new_emitter().emit, embedder=StubEmbedder(), profile="prose",
-    )
+    settings = BuildSettings(profile=Profile.PROSE)
+    code = build_pack("demo", src, pack_db, settings, BuildTools(StubEmbedder()), new_emitter().emit)
     assert code in (0, 2)
     return src, pack_db
 

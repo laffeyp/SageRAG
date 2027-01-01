@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
 from sagerag.inference.embedding import (
     OllamaEmbedder,
     SentenceTransformerEmbedder,
@@ -96,10 +96,7 @@ def test_build_pack_through_real_ollama(tmp_path):
     emb = OllamaEmbedder(INSTALLED_MODEL, base_url=OLLAMA_URL)
     em = new_emitter()
     pack_path = tmp_path / "demo" / "pack.db"
-    code = build_pack(
-        pack_name="demo", source_dir=FIXTURES,
-        pack_path=pack_path, emit=em.emit, embedder=emb,
-    )
+    code = build_pack("demo", FIXTURES, pack_path, BuildSettings(), BuildTools(emb), em.emit)
     assert code == 2  # blob.bin skipped
     assert_signal(em, "EMBED_BATCH_REQUESTED", model=INSTALLED_MODEL)
     returned = assert_signal(em, "EMBED_BATCH_RETURNED").payload

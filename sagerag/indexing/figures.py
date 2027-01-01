@@ -6,7 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from sagerag.document import ExtractResult, Figure, Passage, PassageKind
-from sagerag.signals import Tag
+from sagerag.inference.captioning import Captioner
+from sagerag.signals import Emit, Tag
 
 ANY_PNG = "*.png"
 
@@ -14,8 +15,8 @@ CAPTIONS_OFF = "captions_off"
 NO_IMAGE = "no_image"
 
 
-def _handle_figures(
-    result: ExtractResult, rel_path: str, figures_dir: Path, n: int, captioner, emit
+def handle_figures(
+    result: ExtractResult, rel_path: str, figures_dir: Path, n: int, captioner: Captioner | None, emit: Emit
 ) -> tuple[int, list[Figure], list[Passage]]:
     """Store, caption and signal every figure of one source. Returns the last figure number
     used, the figures as stored, and a passage for each caption a vision model wrote."""
@@ -34,7 +35,7 @@ def _handle_figures(
             caption = captioner(figure.image_png, figure.caption)
             if not isinstance(caption, str) or not caption.strip():
                 raise ValueError("empty caption")
-        except Exception as exc:  # captioner is injected; any failure keeps the figure
+        except Exception as exc:  # noqa: BLE001 - captioner is injected; any failure keeps the figure
             emit(
                 Tag.FIGURE_UNCAPTIONED,
                 rel_path=rel_path,
@@ -57,7 +58,7 @@ def _handle_figures(
     return n, stored, captions
 
 
-def _max_figure_number(figures_dir: Path) -> int:
+def max_figure_number(figures_dir: Path) -> int:
     """Highest N among figures/<N>.png, so new figures never overwrite a kept one."""
     if not figures_dir.is_dir():
         return 0

@@ -1,5 +1,5 @@
 """Small packs whose vectors are fixed by a word in the text, so ranks can be worked out by hand."""
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
 from sagerag.inference.embedding import Embedder
 from sagerag.signals import new_emitter
 
@@ -34,10 +34,8 @@ def write_files(dirpath, files):
 def build_small_pack(tmp, name, files, embedder):
     src = write_files(tmp / f"src-{name}", files)
     pack_dir = tmp / "packs" / name
-    code = build_pack(
-        pack_name=name, source_dir=src, pack_path=pack_dir / "pack.db",
-        emit=new_emitter().emit, embedder=embedder, workers=1,  # in file order, so the ids below hold
-    )
+    settings = BuildSettings(workers=1)  # in file order, so the ids below hold
+    code = build_pack(name, src, pack_dir / "pack.db", settings, BuildTools(embedder), new_emitter().emit)
     assert code == 0
     return pack_dir
 

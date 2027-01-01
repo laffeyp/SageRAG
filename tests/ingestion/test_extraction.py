@@ -12,7 +12,7 @@ import pytest
 
 from sagerag.document import ExtractResult
 from sagerag.exceptions import NoExtractorError
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
 from sagerag.inference.captioning import StubCaptioner
 from sagerag.ingestion.docling import DoclingExtractor
 from sagerag.ingestion.reader import default_extractor
@@ -93,11 +93,9 @@ def test_kleppmann_pdf_ingests_through_docling(tmp_path):
     shutil.copy(PDFS[0], src / "ddia.pdf")
     pack_path = tmp_path / "packs" / "ddia" / "pack.db"
     em = new_emitter()
-    code = build_pack(
-        pack_name="ddia", source_dir=src, pack_path=pack_path,
-        emit=em.emit, embedder=OllamaEmbedder(MODEL), extractor=DoclingExtractor(),
-        captioner=StubCaptioner(),  # real VLM captioning is test_captioning.py's job
-    )
+    # StubCaptioner: real VLM captioning is test_captioning.py's job.
+    tools = BuildTools(OllamaEmbedder(MODEL), DoclingExtractor(), StubCaptioner())
+    code = build_pack("ddia", src, pack_path, BuildSettings(), tools, em.emit)
     for s in em.snapshot():
         print(s.tag, {k: v for k, v in s.payload.items() if k != "content_hash"})
     assert code == 0

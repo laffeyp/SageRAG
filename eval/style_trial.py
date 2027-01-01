@@ -17,6 +17,11 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+from sagerag.indexing.build import BuildSettings, BuildTools, Profile, build_pack
+from sagerag.inference.embedding import default_embedder
+from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
+from sagerag.signals import new_emitter
+
 MODELS = [
     ("small", "llama3.2:1b"),
     ("medium", "qwen2.5:7b-instruct"),
@@ -65,11 +70,6 @@ def generate(model: str, prompt: str, num_predict: int = 160) -> str:
 
 
 def main() -> int:
-    from sagerag.indexing.build import build_pack
-    from sagerag.inference.embedding import default_embedder
-    from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
-    from sagerag.signals import new_emitter
-
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         src = tmp / "voice"
@@ -77,10 +77,8 @@ def main() -> int:
         for name, text in EXEMPLARS.items():
             (src / name).write_text(text, encoding="utf-8")
         pack = tmp / "packs" / "demo-voice" / "pack.db"
-        code = build_pack(
-            pack_name="demo-voice", source_dir=src, pack_path=pack,
-            emit=new_emitter().emit, embedder=default_embedder(), profile="prose",
-        )
+        settings, tools = BuildSettings(profile=Profile.PROSE), BuildTools(default_embedder())
+        code = build_pack("demo-voice", src, pack, settings, tools, new_emitter().emit)
         if code != 0:
             print(f"build failed (exit {code})", file=sys.stderr)
             return 1

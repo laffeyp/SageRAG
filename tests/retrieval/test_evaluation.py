@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
 from sagerag.inference.embedding import Embedder
 from sagerag.retrieval.evaluation import score
 from sagerag.retrieval.search import SearchModels
@@ -37,8 +37,7 @@ def _build(tmp: Path) -> Path:
     (src / "alpha.md").write_text("# A\n\nalpha storage text here.\n", encoding="utf-8")
     (src / "beta.md").write_text("# B\n\nbeta indexing text here.\n", encoding="utf-8")
     pack_db = tmp / "packs" / "p" / "pack.db"
-    build_pack(pack_name="p", source_dir=src, pack_path=pack_db,
-               emit=new_emitter().emit, embedder=StubEmbedder(), workers=1)
+    build_pack("p", src, pack_db, BuildSettings(workers=1), BuildTools(StubEmbedder()), new_emitter().emit)
     return pack_db
 
 

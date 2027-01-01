@@ -6,7 +6,7 @@ compression floor prunes the returned chunk to its query-relevant sentences.
 import hashlib
 import random
 
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, Profile, build_pack
 from sagerag.inference.embedding import Embedder
 from sagerag.inference.pruning import prune_text, split_sentences
 from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
@@ -85,8 +85,8 @@ def _build_pack(tmp_path):
         encoding="utf-8",
     )
     pack = tmp_path / "packs" / "kn" / "pack.db"
-    build_pack(pack_name="kn", source_dir=src, pack_path=pack,
-               emit=new_emitter().emit, embedder=StubEmbedder(), profile="prose")
+    settings = BuildSettings(profile=Profile.PROSE)
+    build_pack("kn", src, pack, settings, BuildTools(StubEmbedder()), new_emitter().emit)
     return pack.parent
 
 

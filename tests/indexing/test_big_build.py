@@ -14,16 +14,17 @@ from pathlib import Path
 import pytest
 
 import sagerag.indexing.workers as workers
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, Profile, build_pack
 from sagerag.inference.embedding import Embedder
 from sagerag.packs.schema import connect
 from sagerag.signals import assert_signal, new_emitter
+from sagerag.vendor.sdd import SignalEmitter
 
 
 class CountingEmbedder(Embedder):
     model = adapter = "stub"
 
-    def __init__(self, stop_at=None):
+    def __init__(self, stop_at: str | None = None) -> None:
         self.stop_at, self.texts = stop_at, []
 
     def __call__(self, texts):
@@ -42,10 +43,15 @@ def place(tmp_path):
     return src, tmp_path / "packs" / "p" / "pack.db"
 
 
-def run(place, embedder, **kw):
+ONE_WORKER = BuildSettings(workers=1)
+PROSE = BuildSettings(profile=Profile.PROSE, workers=1)
+
+
+def run(
+    place: tuple[Path, Path], embedder: Embedder, settings: BuildSettings = ONE_WORKER
+) -> tuple[int, SignalEmitter]:
     em = new_emitter()
-    return build_pack(pack_name="p", source_dir=place[0], pack_path=place[1], emit=em.emit,
-                      embedder=embedder, **{"workers": 1, **kw}), em
+    return build_pack("p", place[0], place[1], settings, BuildTools(embedder), em.emit), em
 
 
 def found(db, word):
@@ -83,20 +89,20 @@ def test_a_stopped_build_goes_on_from_the_documents_it_saved(place):
 def test_an_unfinished_pack_built_with_other_settings_is_started_again(place):
     run(place, CountingEmbedder(stop_at="gamma"))
     embedder = CountingEmbedder()
-    code, _ = run(place, embedder, profile="prose")
+    code, _ = run(place, embedder, PROSE)
     assert code == 0 and len(embedder.texts) == 3
 
 
 def test_the_old_pack_is_whole_until_the_new_one_is(place):
     run(place, CountingEmbedder())
-    code, _ = run(place, CountingEmbedder(stop_at="gamma"), profile="prose")
+    code, _ = run(place, CountingEmbedder(stop_at="gamma"), PROSE)
     assert code == 1 and found(place[1], "gammaword") == ["gamma.md"]
     assert json.loads(place[1].with_name("pack.json").read_text())["chunking"]["profile"] == "technical"
 
 
 def test_a_rebuilt_pack_leaves_the_one_before_it(place):
     run(place, CountingEmbedder())
-    run(place, CountingEmbedder(), profile="prose")
+    run(place, CountingEmbedder(), PROSE)
     before = place[1].with_name("pack.previous.db")
     assert found(before, "gammaword") == ["gamma.md"]
     assert json.loads(before.with_suffix(".json").read_text())["chunking"]["profile"] == "technical"
@@ -105,7 +111,7 @@ def test_a_rebuilt_pack_leaves_the_one_before_it(place):
 def test_the_keyword_index_follows_a_changed_and_a_removed_document(place):
     run(place, CountingEmbedder())
     (place[0] / "beta.md").write_text("# beta\n\nnow about deltaword.\n", encoding="utf-8")
-    code, _ = run(place, CountingEmbedder(), leave_out=("alpha.md",))
+    code, _ = run(place, CountingEmbedder(), BuildSettings(workers=1, leave_out=frozenset({"alpha.md"})))
     assert code == 0
     assert [found(place[1], w) for w in ("alphaword", "betaword", "deltaword")] == [[], [], ["beta.md"]]
     check_index(place[1])
@@ -133,7 +139,7 @@ def _dying_worker(*_):
 
 def test_a_document_that_kills_its_worker_is_skipped_and_the_rest_are_built(place, monkeypatch):
     monkeypatch.setattr(workers, "_worker_init", _dying_worker)
-    code, em = run(place, CountingEmbedder(), workers=3)
+    code, em = run(place, CountingEmbedder(), BuildSettings(workers=3))
     assert code == 2
     assert_signal(em, "SOURCE_SKIPPED", rel_path="beta.md", reason="extractor_error")
     assert_signal(em, "BUILD_COMPLETE", sources_built=2, sources_skipped=1, chunk_count=2)
@@ -143,7 +149,7 @@ def test_workers_are_bounded_by_memory(monkeypatch):
     monkeypatch.setattr(workers.os, "cpu_count", lambda: 18)
     for gigabytes, count in ((8, 1), (16, 1), (64, 2), (128, 5), (512, 18)):
         monkeypatch.setattr(workers.os, "sysconf", lambda key, g=gigabytes: 4096 if key == "SC_PAGE_SIZE" else g * 2**18)
-        assert workers._worker_count() == count
+        assert workers.worker_count() == count
 
 
 def test_workers_leave_when_the_build_is_killed(tmp_path):

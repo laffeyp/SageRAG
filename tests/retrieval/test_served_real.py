@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from sagerag.indexing.build import BuildSettings, BuildTools, Profile, build_pack
 from sagerag.packs.registry import pack_dir
 
 pytest.importorskip("sentence_transformers")
@@ -142,7 +143,6 @@ def test_reranker_does_real_work(backends):
 def test_prose_pack_serves_a_voice_through_the_user_template(backends, tmp_path):
     # Writing in an author's voice is a template, not a kind of pack: the user's
     # words and the author's passages arrive in one block, ranked by the query.
-    from sagerag.indexing.build import build_pack
     from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
     from sagerag.signals import new_emitter
 
@@ -160,10 +160,8 @@ def test_prose_pack_serves_a_voice_through_the_user_template(backends, tmp_path)
         encoding="utf-8",
     )
     pack = tmp_path / "packs" / "voice" / "pack.db"
-    assert build_pack(
-        pack_name="voice", source_dir=src, pack_path=pack,
-        emit=new_emitter().emit, embedder=emb, profile="prose",
-    ) == 0
+    settings = BuildSettings(profile=Profile.PROSE)
+    assert build_pack("voice", src, pack, settings, BuildTools(emb), new_emitter().emit) == 0
 
     def ask(q):
         settings = SearchSettings(template="Write in this voice; do not copy it.\n\n{{passages}}\n")
@@ -215,7 +213,6 @@ def test_real_build_trace_is_whole(backends, tmp_path):
     # on a real Qwen3 build, not a stub.
     import json
 
-    from sagerag.indexing.build import build_pack
     from sagerag.signals import new_emitter
 
     emb, _ = backends
@@ -224,11 +221,8 @@ def test_real_build_trace_is_whole(backends, tmp_path):
     (src / "note.md").write_text("# Topic\n\nThe steady state pattern avoids manual cleanup.\n", encoding="utf-8")
     sink = tmp_path / "trace.jsonl"
     em = new_emitter()
-    code = build_pack(
-        pack_name="t", source_dir=src,
-        pack_path=tmp_path / "packs" / "t" / "pack.db",
-        emit=em.emit, embedder=emb, profile="prose",
-    )
+    pack_path = tmp_path / "packs" / "t" / "pack.db"
+    code = build_pack("t", src, pack_path, BuildSettings(profile=Profile.PROSE), BuildTools(emb), em.emit)
     from sagerag.signals import dump_jsonl
     dump_jsonl(em, sink)
     tags = [json.loads(line)["tag"] for line in sink.read_text().splitlines()]

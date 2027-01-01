@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from sagerag.document import DecorativeFigure, ExtractResult, Figure
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
 from sagerag.inference import captioning
 from sagerag.inference.captioning import (
     OllamaVLMCaptioner,
@@ -161,10 +161,8 @@ def _build(tmp_path, extractor, captioner):
     (src / "book.pdf").write_bytes(b"x")
     pack_path = tmp_path / "packs" / "p" / "pack.db"
     em = new_emitter()
-    code = build_pack(
-        pack_name="p", source_dir=src, pack_path=pack_path,
-        emit=em.emit, embedder=StubEmbedder(), extractor=extractor, captioner=captioner,
-    )
+    tools = BuildTools(StubEmbedder(), extractor, captioner)
+    code = build_pack("p", src, pack_path, BuildSettings(), tools, em.emit)
     return em, code, pack_path
 
 
@@ -358,10 +356,8 @@ def test_kleppmann_figures_captioned_by_real_vlm(tmp_path):
     shutil.copy(PDFS[0], src / "ddia.pdf")
     pack_path = tmp_path / "packs" / "ddia" / "pack.db"
     em = new_emitter()
-    code = build_pack(
-        pack_name="ddia", source_dir=src, pack_path=pack_path, emit=em.emit,
-        embedder=OllamaEmbedder(EMBED_MODEL), extractor=DoclingExtractor(), captioner=OllamaVLMCaptioner(VLM),
-    )
+    tools = BuildTools(OllamaEmbedder(EMBED_MODEL), DoclingExtractor(), OllamaVLMCaptioner(VLM))
+    code = build_pack("ddia", src, pack_path, BuildSettings(), tools, em.emit)
     sigs = em.snapshot()
     for s in sigs:
         if s.tag.startswith(("FIGURE", "SOURCE_E", "SOURCE_CH", "BUILD_C")):

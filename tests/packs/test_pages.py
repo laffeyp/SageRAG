@@ -6,9 +6,10 @@ import pytest
 
 from sagerag import cli
 from sagerag.cli import commands, repl
-from sagerag.document import ExtractResult, Passage
+from sagerag.document import Engine, ExtractResult, Passage, Structure
 from sagerag.exceptions import PageError
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
+from sagerag.inference.captioning import StubCaptioner
 from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.text import split_parts
 from sagerag.packs.schema import connect
@@ -30,7 +31,7 @@ class Stub(Embedder):
 
 class Book:
     """Three pages: a contents table, a pattern, and its subheading; then an index."""
-    engine = "docling"
+    engine = Engine.DOCLING
     TOC = "| Lazy Load . . . . . 2 |\n|---|\n| Unit of Work . . . . . 9 | Mapper . . . . . 12 |"
     PAGES = [(1, TOC), (2, "## Lazy Load\n\nAn object that knows how to get the rest."),
              (3, "## How It Works\n\nLeave a marker in its place."), (4, "## Index\n\nmarker, 3")]
@@ -52,8 +53,7 @@ def pack(tmp_path):
     (src / "Big_Book.pdf").write_bytes(b"x")
     d = tmp_path / "packs" / "p"
     em, stub = new_emitter(), Stub()
-    assert build_pack(pack_name="p", source_dir=src, pack_path=d / "pack.db", emit=em.emit,
-                      embedder=stub, extractor=Book()) == 0
+    assert build_pack("p", src, d / "pack.db", BuildSettings(), BuildTools(stub, Book()), em.emit) == 0
     return {"dir": d, "em": em, "stub": stub, "src": src}
 
 
@@ -88,8 +88,8 @@ def test_the_reranker_reads_the_title(pack, tmp_path):
 
 def test_asking_for_captions_rebuilds_the_pack(pack):
     em = new_emitter()
-    build_pack(pack_name="p", source_dir=pack["src"], pack_path=pack["dir"] / "pack.db", emit=em.emit,
-               embedder=Stub(), extractor=Book(), captioner=lambda *a: "x")
+    tools = BuildTools(Stub(), Book(), captioner=StubCaptioner())
+    build_pack("p", pack["src"], pack["dir"] / "pack.db", BuildSettings(), tools, em.emit)
     assert_signal(em, "SOURCE_CHUNKED", rel_path="Big_Book.pdf")
     assert json.loads((pack["dir"] / "pack.json").read_text())["captions"] is True
 
@@ -177,7 +177,7 @@ class DoclingBook(Book):
 
 def test_doclings_passages_are_indexed_as_it_cut_them(pack, tmp_path):
     d, em, stub = tmp_path / "packs" / "d", new_emitter(), Stub()
-    build_pack(pack_name="d", source_dir=pack["src"], pack_path=d / "pack.db", emit=em.emit, embedder=stub, extractor=DoclingBook())
+    build_pack("d", pack["src"], d / "pack.db", BuildSettings(), BuildTools(stub, DoclingBook()), em.emit)
     assert_signal(em, "SOURCE_CHUNKED", chunk_count=2, dropped_count=2)
     assert "Big Book > Patterns > Lazy Load > How It Works\nx = load()" in stub.seen
     conn = connect(d / "pack.db")
@@ -191,8 +191,8 @@ def test_changing_the_structure_rebuilds_the_pack(pack):
     assert json.loads((pack["dir"] / "pack.json").read_text())["structure"] == "docling"
     for structure, tag in (("docling", "SOURCE_UNCHANGED"), ("own", "SOURCE_CHUNKED")):
         em = new_emitter()
-        build_pack(pack_name="p", source_dir=pack["src"], pack_path=pack["dir"] / "pack.db", emit=em.emit,
-                   embedder=Stub(), extractor=Book(), structure=structure)
+        settings, tools = BuildSettings(structure=Structure(structure)), BuildTools(Stub(), Book())
+        build_pack("p", pack["src"], pack["dir"] / "pack.db", settings, tools, em.emit)
         assert_signal(em, tag, rel_path="Big_Book.pdf")
 
 

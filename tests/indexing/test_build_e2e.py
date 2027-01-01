@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
 from sagerag.inference.embedding import Embedder
 from sagerag.packs.schema import connect
 from sagerag.signals import (
@@ -56,13 +56,7 @@ def run(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("build")
     pack_path = tmp / "packs" / "demo" / "pack.db"
     em = new_emitter()
-    code = build_pack(
-        pack_name="demo",
-        source_dir=FIXTURES,
-        pack_path=pack_path,
-        emit=em.emit,
-        embedder=stub,
-    )
+    code = build_pack("demo", FIXTURES, pack_path, BuildSettings(), BuildTools(stub), em.emit)
     trace_path = tmp / "trace.jsonl"
     dump_jsonl(em, trace_path)
     return {"em": em, "code": code, "pack_path": pack_path, "trace_path": trace_path}
@@ -188,8 +182,7 @@ def test_embed_failure_exits_1(tmp_path):
     em = new_emitter()
 
     code = build_pack(
-        pack_name="demo", source_dir=FIXTURES,
-        pack_path=tmp_path / "demo" / "pack.db", emit=em.emit, embedder=BoomEmbedder(),
+        "demo", FIXTURES, tmp_path / "demo" / "pack.db", BuildSettings(), BuildTools(BoomEmbedder()), em.emit
     )
     assert code == 1
     assert_signal(em, "EMBED_FAILED", model="boom")
@@ -200,8 +193,7 @@ def test_embed_failure_exits_1(tmp_path):
 def test_missing_source_dir_exits_1(tmp_path):
     em = new_emitter()
     code = build_pack(
-        pack_name="demo", source_dir=tmp_path / "nope",
-        pack_path=tmp_path / "demo" / "pack.db", emit=em.emit, embedder=stub,
+        "demo", tmp_path / "nope", tmp_path / "demo" / "pack.db", BuildSettings(), BuildTools(stub), em.emit
     )
     assert code == 1
     assert_signal(em, "BUILD_COMPLETE", exit_code=1)

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from sagerag.indexing.build import build_pack
+from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
 from sagerag.inference.embedding import Embedder
 from sagerag.packs.schema import connect
 from sagerag.signals import assert_no_signal, assert_signal, new_emitter
@@ -32,10 +32,8 @@ def _write(src: Path, files: dict) -> None:
 
 def _build(src: Path, pack_db: Path, leave_out=()):
     em = new_emitter()
-    code = build_pack(
-        pack_name="p", source_dir=src, pack_path=pack_db,
-        emit=em.emit, embedder=StubEmbedder(), workers=1, leave_out=leave_out,
-    )
+    settings = BuildSettings(workers=1, leave_out=frozenset(leave_out))
+    code = build_pack("p", src, pack_db, settings, BuildTools(StubEmbedder()), em.emit)
     return em, code
 
 
@@ -166,8 +164,7 @@ def test_incremental_with_real_qwen3_embedder(tmp_path):
 
     def build():
         em = new_emitter()
-        code = build_pack(pack_name="r", source_dir=src,
-                          pack_path=pack_db, emit=em.emit, embedder=emb, workers=1)
+        code = build_pack("r", src, pack_db, BuildSettings(workers=1), BuildTools(emb), em.emit)
         assert code == 0
         return em
 
