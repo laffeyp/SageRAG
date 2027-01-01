@@ -7,6 +7,7 @@ it carries the `through_real` marker and is excluded from the fast run.
 import hashlib
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -41,6 +42,15 @@ def test_project_manifest_matches_disk():
             assert corpus.sha256_file(f) == doc["sha256"], f"sha256 drift: {pack_name}/{doc['path']}"
             checked += 1
     assert checked == 18  # 5 packs, 18 documents (sprint 016)
+
+
+def test_the_manifest_links_only_to_books_that_are_free_to_share():
+    manifest = corpus.load_manifest(ROOT / "corpus.json")
+    sources = [doc["source"] for pack in manifest["packs"].values() for doc in pack["documents"]]
+    for url in (urlsplit(s["url"]) for s in sources if s["kind"] == "url"):
+        gutenberg = url.netloc == "www.gutenberg.org"
+        pro_git = url.netloc == "github.com" and url.path.startswith("/progit/")
+        assert gutenberg or pro_git, url.geturl()
 
 
 def test_present_file_is_skipped_not_downloaded(tmp_path, monkeypatch):

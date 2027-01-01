@@ -39,7 +39,7 @@ Read the whole of each file named here, unless a line says otherwise.
 | Package | `sagerag/` |
 | Pack registry | `registry.json` (git-ignored, per directory) |
 | Built packs | `packs/<name>/` (git-ignored; a pack built before 2026-12-27 stays in `packs/<name>.knowledge/` and is used from there): `pack.db`, `pack.json` |
-| Source documents | `corpora/<name>/` (git-ignored; restored by `sagerag fetch`) |
+| Source documents | `corpora/<name>/` (git-ignored; `sagerag fetch` restores the free documents and checks the rest) |
 | Corpus manifest | `corpus.json` |
 | Last retrieve trace | `last_trace.json` (git-ignored) |
 | Eval numbers | `eval/metrics.json`, `eval/acceptance.json` |
@@ -80,7 +80,7 @@ From the repository root, in the virtual environment. No outside service is cont
 | 1 | `python -m venv .venv` | 0 | Homebrew Python 3.11+. |
 | 2 | `.venv/bin/pip install .` | 0 | Installs the `sagerag` console script and the pinned deps (`mcp<2`, `sentence-transformers`, `docling`, `pypdfium2`, `sqlite-vec`, `tiktoken`). Pulls torch. |
 | 3 | `.venv/bin/sagerag --help` | 0 | Prints `usage: sagerag [-h] {check,add,remove,build,packs,fetch,inspect,query,open,repl,serve}`. |
-| 4 | `.venv/bin/sagerag fetch` | 0 | Restores `corpora/` from `corpus.json` and verifies each sha256. |
+| 4 | `.venv/bin/sagerag fetch` | 0 | Restores the free documents of `corpus.json` into `corpora/`, checks the rest, which are supplied by hand, and verifies each sha256. |
 | 5 | `.venv/bin/sagerag add corpora/<name> --name <name> --profile <prose\|technical\|code>` | 0 | Registers the pack in `registry.json`. |
 | 6 | `.venv/bin/sagerag build <name>` | 0 | Builds `packs/<name>/`; exit 2 only if the pack ends empty. |
 | 7 | `.venv/bin/sagerag packs` | 0 | Lists built packs with chunk counts and build times. |
