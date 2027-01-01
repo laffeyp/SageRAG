@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 068
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -98,6 +98,16 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 The signatures are those of the skeleton and every check above passes.
+
+---
+
+## outcome (closed 2026-12-31)
+
+Both folders pass ruff's form rules and mypy strict. `title_paths` is a loop of ten lines over a class that holds the open titles. `_Dispatcher` is gone: `default_extractor(path, docling)` chooses the reader of a file, so its signature changed. The builder compared old and new on made-up documents and on 3,000 random inputs.
+
+One line of a test was dropped with the object it tested: that the dispatcher has an `engine` before it is called.
+
+Rubber Duck Pass: no signal changed.
 
 ---
 
