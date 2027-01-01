@@ -122,18 +122,21 @@ def test_a_rebuild_keeps_the_previous_packs_pictures_and_the_next_clears_them(pl
     assert set(held(previous)) == second and on_disk(place) == second | third and not first & on_disk(place)
 
 
-def test_an_unfinished_rebuild_keeps_its_pictures_through_a_removal(place):
+def test_an_unfinished_rebuild_keeps_its_pictures(place):
     assert build(place) == 0
     assert build(place, PROSE, stop_at="gamma") == 1
     unfinished = set(held(place[1].with_name("pack.building.db")))
     assert unfinished and remove_source(place[1], "gamma.md", new_emitter().emit) == 0
+    delete_stray_pictures(place[1].parent)
     assert on_disk(place) == unfinished | set(held(place[1]))
 
 
-def test_remove_clears_the_pictures_of_its_document_and_no_other(place):
+def test_a_removed_documents_pictures_go_with_the_next_build_and_no_others(place):
     assert build(place) == 0
     before = held(place[1])
     assert remove_source(place[1], "alpha.md", new_emitter().emit) == 0
+    assert on_disk(place) == set(before)  # a build may be under way, so a removal deletes none
+    assert build(place, BuildSettings(workers=1, leave_out=frozenset({"alpha.md"}))) == 0
     assert on_disk(place) == {name for name, doc in before.items() if doc != "alpha.md"} and len(on_disk(place)) == 3
 
 

@@ -409,10 +409,11 @@ def delete_stray_pictures(pack_dir: Path) -> None:
 
 def remove_source(pack_path: Path | str, rel_path: str, emit: Emit) -> int:
     """Drop one document from a built pack: delete its chunk, vector, figure, and
-    source rows, rebuild the keyword index from what remains, update the
-    pack.json counts, and delete the stray pictures. Emits SOURCE_REMOVED.
-    Returns 0 on success, 1 if the pack is not built or the document is not in
-    it. The other documents' rows are untouched.
+    source rows, rebuild the keyword index from what remains, and update the
+    pack.json counts. Emits SOURCE_REMOVED. Returns 0 on success, 1 if the pack
+    is not built or the document is not in it. The other documents' rows are
+    untouched. Its pictures stay until the next build finishes: one may be under
+    way, with pictures written that no database points to yet.
     """
     pack_path = Path(pack_path)
     if not pack_path.is_file():
@@ -429,5 +430,4 @@ def remove_source(pack_path: Path | str, rel_path: str, emit: Emit) -> int:
         raw = json.loads(raw_path.read_text(encoding=ENCODING))
         raw.update(source_count=counts.sources, chunk_count=counts.passages)
         raw_path.write_text(json.dumps(raw, indent=2) + "\n", encoding=ENCODING)
-    delete_stray_pictures(pack_path.parent)
     return 0

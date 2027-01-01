@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 071
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -93,6 +93,18 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 The six tests pass and every check above passes.
+
+---
+
+## outcome (closed 2027-01-01)
+
+A finished build deletes the numbered pictures in its pack's `figures/` that none of the pack's databases points to. When a database cannot be read, or there is no `pack.db`, or `figures/` is a link, every file stays.
+
+**The card was wrong in one place.** It had `sagerag remove` clear the pictures as well. A build writes a document's pictures before it saves the rows that point to them, so a removal at that moment would have deleted them. The builder saw it and said so. A removal now deletes no picture; the next finished build does.
+
+Two builds of one pack at the same time were never safe, and are not now.
+
+Rubber Duck Pass: no signal says that pictures were deleted. The vocabulary has no tag for it, and the files are the pack's own.
 
 ---
 
