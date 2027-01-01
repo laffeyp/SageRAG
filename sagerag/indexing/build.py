@@ -39,9 +39,23 @@ from sagerag.inference.captioning import Captioner, default_captioner
 from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.chunking import CL100K
 from sagerag.ingestion.passages import Divided, divide
-from sagerag.packs.registry import FIGURES_FOLDER, PACK_JSON, UNFINISHED_DB, PackInfo
+from sagerag.packs.registry import (
+    FIGURES_FOLDER,
+    PACK_JSON,
+    PREVIOUS_DB,
+    PREVIOUS_JSON,
+    UNFINISHED_DB,
+    PackInfo,
+)
 from sagerag.packs.schema import SCHEMA_VERSION, MetaKey
-from sagerag.packs.store import IndexedSource, PackCounts, PackStore, StoredSource, book_title
+from sagerag.packs.store import (
+    IndexedSource,
+    PackCounts,
+    PackStore,
+    StoredSource,
+    book_title,
+    delete_stray_pictures,
+)
 from sagerag.signals import VOCAB_VERSION, Emit, Tag
 
 LABEL = "label"
@@ -157,6 +171,7 @@ class _Build:
         counts = self._finish(self._store)
         self._put_in_place()
         self._write_pack_json(counts)
+        delete_stray_pictures(self._pack_path.parent)  # last, and only once the build has succeeded
         return self._complete(2 if self._skipped else 0, counts.passages)
 
     def close(self) -> None:
@@ -431,9 +446,9 @@ class _Build:
         if self._in_place:
             self._unfinished.unlink(missing_ok=True)  # left by a stopped build with settings since given up
             return
-        for made in (self._pack_path, self._pack_json):
+        for made, kept_as in ((self._pack_path, PREVIOUS_DB), (self._pack_json, PREVIOUS_JSON)):
             if made.exists():
-                os.replace(made, made.with_name(f"pack.previous{made.suffix}"))
+                os.replace(made, made.with_name(kept_as))
         os.replace(self._work_path, self._pack_path)
 
     def _write_pack_json(self, counts: PackCounts) -> None:

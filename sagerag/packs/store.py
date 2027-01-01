@@ -11,6 +11,7 @@ import json
 import re
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -20,7 +21,7 @@ import sqlite_vec
 
 from sagerag.document import ENCODING, Figure, Passage, PassageKind
 from sagerag.exceptions import PageError, PageRefusal
-from sagerag.packs.registry import PACK_DB, PACK_JSON, PackInfo
+from sagerag.packs.registry import FIGURES_FOLDER, PACK_DB, PACK_JSON, PREVIOUS_DB, UNFINISHED_DB, PackInfo
 from sagerag.packs.schema import MetaKey, connect, create_schema
 from sagerag.signals import Emit, Tag
 
@@ -29,6 +30,7 @@ NOT_LETTERS = "[\\W_]+"
 NO_COLUMN = "NULL"
 TITLE_COLUMN = "title"
 PART_COLUMN = "part"
+NUMBERED_PICTURE = re.compile(r"[0-9]+\.png")  # the name a build gives a picture
 
 IMAGE_MARK = "<!-- image -->"  # what Docling writes where a picture was
 PAGE_LIMIT = 5  # pages a client may open for each question: about 2,600 tokens, less than one full search
@@ -174,6 +176,10 @@ class PackStore:
             self._conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0],
             self._conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0],
         )
+
+    def image_paths(self) -> list[str]:
+        """The `image_path` of every figure the pack holds."""
+        return [row[0] for row in self._conn.execute("SELECT image_path FROM figures")]
 
     def documents(self) -> list[Document]:
         last = "(SELECT MAX(number) FROM pages p WHERE p.source_id = s.id)" if self._has_pages() else NO_PAGES_COLUMN
@@ -378,12 +384,35 @@ def open_page(pack_dir: Path | str, document: str, number: int) -> Page:
     return Page(name, doc.rel_path, doc.unit, number, doc.last, text or f"(no text on this {doc.unit})")
 
 
+def delete_stray_pictures(pack_dir: Path) -> None:
+    """Delete the numbered pictures in the pack's `figures/` that none of its databases points to.
+    Every file stays when there is no `pack.db`, when a database that is there cannot be read,
+    or when `figures/` is a link to another folder."""
+    figures = pack_dir / FIGURES_FOLDER
+    if figures.is_symlink() or not figures.is_dir() or not (pack_dir / PACK_DB).is_file():
+        return
+    kept: set[str] = set()
+    try:
+        for database in (pack_dir / name for name in (PACK_DB, PREVIOUS_DB, UNFINISHED_DB)):
+            if database.exists():
+                with PackStore.open(database) as store:
+                    kept.update(Path(image_path).name for image_path in store.image_paths())
+    except Exception:  # noqa: BLE001 - a database that cannot be read, in any way, keeps every file
+        return
+    for picture in figures.iterdir():
+        if not NUMBERED_PICTURE.fullmatch(picture.name) or picture.name in kept:
+            continue
+        if picture.is_file() and not picture.is_symlink():
+            with suppress(OSError):  # a file that will not go stays; the work before it is done
+                picture.unlink()
+
+
 def remove_source(pack_path: Path | str, rel_path: str, emit: Emit) -> int:
     """Drop one document from a built pack: delete its chunk, vector, figure, and
-    source rows, rebuild the keyword index from what remains, and update the
-    pack.json counts. Emits SOURCE_REMOVED. Returns 0 on success, 1 if the pack
-    is not built or the document is not in it. The other documents' rows are
-    untouched.
+    source rows, rebuild the keyword index from what remains, update the
+    pack.json counts, and delete the stray pictures. Emits SOURCE_REMOVED.
+    Returns 0 on success, 1 if the pack is not built or the document is not in
+    it. The other documents' rows are untouched.
     """
     pack_path = Path(pack_path)
     if not pack_path.is_file():
@@ -400,4 +429,5 @@ def remove_source(pack_path: Path | str, rel_path: str, emit: Emit) -> int:
         raw = json.loads(raw_path.read_text(encoding=ENCODING))
         raw.update(source_count=counts.sources, chunk_count=counts.passages)
         raw_path.write_text(json.dumps(raw, indent=2) + "\n", encoding=ENCODING)
+    delete_stray_pictures(pack_path.parent)
     return 0

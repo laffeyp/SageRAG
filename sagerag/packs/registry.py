@@ -42,6 +42,8 @@ PACKS_FOLDER = "packs"
 PACK_DB = "pack.db"
 PACK_JSON = "pack.json"
 UNFINISHED_DB = "pack.building.db"  # a new pack, until it is whole
+PREVIOUS_DB = "pack.previous.db"  # the pack a rebuild replaced, kept in case it is wanted back
+PREVIOUS_JSON = "pack.previous.json"
 FIGURES_FOLDER = "figures"
 _OLD_SUFFIXES = (".knowledge", ".style")
 
