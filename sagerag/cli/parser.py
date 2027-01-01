@@ -10,7 +10,6 @@ from sagerag.cli.commands import (
     _cmd_add,
     _cmd_build,
     _cmd_check,
-    _cmd_fetch,
     _cmd_inspect,
     _cmd_open,
     _cmd_packs,
@@ -21,7 +20,6 @@ from sagerag.cli.commands import (
 from sagerag.cli.repl import _cmd_repl
 from sagerag.document import Structure
 from sagerag.indexing.build import DEFAULT_PROFILE, PROFILES
-from sagerag.indexing.corpus import CORPORA_FOLDER, MANIFEST
 from sagerag.packs.registry import TOP
 from sagerag.packs.store import PAGE_LIMIT
 from sagerag.retrieval.search import LAST_TRACE
@@ -48,9 +46,6 @@ BUILD = "build"
 NAME_ARGUMENT = "name"
 OPTION_EMBED = "--embed"
 PACKS = "packs"
-FETCH = "fetch"
-OPTION_MANIFEST = "--manifest"
-OPTION_CORPORA_DIR = "--corpora-dir"
 INSPECT = "inspect"
 WHAT_ARGUMENT = "what"
 OPTION_TRACE_PATH = "--trace-path"
@@ -76,7 +71,6 @@ LABEL_METAVAR = "LABEL"
 STORE_TRUE = "store_true"
 PATH_METAVAR = "PATH"
 ADAPTER_MODEL_METAVAR = "ADAPTER:MODEL"
-DIR_METAVAR = "DIR"
 LAST_SEARCH = "last"
 
 HELP = f"""\
@@ -118,8 +112,6 @@ Commands:
       (same options as query, except --no-pager)
 
   inspect last               show how the last search ranked its passages
-  fetch                      download the free documents listed in corpus.json,
-                             and check the rest
 
 Examples:
   sagerag add ~/docs --name mydocs
@@ -238,12 +230,6 @@ def _define_packs(parser: argparse.ArgumentParser) -> None:
     parser.set_defaults(func=_cmd_packs)
 
 
-def _define_fetch(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(OPTION_MANIFEST, default=MANIFEST, metavar=PATH_METAVAR)
-    parser.add_argument(OPTION_CORPORA_DIR, default=CORPORA_FOLDER, metavar=DIR_METAVAR)
-    parser.set_defaults(func=_cmd_fetch)
-
-
 def _define_inspect(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(WHAT_ARGUMENT, choices=[LAST_SEARCH])
     parser.add_argument(OPTION_TRACE_PATH, default=LAST_TRACE, metavar=PATH_METAVAR)
@@ -306,7 +292,6 @@ def main(argv: list[str] | None = None) -> int:
     _define_remove(sub.add_parser(REMOVE, help="take one document out of a pack; the file itself is kept"))
     _define_build(sub.add_parser(BUILD, help="build one or all registered packs"))
     _define_packs(sub.add_parser(PACKS, help="list built packs (read-only)"))
-    _define_fetch(sub.add_parser(FETCH, help="download the free documents of corpus.json and check the rest (sha256)"))
     _define_inspect(sub.add_parser(INSPECT, help="print the last retrieve trace (read-only)"))
     _define_query(sub.add_parser(QUERY, help="query a built pack and print the cited result"))
     _define_open(sub.add_parser(OPEN, help="read one page of a document whole"))

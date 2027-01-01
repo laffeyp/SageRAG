@@ -1,4 +1,4 @@
-"""test_corpus.py -- the corpus manifest and `sagerag fetch`.
+"""test_corpus.py -- the corpus manifest and `eval/corpus.py`.
 
 Offline by default: the fetch-logic tests monkeypatch `corpus._download`, so the
 fast suite needs no network. One test actually fetches a Project Gutenberg text;
@@ -11,9 +11,9 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from sagerag.indexing import corpus
+import corpus
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def _sha(b: bytes) -> str:
@@ -29,7 +29,7 @@ def _write_manifest(tmp_path: Path, packs: dict) -> Path:
 def test_project_manifest_matches_disk():
     """corpus.json is faithful to the files in corpora/: every document present
     with a matching sha256. Skipped where corpora/ is not populated (a fresh
-    clone before `sagerag fetch`)."""
+    clone before `eval/corpus.py` is run)."""
     corpora = ROOT / "corpora"
     if not corpora.exists():
         pytest.skip("corpora/ not populated in this checkout")

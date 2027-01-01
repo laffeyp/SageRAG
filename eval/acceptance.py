@@ -3,7 +3,7 @@ and record eval/acceptance.json. Phase-3 close.
 
 Checks, against the built packs in this environment:
   1. all five canonical packs built and durable (model, dim, counts in pack.json);
-  2. the full CLI surface (add, remove, build, packs, fetch, inspect, serve);
+  2. the full CLI surface (add, remove, build, packs, inspect, serve);
   3. the README exists and states the measured recalls that match eval/metrics.json;
   4. document recall@5 >= 0.85 per measured pack (eval/metrics.json);
   5. the real-backend test suite is green (pytest -m through_real);
@@ -49,7 +49,7 @@ for pk in CANONICAL:
 # 2. CLI surface
 help_text = subprocess.run([sys.executable, "-m", "sagerag", "--help"],
                            cwd=ROOT, capture_output=True, text=True).stdout
-cmds = ["add", "remove", "build", "packs", "fetch", "inspect", "serve"]
+cmds = ["add", "remove", "build", "packs", "inspect", "serve"]
 record("cli_surface", all(c in help_text for c in cmds), {"found": [c for c in cmds if c in help_text]})
 
 # 3 + 4. metrics: document recall@5 >= 0.85, and the README states the rounded recalls

@@ -14,7 +14,7 @@ TREE = {
     "ingestion": {"reader", "text", "docling", "headings", "passages", "chunking", "titles", "pdf",
                   "checking"},
     "packs": {"schema", "store", "registry"},
-    "indexing": {"build", "workers", "figures", "corpus"},
+    "indexing": {"build", "workers", "figures"},
     "retrieval": {"search", "candidates", "presentation", "evaluation"},
     "cli": {"parser", "commands", "repl", "display"},
     "server": {"__main__", "app", "state", "tools", "resources"},

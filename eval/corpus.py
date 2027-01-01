@@ -1,14 +1,21 @@
-"""The list of a pack's source documents, and fetching those that have an address.
+"""The books the tests and the test questions are made from, and fetching those that have an address.
 
 `corpus.json` pins each document by its SHA-256. A document that was downloaded is checked
 against it. One marked `local` has no address: it is never fetched, and is reported when it
 is not there.
+
+    python eval/corpus.py [--manifest PATH] [--corpora-dir DIR]
+
+Exit codes: 0 every document present or fetched with a matching hash; 2 a hash mismatch or a
+missing local document (reported, not fatal); 1 a network or IO failure or a missing manifest.
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
+import sys
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -144,3 +151,24 @@ def fetch_corpus(manifest: dict[str, Any], corpora_dir: Path, report: LineReport
             ref = f"{pack_name}/{doc[PATH]}"
             _restore(ref, doc, corpora_dir / pack_name / doc[PATH], res, report)
     return res
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Download the free books of corpus.json and check the rest.")
+    parser.add_argument("--manifest", default=MANIFEST, metavar="PATH")
+    parser.add_argument("--corpora-dir", default=CORPORA_FOLDER, metavar="DIR")
+    args = parser.parse_args()
+    if not Path(args.manifest).is_file():
+        print(f"error: manifest not found: {args.manifest}", file=sys.stderr)
+        return 1
+    res = fetch_corpus(load_manifest(args.manifest), args.corpora_dir, report=lambda s: print(s, file=sys.stderr))
+    print(
+        f"present {len(res.present)}  fetched {len(res.fetched)}  "
+        f"mismatch {len(res.mismatch)}  missing-local {len(res.missing_local)}  "
+        f"failed {len(res.failed)}"
+    )
+    return res.exit_code()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

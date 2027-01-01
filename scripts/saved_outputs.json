@@ -190,17 +190,13 @@
    "exit": 0,
    "out": "bc1f9fb980f72eab"
   },
-  "fetch": {
-   "exit": 0,
-   "out": "e7caa3f4fe521c6e"
-  },
   "inspect": {
    "exit": 0,
    "out": "38c1f02b3c741d79"
   },
   "main": {
    "exit": 0,
-   "out": "71e7db50fb0363ee"
+   "out": "300b9a312083eeee"
   },
   "open": {
    "exit": 0,

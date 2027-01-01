@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_note": "The source of truth for every pack's documents. corpora/ is git-ignored. `sagerag fetch` downloads the documents that are free to share and checks the rest, which you supply. Each document pins a sha256; fetch verifies it after download and flags a mismatch. A 'local' source has no redistributable URL and is never fetched.",
+  "_note": "The source of truth for every pack's documents. corpora/ is git-ignored. `python eval/corpus.py` downloads the documents that are free to share and checks the rest, which you supply. Each document pins a sha256; fetch verifies it after download and flags a mismatch. A 'local' source has no redistributable URL and is never fetched.",
   "packs": {
     "books": {
       "documents": [

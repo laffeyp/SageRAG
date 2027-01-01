@@ -28,7 +28,7 @@ PACKS = ROOT / "packs"
 SW = pack_dir(PACKS, "sw-arch")
 
 if not (SW / "pack.db").is_file():
-    pytest.skip("sw-arch pack not built; run `sagerag fetch` and `sagerag build`", allow_module_level=True)
+    pytest.skip("sw-arch pack not built; run `python eval/corpus.py` and `sagerag build`", allow_module_level=True)
 
 
 @pytest.fixture(scope="module")

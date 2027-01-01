@@ -16,7 +16,6 @@ from sagerag.cli import display
 from sagerag.document import ENCODING, Structure
 from sagerag.exceptions import PageError
 from sagerag.indexing.build import DEFAULT_PROFILE, BuildSettings, BuildTools, Profile, build_pack
-from sagerag.indexing.corpus import CORPORA_FOLDER, fetch_corpus, load_manifest
 from sagerag.inference.embedding import (
     DEFAULT_MODEL,
     Embedder,
@@ -44,6 +43,7 @@ from sagerag.retrieval.presentation import load_template
 from sagerag.retrieval.search import RetrieveResult, SearchModels, SearchSettings, TraceKey, retrieve
 from sagerag.signals import Emit, Tag, dump_jsonl, new_emitter
 
+CORPORA_FOLDER = "corpora"  # where `add` puts a single file, in a folder for its pack
 LABEL = "label"
 READING = "Reading"
 Y = "y"
@@ -347,27 +347,6 @@ def _cmd_packs(args: argparse.Namespace) -> int:
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     return 0
-
-
-def _cmd_fetch(args: argparse.Namespace) -> int:
-    """Download the free documents of corpus.json into corpora/, and verify the sha256 of all.
-
-    Exit codes: 0 every document present or fetched with a matching hash; 2 a
-    hash mismatch or a missing local-source document (reported, not fatal); 1 a
-    network/IO failure or a missing manifest.
-    """
-    manifest_path = Path(args.manifest)
-    if not manifest_path.is_file():
-        display.error(f"manifest not found: {args.manifest}")
-        return 1
-    manifest = load_manifest(manifest_path)
-    res = fetch_corpus(manifest, Path(args.corpora_dir), report=lambda s: print(s, file=sys.stderr))
-    print(
-        f"present {len(res.present)}  fetched {len(res.fetched)}  "
-        f"mismatch {len(res.mismatch)}  missing-local {len(res.missing_local)}  "
-        f"failed {len(res.failed)}"
-    )
-    return res.exit_code()
 
 
 def _print_trace(trace: Mapping[str, Any]) -> None:

@@ -27,7 +27,7 @@ from mcp.client.stdio import stdio_client
 ROOT = Path(__file__).resolve().parents[1]
 SAVED = ROOT / "scripts" / "saved_outputs.json"
 COMMAND = str(Path(sys.executable).with_name("sagerag"))
-COMMANDS = ["add", "check", "remove", "build", "packs", "fetch", "inspect", "query", "open", "repl", "serve"]
+COMMANDS = ["add", "check", "remove", "build", "packs", "inspect", "query", "open", "repl", "serve"]
 QUESTION = "how should a long piece of work be divided into parts"
 SOURCES = [ROOT / "corpora/writing/elements-of-style.txt",
            Path.home() / "pdfs/Software Architecture Patterns.pdf"]
