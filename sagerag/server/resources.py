@@ -8,9 +8,11 @@ round the limit on opening them.
 from __future__ import annotations
 
 import json
+from typing import Final
 from urllib.parse import quote, unquote
 
 from mcp import types
+from pydantic import AnyUrl
 
 from sagerag.packs.store import documents
 from sagerag.server.state import ServerState, _about, _names
@@ -24,7 +26,7 @@ APPLICATION_JSON = "application/json"
 DOCUMENT = "document"
 TITLE = "title"
 QUESTION = "question"
-USER = "user"
+USER: Final = "user"
 
 RESOURCE_PREFIX = "sagerag://pack/"
 
@@ -32,7 +34,7 @@ RESOURCE_PREFIX = "sagerag://pack/"
 def handle_list_resources(state: ServerState) -> list[types.Resource]:
     out = [
         types.Resource(
-            uri=RESOURCE_PREFIX + quote(n), name=n, mimeType=APPLICATION_JSON, description=_about(state, n, e)
+            uri=AnyUrl(RESOURCE_PREFIX + quote(n)), name=n, mimeType=APPLICATION_JSON, description=_about(state, n, e)
         )
         for n, e in state.built_packs().items()
     ]
@@ -71,7 +73,7 @@ def handle_list_prompts(state: ServerState) -> list[types.Prompt]:
     return out
 
 
-def handle_get_prompt(state: ServerState, name: str, arguments: dict | None) -> types.GetPromptResult:
+def handle_get_prompt(state: ServerState, name: str, arguments: dict[str, str] | None) -> types.GetPromptResult:
     if name not in state.built_packs():
         raise ValueError(f"no such prompt: {name!r}. Packs: {_names(state)}")
     state.emit(Tag.PROMPT_ACTIVATED, prompt_name=name)
@@ -79,7 +81,10 @@ def handle_get_prompt(state: ServerState, name: str, arguments: dict | None) -> 
         state.active.append(name)
         state.emit(Tag.SESSION_PACKS_CHANGED, packs=list(state.active))
     read_on = f", and read the pages worth reading with `{OPEN_PAGE_TOOL}`" if state.page_limit else ""
-    text = f'Look this up in the SageRAG pack "{name}": search it with `{RETRIEVE_TOOL}`{read_on}. Cite the document and page.'
+    text = (
+        f'Look this up in the SageRAG pack "{name}": search it with `{RETRIEVE_TOOL}`{read_on}. '
+        "Cite the document and page."
+    )
     question = ((arguments or {}).get(QUESTION) or "").strip()
     if question:
         text += f"\n\n{question}"

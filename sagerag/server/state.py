@@ -6,15 +6,14 @@ from pathlib import Path
 
 from sagerag.packs.registry import (
     PACKS_FOLDER,
-    REGISTRY_FILE,
-    TOP,
     PackEntry,
     is_built,
     pack_dir,
     read_registry,
 )
 from sagerag.packs.store import PAGE_LIMIT, documents
-from sagerag.retrieval.search import LAST_TRACE
+from sagerag.retrieval.search import LAST_TRACE, SearchModels, SearchSettings
+from sagerag.signals import Emit
 
 DOCUMENTS_SHOWN = 12  # in a tool description, per pack
 
@@ -24,35 +23,23 @@ class ServerState:
 
     def __init__(
         self,
-        emit,
-        registry_path=REGISTRY_FILE,
-        embedder=None,
-        trace_path=None,
-        reranker=None,
-        rerank_min_score=None,
-        compress_min_score=None,
-        compressor=None,
-        template=None,
-        max_sentences=None,
-        top_m=TOP,
-        page_limit=PAGE_LIMIT,
-    ):
+        emit: Emit,
+        registry_path: Path,
+        models: SearchModels,
+        settings: SearchSettings,
+        page_limit: int = PAGE_LIMIT,
+        trace_path: Path | None = None,
+    ) -> None:
         self.emit = emit
-        self.registry_path = Path(registry_path)
-        self.embedder = embedder
-        self.reranker = reranker
-        self.rerank_min_score = rerank_min_score
-        self.compress_min_score = compress_min_score
-        self.compressor = compressor
-        self.template = template
-        self.max_sentences = max_sentences
-        self.top_m = top_m
+        self.registry_path = registry_path
+        self.models = models
+        self.settings = settings
         self.page_limit = page_limit
         self.pages_opened = 0  # since the last question
         self.active: list[str] = []  # packs chosen through a prompt, this session
         root = self.registry_path.resolve().parent
         self.packs_root = root / PACKS_FOLDER
-        self.trace_path = Path(trace_path) if trace_path else root / LAST_TRACE
+        self.trace_path = trace_path or root / LAST_TRACE
         self.retrieves_served = 0
 
     def registry(self) -> dict[str, PackEntry]:

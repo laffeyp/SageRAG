@@ -7,10 +7,13 @@ document it comes from. Recall, MRR and nDCG are worked out from that rank.
 from __future__ import annotations
 
 import math
+import os
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
-from sagerag.packs.registry import DENSE_K, KEYWORD_K, RRF_K
-from sagerag.retrieval.search import LAST_TRACE, retrieve
+from sagerag.packs.store import FoundPassage
+from sagerag.retrieval.search import LAST_TRACE, SearchModels, SearchSettings, retrieve
 from sagerag.signals import new_emitter
 
 LOWEST = "min"
@@ -34,8 +37,10 @@ QUESTION = "question"
 ANSWER_PHRASE = "answer_phrase"
 ANSWER_DOC = "answer_doc"
 
+SCORING = SearchSettings(top=10)  # no floor, so every score is seen and the whole list is scored
 
-def _phrase_rank(rows, phrase: str):
+
+def _phrase_rank(rows: list[FoundPassage], phrase: str) -> int | None:
     """1-based rank of the first retrieved chunk containing the answer phrase, or None."""
     pl = phrase.lower()
     for i, r in enumerate(rows, 1):
@@ -44,7 +49,7 @@ def _phrase_rank(rows, phrase: str):
     return None
 
 
-def _doc_rank(rows, answer_doc):
+def _doc_rank(rows: list[FoundPassage], answer_doc: str | None) -> int | None:
     """1-based rank of the first retrieved chunk from the answer document, or None.
 
     The looser, model-free view: did the served top-k reach the document that
@@ -52,8 +57,6 @@ def _doc_rank(rows, answer_doc):
     """
     if not answer_doc:
         return None
-    import os
-
     want = os.path.basename(answer_doc)
     for i, r in enumerate(rows, 1):
         if os.path.basename(r.rel_path) == want:
@@ -61,43 +64,26 @@ def _doc_rank(rows, answer_doc):
     return None
 
 
-def _summary(xs):
+def _summary(xs: list[float]) -> dict[str, float] | None:
     if not xs:
         return None
     xs = sorted(xs)
     return {LOWEST: round(xs[0], 4), MEDIAN: round(xs[len(xs) // 2], 4), HIGHEST: round(xs[-1], 4), COUNT: len(xs)}
 
 
-def _rows_for(pack_dir, query, embedder, reranker, dense_k, keyword_k, rrf_k, rerank_k, top_m):
+def _rows_for(pack_dir: Path, query: str, models: SearchModels, settings: SearchSettings) -> list[FoundPassage]:
     res = retrieve(
-        [Path(pack_dir)],
-        query,
-        emit=new_emitter().emit,
-        embedder=embedder,
-        reranker=reranker,
-        trace_path=Path(pack_dir).parent / LAST_TRACE,
-        dense_k=dense_k,
-        keyword_k=keyword_k,
-        rrf_k=rrf_k,
-        rerank_k=rerank_k,
-        rerank_min_score=None,
-        top_m=top_m,  # floor off: see every score, score the full list
+        [pack_dir], query, settings, models, emit=new_emitter().emit, trace_path=pack_dir.parent / LAST_TRACE
     )
     return res.packs[0].rows if res.packs else []
 
 
 def score(
-    pack_dir,
-    questions,
-    *,
-    embedder,
-    reranker=None,
-    dense_k=DENSE_K,
-    keyword_k=KEYWORD_K,
-    rrf_k=RRF_K,
-    rerank_k=30,
-    top_m=10,
-) -> dict:
+    pack_dir: Path,
+    questions: Sequence[Mapping[str, Any]],
+    models: SearchModels,
+    settings: SearchSettings = SCORING,
+) -> dict[str, Any]:
     """Score `questions` (each {question, answer_phrase, in_corpus}) against the pack.
 
     Returns recall@1/3/5, MRR, and nDCG over the rank at which the answer passage
@@ -107,9 +93,11 @@ def score(
     in_corpus = [q for q in questions if q.get(IN_CORPUS)]
     out_corpus = [q for q in questions if not q.get(IN_CORPUS)]
 
-    ranks, doc_ranks, in_scores = [], [], []
+    ranks: list[int | None] = []
+    doc_ranks: list[int | None] = []
+    in_scores: list[float] = []
     for q in in_corpus:
-        rows = _rows_for(pack_dir, q[QUESTION], embedder, reranker, dense_k, keyword_k, rrf_k, rerank_k, top_m)
+        rows = _rows_for(pack_dir, q[QUESTION], models, settings)
         rank = _phrase_rank(rows, q[ANSWER_PHRASE])
         ranks.append(rank)
         doc_ranks.append(_doc_rank(rows, q.get(ANSWER_DOC)))
@@ -118,19 +106,19 @@ def score(
             if s is not None:
                 in_scores.append(float(s))
 
-    out_scores = []
+    out_scores: list[float] = []
     for q in out_corpus:
-        rows = _rows_for(pack_dir, q[QUESTION], embedder, reranker, dense_k, keyword_k, rrf_k, rerank_k, top_m)
+        rows = _rows_for(pack_dir, q[QUESTION], models, settings)
         tops = [r.rerank_score for r in rows if r.rerank_score is not None]
         if tops:
             out_scores.append(float(max(tops)))
 
     n = len(in_corpus)
 
-    def recall_at(k):
+    def recall_at(k: int) -> float:
         return round(sum(1 for r in ranks if r is not None and r <= k) / n, 3) if n else 0.0
 
-    def doc_recall_at(k):
+    def doc_recall_at(k: int) -> float:
         return round(sum(1 for r in doc_ranks if r is not None and r <= k) / n, 3) if n else 0.0
 
     mrr = round(sum((1.0 / r) for r in ranks if r) / n, 3) if n else 0.0

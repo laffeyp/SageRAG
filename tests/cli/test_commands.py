@@ -245,13 +245,13 @@ def test_inspect_last_absent_then_present(tmp_path, monkeypatch, capsys):
     assert [l["tag"] for l in lines] == ["TRACE_READ"]
     assert lines[0]["found"] is False
 
-    from sagerag.retrieval.search import retrieve
+    from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
     from sagerag.signals import new_emitter
 
     em = new_emitter()
     retrieve(
         [tmp_path / "packs" / "alpha"], "event storage",
-        emit=em.emit, embedder=_StubEmbedder(),
+        SearchSettings(), SearchModels(_StubEmbedder()), emit=em.emit,
     )
     trace = json.loads((tmp_path / "last_trace.json").read_text())
     returned = trace["packs"][0]["returned"]

@@ -9,13 +9,15 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 
 from sagerag.document import ENCODING
-from sagerag.inference.embedding import embedder_for
-from sagerag.inference.pruning import cap_sentences
+from sagerag.inference.embedding import Embedder, embedder_for
+from sagerag.inference.pruning import Compressor, cap_sentences
+from sagerag.inference.reranking import Reranker
 from sagerag.packs.registry import (
     DENSE_K,
     KEYWORD_K,
@@ -25,13 +27,16 @@ from sagerag.packs.registry import (
     PackInfo,
     is_built,
 )
-from sagerag.packs.schema import connect
-from sagerag.packs.store import FoundPassage, _dense, _fetch
-from sagerag.retrieval.candidates import _fuse, _keyword
+from sagerag.packs.store import Candidate, FoundPassage, PackStore
+from sagerag.retrieval.candidates import fts_query, fuse
 from sagerag.retrieval.presentation import BLOCK_KIND, fill_template, load_template
-from sagerag.signals import Tag
+from sagerag.signals import Emit, Tag
 
 LAST_TRACE = "last_trace.json"
+RERANK_K = 30  # candidates fetched for a reranker to choose from
+REASON_LIMIT = 300  # characters of an error kept in a signal
+NO_PACK_NAMED = "no pack named"
+NONE_BUILT = "no named pack is built (missing pack.db or pack.json)"
 
 
 class TraceKey(StrEnum):
@@ -51,6 +56,30 @@ class TraceKey(StrEnum):
     SCORE = "score"
 
 
+@dataclass(frozen=True)
+class SearchSettings:
+    """How a search is made."""
+
+    top: int = TOP  # passages returned from each pack
+    sentences: int | None = None  # keep this many of each passage's best sentences; needs a reranker
+    compress: float | None = None  # drop sentences the pruner scores below this; needs a pruner
+    min_score: float | None = None  # leave out passages the reranker scores below this
+    template: str | None = None  # template text; None is the default
+    dense_k: int = DENSE_K
+    keyword_k: int = KEYWORD_K
+    rrf_k: int = RRF_K
+    rerank_k: int = RERANK_K
+
+
+@dataclass(frozen=True)
+class SearchModels:
+    """The models a search runs."""
+
+    embedder: Embedder | None = None  # None: the one each pack was made with
+    reranker: Reranker | None = None  # None: the passages stay in the fused order
+    pruner: Compressor | None = None
+
+
 @dataclass
 class PackResult:
     pack_name: str
@@ -65,135 +94,37 @@ class RetrieveResult:
     trace_path: str = ""
 
 
+@dataclass(frozen=True)
+class _Found:
+    """What one pack has for a query: its filled template, its passages, and the lists they came from."""
+
+    block: str
+    result: PackResult
+    dense: list[Candidate]
+    keyword: list[Candidate]
+    fused: list[Candidate]  # those whose passages were fetched
+
+
 def retrieve(
-    pack_dirs,
-    query,
+    pack_dirs: Sequence[Path],
+    query: str,
+    settings: SearchSettings,
+    models: SearchModels,
     *,
-    emit,
-    embedder=None,
-    reranker=None,
-    compressor=None,
-    max_sentences=None,
-    template=None,
-    trace_path=LAST_TRACE,
-    dense_k=DENSE_K,
-    keyword_k=KEYWORD_K,
-    rrf_k=RRF_K,
-    rerank_k=30,
-    rerank_min_score=None,
-    compress_min_score=None,
-    top_m=TOP,
+    emit: Emit,
+    trace_path: Path = Path(LAST_TRACE),
 ) -> RetrieveResult:
-    """Search each pack by the query and return one filled template per pack.
-
-    `template` is template text (see presentation.load_template); None means the
-    default commentary template.
-    """
-    if template is None:
-        template = load_template()
+    """Search each built pack by the query and return one filled template per pack."""
     started = time.monotonic()
-    dirs = [Path(d) for d in pack_dirs]
-    result = RetrieveResult(trace_path=str(trace_path))
-    names = []
-    for d in dirs:
-        name = d.name
-        if is_built(d):
-            try:
-                name = PackInfo.read(d).name
-            except (OSError, ValueError):
-                pass
-        names.append(name)
-    emit(Tag.QUERY_RECEIVED, query_chars=len(query), packs=names)
-
-    trace = {TraceKey.QUERY: query, TraceKey.PACKS: []}
-    built = [d for d in dirs if is_built(d)]
-
-    for d in built:
-        info = PackInfo.read(d)
-        pack_name, pack_dim = info.name, info.embedding_dim
-        model = embedder.model if embedder is not None else info.embedding_model
-        try:
-            emb = embedder if embedder is not None else embedder_for(info.embedding_adapter, info.embedding_model)
-            model = emb.model
-            qvec = emb.embed_query(query)
-            if pack_dim is not None and len(qvec) != pack_dim:
-                raise ValueError(f"query dim {len(qvec)} != pack dim {pack_dim}")
-        except Exception as exc:  # embedder is injected or remote; any failure skips this pack
-            emit(
-                Tag.QUERY_EMBED_FAILED,
-                pack_name=pack_name,
-                reason=f"{type(exc).__name__}: {exc}"[:300],
-                model=str(model),
-            )
-            continue
-        emit(Tag.QUERY_EMBEDDED, dim=len(qvec), model=model)
-
-        conn = connect(d / PACK_DB)
-        try:
-            dense = _dense(conn, qvec, dense_k)
-            emit(Tag.DENSE_RANKED, pack_name=pack_name, candidate_count=len(dense))
-            keyword = _keyword(conn, query, keyword_k)
-            emit(Tag.KEYWORD_RANKED, pack_name=pack_name, candidate_count=len(keyword))
-            fused_all = _fuse(dense, keyword, rrf_k)
-            # With a reranker, fetch a wider candidate pool (rerank_k) and let the
-            # cross-encoder pick the final top_m; without one, RRF's top_m stands.
-            cut = rerank_k if reranker is not None else top_m
-            fused = fused_all[:cut]
-            emit(Tag.RESULTS_FUSED, pack_name=pack_name, fused_count=len(fused_all), top_m=top_m)
-            rows = _fetch(conn, fused)
-            if reranker is not None and rows:
-                # The reranker reads what was indexed: the title path, then the passage.
-                scores = reranker(query, [f"{r.title}\n{r.text}" if r.title else r.text for r in rows])
-                ranked = sorted(zip(scores, rows), key=lambda sr: -sr[0])
-                kept = [
-                    replace(r, rerank_score=float(s))
-                    for s, r in ranked
-                    if rerank_min_score is None or s >= rerank_min_score
-                ]
-                rows = kept[:top_m]
-            else:
-                rows = rows[:top_m]
-        finally:
-            conn.close()
-
-        # Compression (Provence): prune each chunk to the sentences
-        # that support the answer, using the trained keep/drop head. Off unless a
-        # floor is set and a compressor is loaded. It never falls back to the
-        # plain reranker, which scores query-echo and drops answers.
-        if compress_min_score is not None and compressor is not None:
-            rows = [replace(r, text=compressor.prune(query, r.text, compress_min_score, title=r.title)) for r in rows]
-
-        # A plain length cap: keep each passage's N most relevant sentences. Works
-        # on any text, prose included, since it ranks by relevance, not answer-support.
-        if max_sentences is not None and reranker is not None:
-            rows = [replace(r, text=cap_sentences(reranker, query, r.text, max_sentences)) for r in rows]
-
-        text = fill_template(rows, template, pack_name=pack_name)
-        emit(
-            Tag.CONTEXT_BLOCK_BUILT,
-            pack_name=pack_name,
-            block_kind=BLOCK_KIND,
-            chunk_count=len(rows),
-        )
-        result.blocks.append(text)
-        result.packs.append(PackResult(pack_name, BLOCK_KIND, rows))
-        trace[TraceKey.PACKS].append(
-            {
-                TraceKey.PACK_NAME: pack_name,
-                TraceKey.DENSE: [{TraceKey.ID: c.id, TraceKey.RANK: c.rank, TraceKey.DISTANCE: c.score} for c in dense],
-                TraceKey.KEYWORD: [{TraceKey.ID: c.id, TraceKey.RANK: c.rank, TraceKey.BM25: c.score} for c in keyword],
-                TraceKey.FUSED: [{TraceKey.ID: c.id, TraceKey.SCORE: c.score} for c in fused],
-                TraceKey.RETURNED: [r.id for r in rows],
-            }
-        )
-
-    Path(trace_path).write_text(json.dumps(trace, indent=2) + "\n", encoding=ENCODING)
-
+    emit(Tag.QUERY_RECEIVED, query_chars=len(query), packs=[_pack_name(d) for d in pack_dirs])
+    built = [d for d in pack_dirs if is_built(d)]
+    searched = (_search_pack(d, query, settings, models, emit) for d in built)
+    found = [f for f in searched if f is not None]
+    _write_trace(trace_path, query, found)
+    result = RetrieveResult([f.block for f in found], [f.result for f in found], str(trace_path))
     if not built:
-        reason = "no pack named" if not dirs else "no named pack is built (missing pack.db or pack.json)"
-        emit(Tag.QUERY_UNANSWERED, reason=reason)
+        emit(Tag.QUERY_UNANSWERED, reason=NONE_BUILT if pack_dirs else NO_PACK_NAMED)
         return result
-
     emit(
         Tag.RETRIEVE_COMPLETE,
         block_count=len(result.blocks),
@@ -201,3 +132,108 @@ def retrieve(
         elapsed_seconds=round(time.monotonic() - started, 4),
     )
     return result
+
+
+def _pack_name(pack_dir: Path) -> str:
+    """The name `pack.json` gives the pack; the folder's name when there is none to read."""
+    if not is_built(pack_dir):
+        return pack_dir.name
+    try:
+        return PackInfo.read(pack_dir).name
+    except (OSError, ValueError):
+        return pack_dir.name
+
+
+def _search_pack(
+    pack_dir: Path, query: str, settings: SearchSettings, models: SearchModels, emit: Emit
+) -> _Found | None:
+    """What one pack has for the query; None when the query could not be embedded for it."""
+    info = PackInfo.read(pack_dir)
+    vector = _embed_query(info, query, models.embedder, emit)
+    if vector is None:
+        return None
+    with PackStore.open(pack_dir / PACK_DB) as store:
+        dense, keyword, ranked = _find_candidates(store, info.name, query, vector, settings, emit)
+        # A reranker chooses the top from a wider pool; without one the fused order stands.
+        fused = ranked[: settings.top if models.reranker is None else settings.rerank_k]
+        rows = store.passages(fused)
+    if models.reranker is not None:
+        rows = _rerank(models.reranker, query, rows, settings.min_score)
+    rows = _shorten(rows[: settings.top], query, settings, models)
+    template = load_template() if settings.template is None else settings.template
+    block = fill_template(rows, template, pack_name=info.name)
+    emit(Tag.CONTEXT_BLOCK_BUILT, pack_name=info.name, block_kind=BLOCK_KIND, chunk_count=len(rows))
+    return _Found(block, PackResult(info.name, BLOCK_KIND, rows), dense, keyword, fused)
+
+
+def _embed_query(info: PackInfo, query: str, embedder: Embedder | None, emit: Emit) -> list[float] | None:
+    """The query as a vector for this pack; None, with the reason signalled, when it cannot be had."""
+    model = embedder.model if embedder is not None else info.embedding_model
+    try:
+        if embedder is None:
+            embedder = embedder_for(info.embedding_adapter, info.embedding_model)
+            model = embedder.model
+        vector = embedder.embed_query(query)
+        if info.embedding_dim is not None and len(vector) != info.embedding_dim:
+            raise ValueError(f"query dim {len(vector)} != pack dim {info.embedding_dim}")
+    except Exception as exc:  # noqa: BLE001 - the embedder is injected or remote; any failure skips this pack
+        reason = f"{type(exc).__name__}: {exc}"[:REASON_LIMIT]
+        emit(Tag.QUERY_EMBED_FAILED, pack_name=info.name, reason=reason, model=str(model))
+        return None
+    emit(Tag.QUERY_EMBEDDED, dim=len(vector), model=model)
+    return vector
+
+
+def _find_candidates(
+    store: PackStore, pack_name: str, query: str, vector: list[float], settings: SearchSettings, emit: Emit
+) -> tuple[list[Candidate], list[Candidate], list[Candidate]]:
+    """The nearest by vector, the matches by keyword, and the two fused."""
+    dense = store.nearest(vector, settings.dense_k)
+    emit(Tag.DENSE_RANKED, pack_name=pack_name, candidate_count=len(dense))
+    keyword = store.matching(fts_query(query), settings.keyword_k)
+    emit(Tag.KEYWORD_RANKED, pack_name=pack_name, candidate_count=len(keyword))
+    fused = fuse(dense, keyword, settings.rrf_k)
+    emit(Tag.RESULTS_FUSED, pack_name=pack_name, fused_count=len(fused), top_m=settings.top)
+    return dense, keyword, fused
+
+
+def _rerank(reranker: Reranker, query: str, rows: list[FoundPassage], min_score: float | None) -> list[FoundPassage]:
+    """The passages best first by the reranker, without those it scores below `min_score`."""
+    if not rows:
+        return rows
+    # The reranker reads what was indexed: the title path, then the passage.
+    scores = reranker(query, [f"{r.title}\n{r.text}" if r.title else r.text for r in rows])
+    ranked = sorted(zip(scores, rows), key=lambda scored: -scored[0])
+    return [replace(r, rerank_score=float(s)) for s, r in ranked if min_score is None or s >= min_score]
+
+
+def _shorten(
+    rows: list[FoundPassage], query: str, settings: SearchSettings, models: SearchModels
+) -> list[FoundPassage]:
+    """The passages pruned and capped, as far as the settings ask and the models allow."""
+    # The pruner keeps the sentences that support an answer. The reranker does not stand in
+    # for it: it scores how a sentence echoes the query, and drops answers.
+    if settings.compress is not None and models.pruner is not None:
+        rows = [
+            replace(r, text=models.pruner.prune(query, r.text, settings.compress, title=r.title)) for r in rows
+        ]
+    # A length cap: each passage's most relevant sentences, which works on any text, prose included.
+    if settings.sentences is not None and models.reranker is not None:
+        rows = [replace(r, text=cap_sentences(models.reranker, query, r.text, settings.sentences)) for r in rows]
+    return rows
+
+
+def _write_trace(trace_path: Path, query: str, found: list[_Found]) -> None:
+    """Write what each pack's search saw and returned."""
+    trace = {TraceKey.QUERY: query, TraceKey.PACKS: [_trace_entry(f) for f in found]}
+    trace_path.write_text(json.dumps(trace, indent=2) + "\n", encoding=ENCODING)
+
+
+def _trace_entry(found: _Found) -> dict[str, object]:
+    return {
+        TraceKey.PACK_NAME: found.result.pack_name,
+        TraceKey.DENSE: [{TraceKey.ID: c.id, TraceKey.RANK: c.rank, TraceKey.DISTANCE: c.score} for c in found.dense],
+        TraceKey.KEYWORD: [{TraceKey.ID: c.id, TraceKey.RANK: c.rank, TraceKey.BM25: c.score} for c in found.keyword],
+        TraceKey.FUSED: [{TraceKey.ID: c.id, TraceKey.SCORE: c.score} for c in found.fused],
+        TraceKey.RETURNED: [r.id for r in found.result.rows],
+    }

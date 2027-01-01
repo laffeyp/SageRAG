@@ -33,7 +33,7 @@ from support.small_packs import (
 
 from sagerag.inference.embedding import Embedder, OllamaEmbedder
 from sagerag.retrieval.candidates import fts_query
-from sagerag.retrieval.search import retrieve
+from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
 from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 
 
@@ -68,8 +68,8 @@ def run(packs):
     em = new_emitter()
     trace_path = packs["tmp"] / "last_trace.json"
     res = retrieve(
-        [packs["notes"], packs["prose"]], QUERY, emit=em.emit,
-        embedder=StubEmbedder(), trace_path=trace_path, top_m=3,
+        [packs["notes"], packs["prose"]], QUERY, SearchSettings(top=3),
+        SearchModels(StubEmbedder()), emit=em.emit, trace_path=trace_path,
     )
     return {"em": em, "res": res, "trace_path": trace_path}
 
@@ -128,8 +128,8 @@ def test_every_pack_is_presented_the_same_way(run):
 
 
 def test_user_template_replaces_the_default(packs, tmp_path):
-    res = retrieve([packs["prose"]], QUERY, emit=new_emitter().emit, embedder=StubEmbedder(),
-                   template="Write in this voice.\n{{passages}}\nEnd of {{pack}}.", top_m=1,
+    settings = SearchSettings(template="Write in this voice.\n{{passages}}\nEnd of {{pack}}.", top=1)
+    res = retrieve([packs["prose"]], QUERY, settings, SearchModels(StubEmbedder()), emit=new_emitter().emit,
                    trace_path=tmp_path / "t.json")
     assert res.blocks == [
         "Write in this voice.\n[1] s1.md > One\nbeta voice, short sentences.\nEnd of st."]
@@ -137,7 +137,7 @@ def test_user_template_replaces_the_default(packs, tmp_path):
 
 def test_prose_pack_is_ranked_by_the_query(packs, tmp_path):
     def first(q):
-        res = retrieve([packs["prose"]], q, emit=new_emitter().emit, embedder=StubEmbedder(),
+        res = retrieve([packs["prose"]], q, SearchSettings(), SearchModels(StubEmbedder()), emit=new_emitter().emit,
                        trace_path=tmp_path / "t.json")
         return res.packs[0].rows[0].rel_path
     assert first("alpha") == "s2.md" and first("gamma") == "s3.md"
@@ -150,7 +150,8 @@ def test_no_new_tags_and_no_unanswered_on_success(run):
 
 def test_empty_pack_list_is_unanswered(tmp_path):
     em = new_emitter()
-    res = retrieve([], QUERY, emit=em.emit, embedder=StubEmbedder(), trace_path=tmp_path / "t.json")
+    res = retrieve([], QUERY, SearchSettings(), SearchModels(StubEmbedder()), emit=em.emit,
+                   trace_path=tmp_path / "t.json")
     assert [s.tag for s in em.snapshot()] == ["QUERY_RECEIVED", "QUERY_UNANSWERED"]
     assert res.blocks == [] and res.packs == []
 
@@ -158,8 +159,8 @@ def test_empty_pack_list_is_unanswered(tmp_path):
 def test_unbuilt_pack_is_unanswered(tmp_path):
     (tmp_path / "ghost").mkdir()
     em = new_emitter()
-    res = retrieve([tmp_path / "ghost", tmp_path / "missing"], QUERY, emit=em.emit,
-                   embedder=StubEmbedder(), trace_path=tmp_path / "t.json")
+    res = retrieve([tmp_path / "ghost", tmp_path / "missing"], QUERY, SearchSettings(),
+                   SearchModels(StubEmbedder()), emit=em.emit, trace_path=tmp_path / "t.json")
     assert_signal(em, "QUERY_UNANSWERED")
     assert_no_signal(em, "RETRIEVE_COMPLETE")
     assert res.blocks == []
@@ -167,7 +168,7 @@ def test_unbuilt_pack_is_unanswered(tmp_path):
 
 def test_embed_failure_skips_pack_and_completes(packs, tmp_path):
     em = new_emitter()
-    res = retrieve([packs["notes"]], QUERY, emit=em.emit, embedder=BoomEmbedder(),
+    res = retrieve([packs["notes"]], QUERY, SearchSettings(), SearchModels(BoomEmbedder()), emit=em.emit,
                    trace_path=tmp_path / "t.json")
     failed = assert_signal(em, "QUERY_EMBED_FAILED", model="boom")
     assert "backend unreachable" in failed.payload["reason"]
@@ -186,8 +187,8 @@ def test_embed_failure_does_not_block_other_packs(packs, tmp_path):
             return [[0.0, 0.0, 0.0] for _ in texts]
 
     em = new_emitter()
-    retrieve([packs["notes"], packs["prose"]], QUERY, emit=em.emit,
-             embedder=WrongDim(), trace_path=tmp_path / "t.json")
+    retrieve([packs["notes"], packs["prose"]], QUERY, SearchSettings(), SearchModels(WrongDim()),
+             emit=em.emit, trace_path=tmp_path / "t.json")
     reason = assert_signal(em, "QUERY_EMBED_FAILED", model="short").payload["reason"]
     assert "dim" in reason
 
@@ -198,7 +199,7 @@ def test_embed_failure_does_not_block_other_packs(packs, tmp_path):
 )
 def test_hostile_queries_do_not_raise(packs, tmp_path, raw):
     em = new_emitter()
-    retrieve([packs["notes"]], raw, emit=em.emit, embedder=StubEmbedder(),
+    retrieve([packs["notes"]], raw, SearchSettings(), SearchModels(StubEmbedder()), emit=em.emit,
              trace_path=tmp_path / "t.json")
     assert_signal(em, "RETRIEVE_COMPLETE", block_count=1)
 
@@ -213,7 +214,7 @@ def test_fts_query_rule():
 
 def test_hyphenated_term_still_matches(packs, tmp_path):
     em = new_emitter()
-    retrieve([packs["notes"]], "delta-unrelated", emit=em.emit, embedder=StubEmbedder(),
+    retrieve([packs["notes"]], "delta-unrelated", SearchSettings(), SearchModels(StubEmbedder()), emit=em.emit,
              trace_path=tmp_path / "t.json")
     assert_signal(em, "KEYWORD_RANKED", pack_name="kn", candidate_count=1)
 
@@ -244,7 +245,8 @@ def test_real_ollama_retrieve_returns_chunk_with_known_term(tmp_path):
     pack_dir = build_small_pack(tmp_path, "real", files, emb)
     em = new_emitter()
     trace_path = tmp_path / "last_trace.json"
-    res = retrieve([pack_dir], "quasarflux", emit=em.emit, trace_path=trace_path, top_m=3)
+    res = retrieve([pack_dir], "quasarflux", SearchSettings(top=3), SearchModels(), emit=em.emit,
+                   trace_path=trace_path)
     assert_signal(em, "QUERY_EMBEDDED", model=REAL_MODEL)
     assert_signal(em, "RETRIEVE_COMPLETE", block_count=1)
     trace = json.loads(trace_path.read_text())["packs"][0]

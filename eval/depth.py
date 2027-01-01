@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 from sagerag.inference.embedding import SentenceTransformerEmbedder  # noqa: E402
 from sagerag.packs.registry import pack_dir as find_pack  # noqa: E402
 from sagerag.retrieval.evaluation import score  # noqa: E402
+from sagerag.retrieval.search import SearchModels, SearchSettings  # noqa: E402
 
 DEPTH = 200
 emb = SentenceTransformerEmbedder()
@@ -31,9 +32,9 @@ out = {"depth": DEPTH, "measured_at": datetime.now(timezone.utc).strftime("%Y-%m
 for qf in sorted(ROOT.glob("eval/questions-*.json")):
     q = json.loads(qf.read_text(encoding="utf-8"))
     pack_dir = find_pack(ROOT / "packs", q["pack"])
-    # reranker=None -> rows are the fused dense+keyword order; top_m=DEPTH keeps 200.
-    m = score(pack_dir, q["questions"], embedder=emb, reranker=None,
-              dense_k=DEPTH, keyword_k=DEPTH, rrf_k=60, top_m=DEPTH)
+    # No reranker -> rows are the fused dense+keyword order; top=DEPTH keeps 200.
+    settings = SearchSettings(top=DEPTH, dense_k=DEPTH, keyword_k=DEPTH, rrf_k=60)
+    m = score(pack_dir, q["questions"], SearchModels(emb), settings)
     ranks = m["ranks"]
     n = len(ranks)
     within = lambda k: sum(1 for r in ranks if r is not None and r <= k)

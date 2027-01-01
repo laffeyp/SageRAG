@@ -18,7 +18,7 @@ from sagerag.ingestion.text import TextExtractor
 from sagerag.packs.schema import connect
 from sagerag.packs.store import FoundPassage
 from sagerag.retrieval.presentation import fill_template, load_template
-from sagerag.retrieval.search import retrieve
+from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
 from sagerag.signals import assert_signal, new_emitter
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -103,8 +103,8 @@ def test_pages_in_chunk_rows_and_retrieval(tmp_path):
     assert len(by_text) == len(rows) == 3
 
     em = new_emitter()
-    res = retrieve([pack_dir], "alpha beta figure", emit=em.emit, embedder=StubEmbedder(),
-                   trace_path=tmp_path / "t.json", top_m=10)
+    res = retrieve([pack_dir], "alpha beta figure", SearchSettings(top=10), SearchModels(StubEmbedder()),
+                   emit=em.emit, trace_path=tmp_path / "t.json")
     got = {"fig" if r.kind == "figure_caption" else r.section: r.page for r in res.packs[0].rows}
     assert got == {"One": 4, "Two": 5, "fig": 7}
     block = res.blocks[0]
@@ -118,7 +118,7 @@ def test_text_source_has_null_page_and_block_omits_p(tmp_path):
     pack_dir = _build(tmp_path, TextExtractor(), {"n.md": "# Alpha\n\nalpha notes.\n"})
     rows = _rows(pack_dir)
     assert rows and all(r[4] is None for r in rows)
-    res = retrieve([pack_dir], "alpha", emit=new_emitter().emit, embedder=StubEmbedder(),
+    res = retrieve([pack_dir], "alpha", SearchSettings(), SearchModels(StubEmbedder()), emit=new_emitter().emit,
                    trace_path=tmp_path / "t.json")
     assert res.packs[0].rows[0].page is None
     assert "[1] n.md > Alpha\n" in res.blocks[0]
@@ -190,8 +190,8 @@ def test_kleppmann_pages_through_real_docling(tmp_path):
 
     # retrieve a known term: the returned chunk's page matches the book and the block cites it
     em2 = new_emitter()
-    res = retrieve([pack_dir], "Paxos", emit=em2.emit, embedder=StubEmbedder(),
-                   trace_path=tmp_path / "t.json", top_m=8)
+    res = retrieve([pack_dir], "Paxos", SearchSettings(top=8), SearchModels(StubEmbedder()),
+                   emit=em2.emit, trace_path=tmp_path / "t.json")
     hits = [r for r in res.packs[0].rows if "Paxos" in r.text]
     assert hits
     for r in hits:

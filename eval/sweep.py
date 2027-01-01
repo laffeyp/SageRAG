@@ -22,6 +22,7 @@ from sagerag.inference.embedding import SentenceTransformerEmbedder  # noqa: E40
 from sagerag.inference.reranking import default_reranker  # noqa: E402
 from sagerag.packs.registry import pack_dir as find_pack  # noqa: E402
 from sagerag.retrieval.evaluation import score  # noqa: E402
+from sagerag.retrieval.search import SearchModels, SearchSettings  # noqa: E402
 
 # (dense_k, keyword_k, rrf_k, rerank_k). First row is the current default.
 CONFIGS = [
@@ -42,8 +43,8 @@ for qf in question_files:
     pack_dir = find_pack(ROOT / "packs", pack_name)
     rows = []
     for dk, kk, rk_rrf, rk in CONFIGS:
-        m = score(pack_dir, q["questions"], embedder=emb, reranker=rr,
-                  dense_k=dk, keyword_k=kk, rrf_k=rk_rrf, rerank_k=rk, top_m=10)
+        settings = SearchSettings(top=10, dense_k=dk, keyword_k=kk, rrf_k=rk_rrf, rerank_k=rk)
+        m = score(pack_dir, q["questions"], SearchModels(emb, rr), settings)
         row = {"dense_k": dk, "keyword_k": kk, "rrf_k": rk_rrf, "rerank_k": rk,
                "recall_at": m["recall_at"], "mrr": m["mrr"], "ndcg": m["ndcg"],
                "n": m["questions_in_corpus"]}

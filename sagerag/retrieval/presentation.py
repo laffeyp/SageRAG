@@ -26,7 +26,7 @@ NO_RESULT = "(no relevant passage found in this pack)"
 _MARKERS = re.compile(re.escape(PASSAGES_MARKER) + "|" + re.escape(PACK_MARKER))
 
 
-def load_template(path=None) -> str:
+def load_template(path: str | Path | None = None) -> str:
     """Read a template file, or the default commentary template when `path` is None.
 
     Raises ValueError when the file cannot be read as text or has no

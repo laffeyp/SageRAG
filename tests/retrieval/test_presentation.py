@@ -8,6 +8,7 @@ from sagerag import cli
 from sagerag.cli import commands
 from sagerag.packs.store import FoundPassage
 from sagerag.retrieval.presentation import NO_RESULT, fill_template, load_template
+from sagerag.retrieval.search import SearchSettings
 
 ROW = FoundPassage("T", "f.pdf", page=4, section="S")
 
@@ -63,8 +64,8 @@ def test_serve_reads_the_template_from_where_it_was_typed(tmp_path, monkeypatch)
     monkeypatch.chdir(here)
     seen = {}
 
-    async def fake_serve(signals_out, **kw):
-        seen.update(kw)
+    async def fake_serve(settings: SearchSettings, page_limit: int, signals_out: str | None) -> None:
+        seen["template"] = settings.template
 
     import sagerag.server.app as server
     monkeypatch.setattr(server, "serve", fake_serve)

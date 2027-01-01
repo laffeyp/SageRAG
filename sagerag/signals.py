@@ -7,9 +7,11 @@ A payload field that a tag does not declare raises ValueError. The vocabulary is
 from __future__ import annotations
 
 import json
+from collections.abc import Callable, Iterable
 from enum import StrEnum
+from importlib.resources import files
 from pathlib import Path
-from typing import Any, Iterable, Union
+from typing import Any, Union
 
 from sagerag.document import ENCODING
 from sagerag.vendor.sdd import Signal, SignalEmitter, SignalVocabulary
@@ -25,6 +27,8 @@ VOCABULARY_PACKAGE = "sagerag.vocab"
 
 DEFAULT_VOCABULARY_PATH = "signals/0.7.json"
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+Emit = Callable[..., object]  # what a step is handed to signal with: a tag, then its payload fields
 
 
 class Tag(StrEnum):
@@ -79,7 +83,7 @@ class StrictSignalVocabulary(SignalVocabulary):
     the tag's `payload` or `optional_payload` raises ValueError.
     """
 
-    def validate(self, tag: str, payload: dict) -> None:
+    def validate(self, tag: str, payload: dict[str, Any]) -> None:
         super().validate(tag, payload)
         spec = self._schema[tag]
         allowed = set(spec.get(PAYLOAD, [])) | set(spec.get(OPTIONAL_PAYLOAD, []))
@@ -98,15 +102,13 @@ def _resolve(path: Union[str, Path]) -> Path:
     if root.exists():
         return root
     # Installed outside the repo: load the locked vocabulary shipped as package data.
-    from importlib.resources import files
-
     return Path(str(files(VOCABULARY_PACKAGE) / Path(path).name))
 
 
 def load_vocabulary(path: Union[str, Path] = DEFAULT_VOCABULARY_PATH) -> StrictSignalVocabulary:
     """Load a locked vocabulary JSON file into a strict SignalVocabulary."""
     raw = json.loads(_resolve(path).read_text(encoding=ENCODING))
-    schema: dict[str, dict] = {}
+    schema: dict[str, dict[str, Any]] = {}
     for tag in raw[TAGS]:
         schema[tag[NAME]] = {
             CATEGORY: tag[CATEGORY],
@@ -128,7 +130,7 @@ def new_emitter(
     signals a large build emits. A long-lived process (the MCP server) passes a
     finite bound so its buffer does not grow without limit.
     """
-    return SignalEmitter(load_vocabulary(path), max_buffer=max_buffer)
+    return SignalEmitter(load_vocabulary(path), max_buffer=max_buffer)  # type: ignore[arg-type]  # None: unbounded
 
 
 SignalSource = Union[SignalEmitter, Iterable[Signal]]
@@ -147,7 +149,7 @@ def dump_jsonl(emitter: SignalEmitter, path: Union[str, Path]) -> None:
             fh.write(json.dumps(sig.to_dict()) + "\n")
 
 
-def assert_signal(source: SignalSource, tag: str, **partial: Any) -> Signal:
+def assert_signal(source: SignalSource, tag: str, **partial: object) -> Signal:
     """Assert some captured signal has `tag` and a payload matching every key in `partial`.
 
     `source` is a SignalEmitter or a list of Signals (a snapshot). Returns the

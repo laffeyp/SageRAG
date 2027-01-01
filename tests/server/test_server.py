@@ -24,6 +24,7 @@ from mcp import types  # noqa: E402
 from support.small_packs import NOTES_FILES, QUERY, StubEmbedder, build_small_pack  # noqa: E402
 
 from sagerag.inference.embedding import OllamaEmbedder  # noqa: E402
+from sagerag.retrieval.search import SearchModels, SearchSettings  # noqa: E402
 from sagerag.server.app import build_server  # noqa: E402
 from sagerag.server.state import PAGE_LIMIT, ServerState  # noqa: E402
 from sagerag.signals import assert_no_signal, assert_signal, new_emitter  # noqa: E402
@@ -39,8 +40,8 @@ def _register(tmp, name):
 
 def _server(tmp, reranker=None, rerank_min_score=None):
     em = new_emitter()
-    state = ServerState(em.emit, tmp / "registry.json", embedder=StubEmbedder(),
-                        reranker=reranker, rerank_min_score=rerank_min_score)
+    state = ServerState(em.emit, tmp / "registry.json", SearchModels(StubEmbedder(), reranker),
+                        SearchSettings(min_score=rerank_min_score))
     return em, state, build_server(state)
 
 
@@ -171,7 +172,7 @@ def test_call_retrieve_survives_embed_failure(kn):
     # A query-embed failure is a clean, traced response, not a crash: the pack is
     # skipped with QUERY_EMBED_FAILED and the run still terminates.
     em = new_emitter()
-    state = ServerState(em.emit, kn / "registry.json", embedder=BoomEmbedder())
+    state = ServerState(em.emit, kn / "registry.json", SearchModels(BoomEmbedder()), SearchSettings())
     server = build_server(state)
     res = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
     assert not res.isError
@@ -191,7 +192,7 @@ def test_retrieve_returns_one_part_per_pack(tmp_path):
         "b": {"dir": str(tmp_path / "src-b")},
     }), encoding="utf-8")
     em = new_emitter()
-    state = ServerState(em.emit, tmp_path / "registry.json", embedder=StubEmbedder())
+    state = ServerState(em.emit, tmp_path / "registry.json", SearchModels(StubEmbedder()), SearchSettings())
     server = build_server(state)
     res = _call(server, "retrieve", {"query": QUERY, "packs": ["a", "b"]})
     assert not res.isError
@@ -201,16 +202,16 @@ def test_retrieve_returns_one_part_per_pack(tmp_path):
 
 
 def test_served_call_uses_the_user_template(kn):
-    state = ServerState(new_emitter().emit, kn / "registry.json", embedder=StubEmbedder(),
-                        template="From {{pack}}:\n{{passages}}")
+    state = ServerState(new_emitter().emit, kn / "registry.json", SearchModels(StubEmbedder()),
+                        SearchSettings(template="From {{pack}}:\n{{passages}}"))
     res = _call(build_server(state), "retrieve", {"query": QUERY, "packs": ["kn"]})
     assert res.content[0].text.startswith("From kn:\n[1] b.md > Beta\n")
 
 
 def test_served_call_honors_top_and_sentences(kn):
     em = new_emitter()
-    state = ServerState(em.emit, kn / "registry.json", embedder=StubEmbedder(),
-                        reranker=StubReranker("storage"), top_m=2, max_sentences=1)
+    state = ServerState(em.emit, kn / "registry.json", SearchModels(StubEmbedder(), StubReranker("storage")),
+                        SearchSettings(top=2, sentences=1))
     _call(build_server(state), "retrieve", {"query": QUERY, "packs": ["kn"]})
     assert_signal(em, "CONTEXT_BLOCK_BUILT", chunk_count=2)
 
@@ -236,7 +237,8 @@ def _open(server, page=1, document="b.md", pack="kn"):
 
 def test_pages_open_up_to_the_limit_and_a_new_question_starts_again(kn):
     em = new_emitter()
-    server = build_server(ServerState(em.emit, kn / "registry.json", embedder=StubEmbedder(), page_limit=2))
+    server = build_server(ServerState(em.emit, kn / "registry.json", SearchModels(StubEmbedder()),
+                                      SearchSettings(), page_limit=2))
     _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
     first = _open(server).content[0].text
     assert first.startswith("b.md, part 1 of 1 (1 more may be opened for this question)\n\n# Beta")
@@ -262,7 +264,8 @@ def test_a_page_that_cannot_be_opened_costs_nothing_and_says_what_can(kn):
 
 def test_opening_can_be_turned_off(kn):
     em = new_emitter()
-    server = build_server(ServerState(em.emit, kn / "registry.json", embedder=StubEmbedder(), page_limit=0))
+    server = build_server(ServerState(em.emit, kn / "registry.json", SearchModels(StubEmbedder()),
+                                      SearchSettings(), page_limit=0))
     tools = _list(server).tools
     assert [t.name for t in tools] == ["retrieve"] and "open_page" not in tools[0].description
     assert _open(server).isError

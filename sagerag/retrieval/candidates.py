@@ -39,18 +39,7 @@ def fts_query(query: str) -> str:
     return ANY_OF.join(f'"{t}"' for t in use)
 
 
-def _keyword(conn, query: str, k: int) -> list[Candidate]:
-    match = fts_query(query)
-    if not match:
-        return []
-    rows = conn.execute(
-        "SELECT rowid, bm25(fts_chunks) AS s FROM fts_chunks WHERE fts_chunks MATCH ? ORDER BY s LIMIT ?",
-        (match, k),
-    ).fetchall()
-    return [Candidate(rowid, rank, bm25) for rank, (rowid, bm25) in enumerate(rows, 1)]
-
-
-def _fuse(dense: list[Candidate], keyword: list[Candidate], rrf_k: int) -> list[Candidate]:
+def fuse(dense: list[Candidate], keyword: list[Candidate], rrf_k: int) -> list[Candidate]:
     """Both lists as one, by reciprocal rank. A tie goes to the lower id."""
     scores: dict[int, float] = {}
     for found in (*dense, *keyword):

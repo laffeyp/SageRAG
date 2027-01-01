@@ -9,7 +9,7 @@ import random
 from sagerag.indexing.build import build_pack
 from sagerag.inference.embedding import Embedder
 from sagerag.inference.pruning import prune_text, split_sentences
-from sagerag.retrieval.search import retrieve
+from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
 from sagerag.signals import new_emitter
 
 DIM = 768
@@ -93,10 +93,10 @@ def _build_pack(tmp_path):
 def test_retrieve_compresses_when_floor_and_compressor_set(tmp_path):
     pack_dir = _build_pack(tmp_path)
     emb = StubEmbedder()
-    off = retrieve([pack_dir], "the answer", emit=new_emitter().emit, embedder=emb,
+    off = retrieve([pack_dir], "the answer", SearchSettings(), SearchModels(emb), emit=new_emitter().emit,
                    trace_path=tmp_path / "a.json")
-    on = retrieve([pack_dir], "the answer", emit=new_emitter().emit, embedder=emb,
-                  compressor=StubCompressor(), compress_min_score=0.5, trace_path=tmp_path / "b.json")
+    on = retrieve([pack_dir], "the answer", SearchSettings(compress=0.5), SearchModels(emb, pruner=StubCompressor()),
+                  emit=new_emitter().emit, trace_path=tmp_path / "b.json")
     off_text = off.packs[0].rows[0].text
     on_text = on.packs[0].rows[0].text
     assert "Drop this opening line." in off_text  # uncompressed keeps the whole chunk
@@ -110,6 +110,6 @@ def test_retrieve_does_not_compress_without_a_compressor(tmp_path):
     # fall back to the answer-dropping plain reranker.
     pack_dir = _build_pack(tmp_path)
     emb = StubEmbedder()
-    res = retrieve([pack_dir], "the answer", emit=new_emitter().emit, embedder=emb,
-                   compress_min_score=0.5, trace_path=tmp_path / "c.json")
+    res = retrieve([pack_dir], "the answer", SearchSettings(compress=0.5), SearchModels(emb),
+                   emit=new_emitter().emit, trace_path=tmp_path / "c.json")
     assert "Drop this opening line." in res.packs[0].rows[0].text

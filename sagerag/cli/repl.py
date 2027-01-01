@@ -20,7 +20,7 @@ from sagerag.cli.commands import (
 from sagerag.packs.registry import PACK_DB, PACKS_FOLDER, pack_dir, read_registry
 from sagerag.packs.store import FoundPassage
 from sagerag.retrieval.presentation import load_template
-from sagerag.retrieval.search import LAST_TRACE
+from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
 from sagerag.signals import dump_jsonl, new_emitter
 
 PACK_HINT = ":<pack>"
@@ -105,7 +105,6 @@ def _cmd_repl(args) -> int:
         display.error(f"{exc}")
         return 1
     search = _SearchInBackground()
-    from sagerag.retrieval.search import retrieve
 
     top_m = args.top or TOP
     compress = args.compress
@@ -248,15 +247,9 @@ def _cmd_repl(args) -> int:
                 res = retrieve(
                     [built_dir(active)],
                     q,
+                    SearchSettings(top=top_m, sentences=max_sentences, compress=compress, template=template),
+                    SearchModels(embedder, reranker, compressor),
                     emit=em.emit,
-                    embedder=embedder,
-                    reranker=reranker,
-                    compressor=(compressor if compress is not None else None),
-                    compress_min_score=compress,
-                    max_sentences=max_sentences,
-                    template=template,
-                    trace_path=Path(LAST_TRACE),
-                    top_m=top_m,
                 )
             rows, found_in = (res.packs[0].rows if res.packs else []), built_dir(active)
             _show(res, args, args.template is not None)

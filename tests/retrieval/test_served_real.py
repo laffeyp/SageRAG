@@ -38,11 +38,11 @@ def backends():
 
 
 def _rows(pack_dir, query, embedder, reranker, *, top_m=5, floor=None):
-    from sagerag.retrieval.search import retrieve
+    from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
     from sagerag.signals import new_emitter
     res = retrieve(
-        [pack_dir], query, emit=new_emitter().emit, embedder=embedder, reranker=reranker,
-        trace_path=PACKS / "last_trace.json", top_m=top_m, rerank_min_score=floor,
+        [pack_dir], query, SearchSettings(top=top_m, min_score=floor), SearchModels(embedder, reranker),
+        emit=new_emitter().emit, trace_path=PACKS / "last_trace.json",
     )
     return res.packs[0].rows if res.packs else []
 
@@ -143,7 +143,7 @@ def test_prose_pack_serves_a_voice_through_the_user_template(backends, tmp_path)
     # Writing in an author's voice is a template, not a kind of pack: the user's
     # words and the author's passages arrive in one block, ranked by the query.
     from sagerag.indexing.build import build_pack
-    from sagerag.retrieval.search import retrieve
+    from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
     from sagerag.signals import new_emitter
 
     emb, rr = backends
@@ -166,8 +166,8 @@ def test_prose_pack_serves_a_voice_through_the_user_template(backends, tmp_path)
     ) == 0
 
     def ask(q):
-        return retrieve([pack.parent], q, emit=new_emitter().emit, embedder=emb, reranker=rr,
-                        template="Write in this voice; do not copy it.\n\n{{passages}}\n",
+        settings = SearchSettings(template="Write in this voice; do not copy it.\n\n{{passages}}\n")
+        return retrieve([pack.parent], q, settings, SearchModels(emb, rr), emit=new_emitter().emit,
                         trace_path=tmp_path / "t.json")
 
     station, rain = ask("waiting for a late train"), ask("rain at the window")
@@ -180,15 +180,14 @@ _COMPRESS_Q = "Which stability pattern stops calling a service after it keeps fa
 
 def _compress_rows(backends, query, floor):
     from sagerag.inference.pruning import default_compressor
-    from sagerag.retrieval.search import retrieve
+    from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
     from sagerag.signals import new_emitter
     emb, rr = backends
     comp = default_compressor()  # the trained XProvence keep/drop head
-    full = retrieve([SW], query, emit=new_emitter().emit, embedder=emb, reranker=rr,
-                    trace_path=PACKS / "last_trace.json", top_m=5)
-    pruned = retrieve([SW], query, emit=new_emitter().emit, embedder=emb, reranker=rr,
-                      compressor=comp, trace_path=PACKS / "last_trace.json", top_m=5,
-                      compress_min_score=floor)
+    full = retrieve([SW], query, SearchSettings(top=5), SearchModels(emb, rr), emit=new_emitter().emit,
+                    trace_path=PACKS / "last_trace.json")
+    pruned = retrieve([SW], query, SearchSettings(top=5, compress=floor), SearchModels(emb, rr, comp),
+                      emit=new_emitter().emit, trace_path=PACKS / "last_trace.json")
     full_rows = {r.id: f"{r.section}\n{r.text}" for r in full.packs[0].rows}
     comp_rows = {r.id: f"{r.section}\n{r.text}" for r in pruned.packs[0].rows}
     return full_rows, comp_rows

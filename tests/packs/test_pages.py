@@ -13,7 +13,7 @@ from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.text import split_parts
 from sagerag.packs.schema import connect
 from sagerag.packs.store import book_title, documents, open_page
-from sagerag.retrieval.search import retrieve
+from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
 from sagerag.signals import assert_signal, new_emitter
 
 
@@ -60,7 +60,8 @@ def pack(tmp_path):
 def test_the_title_path_is_indexed_and_the_passage_is_left_as_it_was(pack, tmp_path):
     assert "Big Book > Patterns > Lazy Load > How It Works\nLeave a marker in its place." in pack["stub"].seen
     for word in ("patterns", "works"):  # found only in titles
-        res = retrieve([pack["dir"]], word, emit=new_emitter().emit, embedder=Stub(), trace_path=tmp_path / "t.json")
+        res = retrieve([pack["dir"]], word, SearchSettings(), SearchModels(Stub()), emit=new_emitter().emit,
+                       trace_path=tmp_path / "t.json")
         trace = json.loads((tmp_path / "t.json").read_text())["packs"][0]
         assert trace["keyword"], word
     assert {r.text for r in res.packs[0].rows} == {"An object that knows how to get the rest.", "Leave a marker in its place."}
@@ -80,7 +81,8 @@ def test_the_reranker_reads_the_title(pack, tmp_path):
     def rerank(query, passages):
         seen.extend(passages)
         return [0.5] * len(passages)
-    retrieve([pack["dir"]], "marker", emit=new_emitter().emit, embedder=Stub(), reranker=rerank, trace_path=tmp_path / "t.json")
+    retrieve([pack["dir"]], "marker", SearchSettings(), SearchModels(Stub(), rerank), emit=new_emitter().emit,
+             trace_path=tmp_path / "t.json")
     assert all(p.startswith("Big Book > Patterns > Lazy Load") for p in seen)
 
 

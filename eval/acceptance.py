@@ -72,7 +72,7 @@ record("real_backend_tests_green", rt.returncode == 0, {"returncode": rt.returnc
 # 6. per-query served latency within budget
 from sagerag.inference.embedding import SentenceTransformerEmbedder  # noqa: E402
 from sagerag.inference.reranking import default_reranker  # noqa: E402
-from sagerag.retrieval.search import retrieve  # noqa: E402
+from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve  # noqa: E402
 from sagerag.signals import new_emitter  # noqa: E402
 
 pack = pack_dir(ROOT / "packs", "sw-arch")
@@ -80,8 +80,8 @@ emb, rr = SentenceTransformerEmbedder(), default_reranker()
 
 
 def _one(q):
-    retrieve([pack], q, emit=new_emitter().emit, embedder=emb, reranker=rr,
-             trace_path=pack.parent / "last_trace.json", top_m=5)
+    retrieve([pack], q, SearchSettings(top=5), SearchModels(emb, rr), emit=new_emitter().emit,
+             trace_path=pack.parent / "last_trace.json")
 
 
 _one("warm up")

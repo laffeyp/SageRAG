@@ -11,6 +11,7 @@ import pytest
 from sagerag.indexing.build import build_pack
 from sagerag.inference.embedding import Embedder
 from sagerag.retrieval.evaluation import score
+from sagerag.retrieval.search import SearchModels
 from sagerag.signals import new_emitter
 
 
@@ -48,7 +49,7 @@ def test_metric_arithmetic_is_correct(tmp_path):
         {"question": "q2", "answer_doc": "alpha.md", "answer_phrase": "alpha", "in_corpus": True},
         {"question": "q3", "answer_doc": None, "answer_phrase": None, "in_corpus": False},
     ]
-    m = score(pack_db.parent, questions, embedder=StubEmbedder(), reranker=StubReranker(), top_m=10)
+    m = score(pack_db.parent, questions, SearchModels(StubEmbedder(), StubReranker()))
     assert m["questions_in_corpus"] == 2
     assert m["ranks"] == [1, 2]                      # q1 -> alpha first; q2 -> alpha second
     assert m["recall_at"] == {"1": 0.5, "3": 1.0, "5": 1.0}
@@ -75,8 +76,8 @@ def test_real_eval_on_writing_pack():
         pytest.skip("writing-focus pack not built")
     q = json.loads((root / "eval" / "questions-writing-focus.json").read_text(encoding="utf-8"))
     emb = SentenceTransformerEmbedder()
-    reranked = score(pack, q["questions"], embedder=emb, reranker=default_reranker())
-    baseline = score(pack, q["questions"], embedder=emb, reranker=None)
+    reranked = score(pack, q["questions"], SearchModels(emb, default_reranker()))
+    baseline = score(pack, q["questions"], SearchModels(emb))
     assert 0.0 <= reranked["recall_at"]["5"] <= 1.0
     assert reranked["questions_in_corpus"] == sum(1 for x in q["questions"] if x["in_corpus"])
     # the reranker does real work: it moves the ranking, measured by MRR, which is

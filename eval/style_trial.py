@@ -67,7 +67,7 @@ def generate(model: str, prompt: str, num_predict: int = 160) -> str:
 def main() -> int:
     from sagerag.indexing.build import build_pack
     from sagerag.inference.embedding import default_embedder
-    from sagerag.retrieval.search import retrieve
+    from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
     from sagerag.signals import new_emitter
 
     with tempfile.TemporaryDirectory() as td:
@@ -84,8 +84,8 @@ def main() -> int:
         if code != 0:
             print(f"build failed (exit {code})", file=sys.stderr)
             return 1
-        res = retrieve([pack.parent], TASK, emit=new_emitter().emit, template=TEMPLATE,
-                       trace_path=tmp / "t.json")
+        res = retrieve([pack.parent], TASK, SearchSettings(template=TEMPLATE), SearchModels(),
+                       emit=new_emitter().emit, trace_path=tmp / "t.json")
         block = res.blocks[0]
 
     plain_prompt = f"Task: {TASK}\nWrite only the paragraph."

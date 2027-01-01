@@ -34,7 +34,7 @@ from sagerag.packs.registry import (
 )
 from sagerag.packs.store import documents, open_page, remove_source
 from sagerag.retrieval.presentation import load_template
-from sagerag.retrieval.search import LAST_TRACE, TraceKey
+from sagerag.retrieval.search import SearchModels, SearchSettings, TraceKey, retrieve
 from sagerag.signals import Tag, dump_jsonl, new_emitter
 
 LABEL = "label"
@@ -433,7 +433,6 @@ def _cmd_query(args) -> int:
     if embedder is None:
         return 1
     compress = args.compress
-    sentences = args.sentences
     compressor = None
     if compress is not None:
         try:
@@ -443,25 +442,13 @@ def _cmd_query(args) -> int:
                 f"sagerag: --compress is not installed, so passages are shown whole; install "
                 f"'sagerag[compress]' and run 'python -m spacy download xx_sent_ud_sm' ({exc})"
             )
-    from sagerag.retrieval.search import retrieve
-
+    settings = SearchSettings(top=args.top or TOP, sentences=args.sentences, compress=compress, template=template)
+    models = SearchModels(embedder, reranker, compressor)
     em = new_emitter()
 
     def run(question: str) -> None:
         with display.working(SEARCHING):
-            res = retrieve(
-                [built_at],
-                question,
-                emit=em.emit,
-                embedder=embedder,
-                reranker=reranker,
-                compressor=compressor,
-                max_sentences=sentences,
-                compress_min_score=compress,
-                template=template,
-                top_m=args.top or TOP,
-                trace_path=Path(LAST_TRACE),
-            )
+            res = retrieve([built_at], question, settings, models, emit=em.emit)
         _show(res, args, args.template is not None)
 
     if args.question is not None:
@@ -495,14 +482,6 @@ def _cmd_serve(args) -> int:
     # --dir names the project directory explicitly instead of relying on cwd.
     if args.dir:
         os.chdir(args.dir)
-    asyncio.run(
-        serve(
-            args.signals_out,
-            compress_min_score=args.compress,
-            max_sentences=args.sentences,
-            top_m=args.top,
-            template=template,
-            page_limit=args.pages,
-        )
-    )
+    settings = SearchSettings(top=args.top, sentences=args.sentences, compress=args.compress, template=template)
+    asyncio.run(serve(settings, args.pages, args.signals_out))
     return 0

@@ -7,6 +7,9 @@ of, and tool descriptions are what every client shows.
 
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import Any, Final
+
 from mcp import types
 
 from sagerag.exceptions import PageError, PageRefusal
@@ -15,7 +18,7 @@ from sagerag.retrieval.search import retrieve
 from sagerag.server.state import ServerState, _about, _names
 from sagerag.signals import Tag
 
-TEXT_CONTENT = "text"
+TEXT_CONTENT: Final = "text"
 QUERY_ARGUMENT = "query"
 PAGE_ARGUMENT = "page"
 PACK_ARGUMENT = "pack"
@@ -42,7 +45,8 @@ OPEN_PAGE_TOOL = "open_page"
 def handle_list_tools(state: ServerState) -> list[types.Tool]:
     packs = "\n".join(f"- {n}: {_about(state, n, e)}" for n, e in state.built_packs().items())
     follow = (
-        f" For a short list of places to look, set `sentences` to 2, then read the best of them with `{OPEN_PAGE_TOOL}`."
+        " For a short list of places to look, set `sentences` to 2, "
+        f"then read the best of them with `{OPEN_PAGE_TOOL}`."
         if state.page_limit
         else ""
     )
@@ -68,13 +72,13 @@ def handle_list_tools(state: ServerState) -> list[types.Tool]:
                         TYPE: INTEGER,
                         MINIMUM: 1,
                         MAXIMUM: 30,
-                        DESCRIPTION: f"passages to return from each pack (default {state.top_m})",
+                        DESCRIPTION: f"passages to return from each pack (default {state.settings.top})",
                     },
                     SENTENCES_ARGUMENT: {
                         TYPE: INTEGER,
                         MINIMUM: 1,
                         DESCRIPTION: "keep only this many of each passage's most relevant sentences "
-                        f"(default: {state.max_sentences or 'the whole passage'})",
+                        f"(default: {state.settings.sentences or 'the whole passage'})",
                     },
                 },
                 REQUIRED: [QUERY_ARGUMENT],
@@ -110,7 +114,7 @@ def _text(text: str) -> types.TextContent:
     return types.TextContent(type=TEXT_CONTENT, text=text)
 
 
-def handle_call_tool(state: ServerState, name: str, arguments: dict | None) -> list[types.TextContent]:
+def handle_call_tool(state: ServerState, name: str, arguments: dict[str, Any] | None) -> list[types.TextContent]:
     args = arguments or {}
     if name == RETRIEVE_TOOL:
         return _call_retrieve(state, args)
@@ -119,24 +123,23 @@ def handle_call_tool(state: ServerState, name: str, arguments: dict | None) -> l
     raise ValueError(f"unknown tool: {name!r}")
 
 
-def _call_retrieve(state: ServerState, args: dict) -> list[types.TextContent]:
+def _call_retrieve(state: ServerState, args: dict[str, Any]) -> list[types.TextContent]:
     packs = [str(p) for p in (args.get(PACKS_ARGUMENT) or state.active)]
     reg = state.registry()
     state.emit(Tag.TOOL_CALLED, tool_name=RETRIEVE_TOOL, packs=packs)
     state.retrieves_served += 1
     state.pages_opened = 0
+    settings = replace(
+        state.settings,
+        sentences=args.get(SENTENCES_ARGUMENT) or state.settings.sentences,
+        top=args.get(TOP_ARGUMENT) or state.settings.top,
+    )
     result = retrieve(
         [state.pack_dir(p, reg) for p in packs],
         args.get(QUERY_ARGUMENT, ""),
+        settings,
+        state.models,
         emit=state.emit,
-        embedder=state.embedder,
-        reranker=state.reranker,
-        compressor=state.compressor,
-        rerank_min_score=state.rerank_min_score,
-        compress_min_score=state.compress_min_score,
-        template=state.template,
-        max_sentences=args.get(SENTENCES_ARGUMENT) or state.max_sentences,
-        top_m=args.get(TOP_ARGUMENT) or state.top_m,
         trace_path=state.trace_path,
     )
     # One content part per pack, not one joined string, so a client can place each
@@ -153,7 +156,7 @@ def _call_retrieve(state: ServerState, args: dict) -> list[types.TextContent]:
     return parts
 
 
-def _call_open(state: ServerState, args: dict) -> list[types.TextContent]:
+def _call_open(state: ServerState, args: dict[str, Any]) -> list[types.TextContent]:
     name, document, number = (
         str(args.get(PACK_ARGUMENT, "")),
         str(args.get(DOCUMENT_ARGUMENT, "")),

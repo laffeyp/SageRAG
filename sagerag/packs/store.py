@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -22,7 +22,7 @@ from sagerag.document import ENCODING, Figure, Passage, PassageKind
 from sagerag.exceptions import PageError, PageRefusal
 from sagerag.packs.registry import PACK_DB, PACK_JSON, PackInfo
 from sagerag.packs.schema import MetaKey, connect, create_schema
-from sagerag.signals import Tag
+from sagerag.signals import Emit, Tag
 
 NO_PAGES_COLUMN = "0"
 NOT_LETTERS = "[\\W_]+"
@@ -359,7 +359,7 @@ def open_page(pack_dir: Path | str, document: str, number: int) -> Page:
     return Page(name, doc.rel_path, doc.unit, number, doc.last, text or f"(no text on this {doc.unit})")
 
 
-def remove_source(pack_path: Path | str, rel_path: str, emit: Callable[..., object]) -> int:
+def remove_source(pack_path: Path | str, rel_path: str, emit: Emit) -> int:
     """Drop one document from a built pack: delete its chunk, vector, figure, and
     source rows, rebuild the keyword index from what remains, and update the
     pack.json counts. Emits SOURCE_REMOVED. Returns 0 on success, 1 if the pack
@@ -384,7 +384,7 @@ def remove_source(pack_path: Path | str, rel_path: str, emit: Callable[..., obje
     return 0
 
 
-# `build_pack` and `retrieve` reach a pack through these.
+# `build_pack` reaches a pack through these.
 
 
 def _unfinished_sources(path: Path, recipe: str) -> tuple[dict[str, tuple[int, str]], int]:
@@ -434,11 +434,3 @@ def _delete_source_rows(conn: sqlite3.Connection, source_id: int) -> None:
     conn.execute("DELETE FROM pages WHERE source_id = ?", (source_id,))
     conn.execute("DELETE FROM chunks WHERE source_id = ?", (source_id,))
     conn.execute("DELETE FROM sources WHERE id = ?", (source_id,))
-
-
-def _dense(conn: sqlite3.Connection, qvec: list[float], k: int) -> list[Candidate]:
-    return PackStore(conn).nearest(qvec, k)
-
-
-def _fetch(conn: sqlite3.Connection, fused: list[Candidate]) -> list[FoundPassage]:
-    return PackStore(conn).passages(fused)

@@ -19,6 +19,7 @@ from sagerag.inference.embedding import SentenceTransformerEmbedder  # noqa: E40
 from sagerag.inference.reranking import default_reranker  # noqa: E402
 from sagerag.packs.registry import pack_dir as find_pack  # noqa: E402
 from sagerag.retrieval.evaluation import score  # noqa: E402
+from sagerag.retrieval.search import SearchModels  # noqa: E402
 
 EMBEDDER = "Qwen/Qwen3-Embedding-0.6B"
 RERANKER = "BAAI/bge-reranker-v2-m3"
@@ -36,8 +37,8 @@ for qf in question_files:
     q = json.loads(qf.read_text(encoding="utf-8"))
     pack_name = q["pack"]
     pack_dir = find_pack(ROOT / "packs", pack_name)
-    reranked = score(pack_dir, q["questions"], embedder=emb, reranker=rr)
-    baseline = score(pack_dir, q["questions"], embedder=emb, reranker=None)
+    reranked = score(pack_dir, q["questions"], SearchModels(emb, rr))
+    baseline = score(pack_dir, q["questions"], SearchModels(emb))
 
     sep = reranked["floor_separation"]
     out_max = sep["out_of_corpus"]["max"] if sep["out_of_corpus"] else None
