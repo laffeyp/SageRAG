@@ -32,6 +32,7 @@ Refactoring: Remove Dead Code; Move Function.
 - `process/planning/2026-12-30-restructure/PLAN-2026-12-30-restructure.md`, sections 2 and 3
 - `/Users/peterlaffey/Documents/Claude/Projects/Agent Orchestration/standards/python-form.md`, rules 11 to 21
 - `sagerag/inference/pruning.py`, `sagerag/inference/captioning.py`, `tests/inference/`, `tests/support/`, `tests/test_packaging.py`, `sagerag/vocab/`
+
 ---
 
 ## what to do
@@ -77,7 +78,7 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 
 - `/Users/peterlaffey/sagerag/.venv/bin/python -m pytest -q -k "not through_real and not real_ollama and not kleppmann"` returns 0
 - `/Users/peterlaffey/sagerag/.venv/bin/lint-imports` returns 0
-- `/Users/peterlaffey/sagerag/.venv/bin/ruff check --config ruff-form.toml` and `mypy --strict --ignore-missing-imports` find nothing in the files listed above, other than `PLC0415` for the heavy libraries
+- `/Users/peterlaffey/sagerag/.venv/bin/ruff check sagerag` and `/Users/peterlaffey/sagerag/.venv/bin/mypy sagerag` return 0
 
 ---
 

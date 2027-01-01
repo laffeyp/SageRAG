@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 069
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -94,6 +94,20 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 The signatures are those of the skeleton and every check above passes.
+
+---
+
+## outcome (closed 2026-12-31)
+
+The whole package passes `ruff check` with the rules in `pyproject.toml`, and `mypy` in strict form. `tests/test_structure.py` runs both. `main` hands each command's parser to a function of its own; the help of every command is the same to the character, as the builder compared it.
+
+The card was wrong in one place: its last command names `ruff-form.toml`, which its third item removes. The builder ran `ruff check sagerag`, which reads the same rules from `pyproject.toml`.
+
+`huggingface_hub` stays inside its function, though the plan does not list it among the heavy libraries: at the top it added 0.33 s to every command.
+
+Tests and `eval/` do not meet the rules, so a bare `ruff check` from the root reports 1115 errors. The card covers the package only.
+
+Rubber Duck Pass: no signal was added, and the fields of each are as they were.
 
 ---
 
