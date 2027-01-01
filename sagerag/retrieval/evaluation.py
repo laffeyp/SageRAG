@@ -78,6 +78,44 @@ def _rows_for(pack_dir: Path, query: str, models: SearchModels, settings: Search
     return res.packs[0].rows if res.packs else []
 
 
+def _rank_answers(
+    pack_dir: Path, questions: Sequence[Mapping[str, Any]], models: SearchModels, settings: SearchSettings
+) -> tuple[list[int | None], list[int | None], list[float]]:
+    """For questions the pack can answer: the rank of the answer phrase, the rank of the answer
+    document, and the rerank score of each answer passage that was found and scored."""
+    ranks: list[int | None] = []
+    doc_ranks: list[int | None] = []
+    scores: list[float] = []
+    for q in questions:
+        rows = _rows_for(pack_dir, q[QUESTION], models, settings)
+        rank = _phrase_rank(rows, q[ANSWER_PHRASE])
+        ranks.append(rank)
+        doc_ranks.append(_doc_rank(rows, q.get(ANSWER_DOC)))
+        if rank is not None:  # the score of the actual answer passage
+            s = rows[rank - 1].rerank_score
+            if s is not None:
+                scores.append(float(s))
+    return ranks, doc_ranks, scores
+
+
+def _best_scores(
+    pack_dir: Path, questions: Sequence[Mapping[str, Any]], models: SearchModels, settings: SearchSettings
+) -> list[float]:
+    """For questions the pack cannot answer: the best rerank score each one drew."""
+    scores: list[float] = []
+    for q in questions:
+        rows = _rows_for(pack_dir, q[QUESTION], models, settings)
+        tops = [r.rerank_score for r in rows if r.rerank_score is not None]
+        if tops:
+            scores.append(float(max(tops)))
+    return scores
+
+
+def _recall_at(ranks: list[int | None], k: int) -> float:
+    """The share of the questions answered within the first `k` passages."""
+    return round(sum(1 for r in ranks if r is not None and r <= k) / len(ranks), 3) if ranks else 0.0
+
+
 def score(
     pack_dir: Path,
     questions: Sequence[Mapping[str, Any]],
@@ -92,42 +130,19 @@ def score(
     """
     in_corpus = [q for q in questions if q.get(IN_CORPUS)]
     out_corpus = [q for q in questions if not q.get(IN_CORPUS)]
-
-    ranks: list[int | None] = []
-    doc_ranks: list[int | None] = []
-    in_scores: list[float] = []
-    for q in in_corpus:
-        rows = _rows_for(pack_dir, q[QUESTION], models, settings)
-        rank = _phrase_rank(rows, q[ANSWER_PHRASE])
-        ranks.append(rank)
-        doc_ranks.append(_doc_rank(rows, q.get(ANSWER_DOC)))
-        if rank is not None:  # the score of the actual answer passage
-            s = rows[rank - 1].rerank_score
-            if s is not None:
-                in_scores.append(float(s))
-
-    out_scores: list[float] = []
-    for q in out_corpus:
-        rows = _rows_for(pack_dir, q[QUESTION], models, settings)
-        tops = [r.rerank_score for r in rows if r.rerank_score is not None]
-        if tops:
-            out_scores.append(float(max(tops)))
-
+    ranks, doc_ranks, in_scores = _rank_answers(pack_dir, in_corpus, models, settings)
+    out_scores = _best_scores(pack_dir, out_corpus, models, settings)
     n = len(in_corpus)
-
-    def recall_at(k: int) -> float:
-        return round(sum(1 for r in ranks if r is not None and r <= k) / n, 3) if n else 0.0
-
-    def doc_recall_at(k: int) -> float:
-        return round(sum(1 for r in doc_ranks if r is not None and r <= k) / n, 3) if n else 0.0
-
     mrr = round(sum((1.0 / r) for r in ranks if r) / n, 3) if n else 0.0
     ndcg = round(sum((1.0 / math.log2(r + 1)) for r in ranks if r) / n, 3) if n else 0.0
-
     return {
         QUESTIONS_IN_CORPUS: n,
-        RECALL_AT: {AT_1: recall_at(1), AT_3: recall_at(3), AT_5: recall_at(5)},
-        DOCUMENT_RECALL_AT: {AT_1: doc_recall_at(1), AT_3: doc_recall_at(3), AT_5: doc_recall_at(5)},
+        RECALL_AT: {AT_1: _recall_at(ranks, 1), AT_3: _recall_at(ranks, 3), AT_5: _recall_at(ranks, 5)},
+        DOCUMENT_RECALL_AT: {
+            AT_1: _recall_at(doc_ranks, 1),
+            AT_3: _recall_at(doc_ranks, 3),
+            AT_5: _recall_at(doc_ranks, 5),
+        },
         MRR: mrr,
         NDCG: ndcg,
         RANKS: ranks,

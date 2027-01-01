@@ -25,16 +25,15 @@ MEMORY_PAGES = "SC_PHYS_PAGES"
 
 WORKER_MEMORY = 24 * 2**30  # for each worker reading a book: one of 1,100 to 1,300 pages takes 17 to 20 GB
 
-
-def read_source(path: Path) -> tuple[bytes, str]:
-    data = path.read_bytes()
-    return data, hashlib.sha256(data).hexdigest()
-
-
 Choice = Callable[[Path], Extractor]  # the extractor that reads a given file
 Reading = tuple[Structure, str | None, int]  # what a default Choice is made from: `default_choice`'s arguments
 
 _WORKER_CHOICE: Choice
+
+
+def read_source(path: Path) -> tuple[bytes, str]:
+    data = path.read_bytes()
+    return data, hashlib.sha256(data).hexdigest()
 
 
 def default_choice(structure: Structure, model: str | None, max_tokens: int) -> Choice:

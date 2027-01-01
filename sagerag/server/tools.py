@@ -42,7 +42,7 @@ RETRIEVE_TOOL = "retrieve"
 OPEN_PAGE_TOOL = "open_page"
 
 
-def handle_list_tools(state: ServerState) -> list[types.Tool]:
+def _retrieve_tool(state: ServerState) -> types.Tool:
     packs = "\n".join(f"- {n}: {_about(state, n, e)}" for n, e in state.built_packs().items())
     follow = (
         " For a short list of places to look, set `sentences` to 2, "
@@ -50,63 +50,67 @@ def handle_list_tools(state: ServerState) -> list[types.Tool]:
         if state.page_limit
         else ""
     )
-    tools = [
-        types.Tool(
-            name=RETRIEVE_TOOL,
-            description=(
-                "Search the user's own books and documents. Returns passages in the source's own words, "
-                "each cited by document and page. Ask in plain words that describe the problem; do not "
-                "name the answer you expect. The passages are ranked, but the right one is not always "
-                f"first: read them and judge.{follow}\n\nPacks:\n{packs or '(none is built yet)'}"
-            ),
-            inputSchema={
-                TYPE: OBJECT,
-                PROPERTIES: {
-                    QUERY_ARGUMENT: {TYPE: STRING, DESCRIPTION: "the question or problem, in plain words"},
-                    PACKS_ARGUMENT: {
-                        TYPE: ARRAY,
-                        ITEMS: {TYPE: STRING},
-                        DESCRIPTION: "the packs to search, by the names listed above",
-                    },
-                    TOP_ARGUMENT: {
-                        TYPE: INTEGER,
-                        MINIMUM: 1,
-                        MAXIMUM: 30,
-                        DESCRIPTION: f"passages to return from each pack (default {state.settings.top})",
-                    },
-                    SENTENCES_ARGUMENT: {
-                        TYPE: INTEGER,
-                        MINIMUM: 1,
-                        DESCRIPTION: "keep only this many of each passage's most relevant sentences "
-                        f"(default: {state.settings.sentences or 'the whole passage'})",
-                    },
+    return types.Tool(
+        name=RETRIEVE_TOOL,
+        description=(
+            "Search the user's own books and documents. Returns passages in the source's own words, "
+            "each cited by document and page. Ask in plain words that describe the problem; do not "
+            "name the answer you expect. The passages are ranked, but the right one is not always "
+            f"first: read them and judge.{follow}\n\nPacks:\n{packs or '(none is built yet)'}"
+        ),
+        inputSchema={
+            TYPE: OBJECT,
+            PROPERTIES: {
+                QUERY_ARGUMENT: {TYPE: STRING, DESCRIPTION: "the question or problem, in plain words"},
+                PACKS_ARGUMENT: {
+                    TYPE: ARRAY,
+                    ITEMS: {TYPE: STRING},
+                    DESCRIPTION: "the packs to search, by the names listed above",
                 },
-                REQUIRED: [QUERY_ARGUMENT],
+                TOP_ARGUMENT: {
+                    TYPE: INTEGER,
+                    MINIMUM: 1,
+                    MAXIMUM: 30,
+                    DESCRIPTION: f"passages to return from each pack (default {state.settings.top})",
+                },
+                SENTENCES_ARGUMENT: {
+                    TYPE: INTEGER,
+                    MINIMUM: 1,
+                    DESCRIPTION: "keep only this many of each passage's most relevant sentences "
+                    f"(default: {state.settings.sentences or 'the whole passage'})",
+                },
             },
-        )
-    ]
+            REQUIRED: [QUERY_ARGUMENT],
+        },
+    )
+
+
+def _open_page_tool(state: ServerState) -> types.Tool:
+    return types.Tool(
+        name=OPEN_PAGE_TOOL,
+        description=(
+            f"Read one whole page of a document that `{RETRIEVE_TOOL}` cited. Give the pack, and the document "
+            "and page as the citation shows them: `[2] Refactoring.pdf p.119` is document "
+            '"Refactoring.pdf", page 119; `essay.txt part 7` is page 7. To read on, ask for the next '
+            f"page. You may open {state.page_limit} pages for each question; a new `{RETRIEVE_TOOL}` starts "
+            "the count again."
+        ),
+        inputSchema={
+            TYPE: OBJECT,
+            PROPERTIES: {
+                PACK_ARGUMENT: {TYPE: STRING},
+                DOCUMENT_ARGUMENT: {TYPE: STRING, DESCRIPTION: "the document's file name, as cited"},
+                PAGE_ARGUMENT: {TYPE: INTEGER, MINIMUM: 1, DESCRIPTION: "the page or part number, as cited"},
+            },
+            REQUIRED: [PACK_ARGUMENT, DOCUMENT_ARGUMENT, PAGE_ARGUMENT],
+        },
+    )
+
+
+def handle_list_tools(state: ServerState) -> list[types.Tool]:
+    tools = [_retrieve_tool(state)]
     if state.page_limit:
-        tools.append(
-            types.Tool(
-                name=OPEN_PAGE_TOOL,
-                description=(
-                    f"Read one whole page of a document that `{RETRIEVE_TOOL}` cited. Give the pack, and the document "
-                    "and page as the citation shows them: `[2] Refactoring.pdf p.119` is document "
-                    '"Refactoring.pdf", page 119; `essay.txt part 7` is page 7. To read on, ask for the next '
-                    f"page. You may open {state.page_limit} pages for each question; a new `{RETRIEVE_TOOL}` starts "
-                    "the count again."
-                ),
-                inputSchema={
-                    TYPE: OBJECT,
-                    PROPERTIES: {
-                        PACK_ARGUMENT: {TYPE: STRING},
-                        DOCUMENT_ARGUMENT: {TYPE: STRING, DESCRIPTION: "the document's file name, as cited"},
-                        PAGE_ARGUMENT: {TYPE: INTEGER, MINIMUM: 1, DESCRIPTION: "the page or part number, as cited"},
-                    },
-                    REQUIRED: [PACK_ARGUMENT, DOCUMENT_ARGUMENT, PAGE_ARGUMENT],
-                },
-            )
-        )
+        tools.append(_open_page_tool(state))
     return tools
 
 

@@ -18,20 +18,24 @@ from __future__ import annotations
 import os
 import re
 import sys
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import PurePath
+from typing import Any, Final
 
-from rich.console import Console, Group
+from rich.console import Console, Group, JustifyMethod, RenderableType
 from rich.markdown import Markdown
 from rich.padding import Padding
+from rich.status import Status
 from rich.table import Table
 from rich.text import Text
 from rich.theme import Theme
 
 from sagerag.document import PassageKind
-from sagerag.packs.store import IMAGE_MARK, FoundPassage, PageUnit
+from sagerag.ingestion.checking import Report, ranges
+from sagerag.packs.store import IMAGE_MARK, FoundPassage, Page, PageUnit
 from sagerag.retrieval.search import TraceKey
-from sagerag.signals import Tag
+from sagerag.signals import Emit, Tag
 
 LESS_VARIABLE = "LESS"
 LESS_DEFAULTS = "FRX"
@@ -42,9 +46,9 @@ PLURAL_ENDING = "s"
 CODE_THEME = "ansi_dark"
 DIM = "dim"
 PACK_COLUMN = "PACK"
-LEFT = "left"
+LEFT: Final = "left"
 CHUNKS_COLUMN = "CHUNKS"
-RIGHT = "right"
+RIGHT: Final = "right"
 BUILT_COLUMN = "BUILT"
 FILE_COLUMN = "FILE"
 PAGES_COLUMN = "PAGES"
@@ -90,6 +94,14 @@ _THEME = Theme({f"markdown.h{n}": "bold" for n in range(1, 7)})
 _PLAIN_SUFFIXES = {"", ".txt", ".text"}
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
+# What each downloaded part is, and its size in GB. Never a bare "model": to most people
+# that means a chat AI.
+PARTS = {
+    "Qwen/Qwen3-Embedding-0.6B": ("embedding model", 1.2),
+    "BAAI/bge-reranker-v2-m3": ("reranker", 2.3),
+    "naver/xprovence-reranker-bgem3-v2": ("sentence pruner", 2.3),
+}
+
 
 def out() -> Console:
     return Console(theme=_THEME, highlight=False)
@@ -125,7 +137,7 @@ def _clean(text: str) -> str:
     return re.sub(BLANK_LINES, "\n\n", _CONTROL.sub("", text)).strip("\n")
 
 
-def _body(passage: FoundPassage):
+def _body(passage: FoundPassage) -> Text | Markdown:
     text = _clean(passage.text)
     plain = PurePath(passage.rel_path).suffix.lower() in _PLAIN_SUFFIXES
     if plain and passage.kind == PassageKind.PARAGRAPH:
@@ -137,7 +149,8 @@ def passages(pack_name: str, rows: list[FoundPassage]) -> Group:
     """One pack's passages: number and source, page and section, then the text."""
     if not rows:
         return Group(Text(f"No relevant passage found in {pack_name}."))
-    parts = [Text.assemble((pack_name, BOLD), (f"  {_count(len(rows), PASSAGE_NOUN)}", DIM)), Text()]
+    head = Text.assemble((pack_name, BOLD), (f"  {_count(len(rows), PASSAGE_NOUN)}", DIM))
+    parts: list[RenderableType] = [head, Text()]
     for n, row in enumerate(rows, 1):
         parts.append(Text.assemble((f"{n:>2}  ", "bold cyan"), (_clean(row.rel_path), "bold cyan")))
         place = [f"p.{row.page}"] if row.page is not None else ([f"part {row.part}"] if row.part is not None else [])
@@ -148,7 +161,7 @@ def passages(pack_name: str, rows: list[FoundPassage]) -> Group:
     return Group(*parts)
 
 
-def page(p) -> Group:
+def page(p: Page) -> Group:
     """One page of a document: where it is, then its text."""
     place = f"p.{p.number} of {p.last}" if p.unit is PageUnit.PAGE else f"part {p.number} of {p.last}"
     return Group(
@@ -160,16 +173,16 @@ def page(p) -> Group:
     )
 
 
-def show_page(p, *, pager: bool = True) -> None:
-    _draw(page(p), MEASURE, pager)
+def show_page(p: Page, *, pager: bool = True) -> None:
+    _draw(page(p), MEASURE, pager=pager)
 
 
 def show_passages(pack_name: str, rows: list[FoundPassage], *, pager: bool = True) -> None:
     """Draw passages on the screen, through the pager when they overflow it."""
-    _draw(passages(pack_name, rows), MEASURE + INDENT, pager)
+    _draw(passages(pack_name, rows), MEASURE + INDENT, pager=pager)
 
 
-def _draw(drawn, width: int, pager: bool) -> None:
+def _draw(drawn: Group, width: int, *, pager: bool) -> None:
     console = out()
     width = min(console.width, width)
     if not (pager and sys.stdin.isatty()):
@@ -182,7 +195,7 @@ def _draw(drawn, width: int, pager: bool) -> None:
         console.print(drawn, width=width)
 
 
-def _table(*columns: tuple[str, str]) -> Table:
+def _table(*columns: tuple[str, JustifyMethod]) -> Table:
     table = Table(box=None, pad_edge=False, padding=(0, 3, 0, 0), header_style=DIM)
     for name, justify in columns:
         table.add_column(name, justify=justify)
@@ -192,18 +205,15 @@ def _table(*columns: tuple[str, str]) -> Table:
 def show_packs(rows: list[tuple[str, str, str, str]]) -> None:
     """`rows` are (name, chunks, built, note)."""
     noted = any(r[3] for r in rows)
-    table = _table(
-        (PACK_COLUMN, LEFT), (CHUNKS_COLUMN, RIGHT), (BUILT_COLUMN, LEFT), *([(NOTE_COLUMN, LEFT)] if noted else [])
-    )
+    note_column: list[tuple[str, JustifyMethod]] = [(NOTE_COLUMN, LEFT)] if noted else []
+    table = _table((PACK_COLUMN, LEFT), (CHUNKS_COLUMN, RIGHT), (BUILT_COLUMN, LEFT), *note_column)
     for row in rows:
         table.add_row(*(Text(c) for c in (row if noted else row[:3])))
     out().print(table)
 
 
-def show_check(reports) -> None:
+def show_check(reports: list[Report]) -> None:
     """Each file on a line, and under it what a person should look at."""
-    from sagerag.ingestion.checking import ranges
-
     table = _table(
         (FILE_COLUMN, LEFT),
         (PAGES_COLUMN, RIGHT),
@@ -229,7 +239,7 @@ def show_check(reports) -> None:
                 out().print(Padding(Text(note), (0, 0, 0, 2)))
 
 
-def show_trace(trace: dict) -> None:
+def show_trace(trace: Mapping[str, Any]) -> None:
     """One row per chunk the last retrieve looked at: returned chunks first, then
     the rest in fused order, then those the fusion cut."""
     console = out()
@@ -276,40 +286,33 @@ def show_commands(rows: list[tuple[str, str]], *, console: Console | None = None
 
 
 @contextmanager
-def working(message: str):
+def working(message: str) -> Iterator[Status]:
     """A spinner on stderr while something runs; silent when stderr is not a terminal."""
     with err().status(Text(message)) as status:
         yield status
 
 
-# What each downloaded part is, and its size in GB. Never a bare "model": to most people
-# that means a chat AI.
-PARTS = {
-    "Qwen/Qwen3-Embedding-0.6B": ("embedding model", 1.2),
-    "BAAI/bge-reranker-v2-m3": ("reranker", 2.3),
-    "naver/xprovence-reranker-bgem3-v2": ("sentence pruner", 2.3),
-}
-
-
 def missing_parts(*names: str) -> list[str]:
     """Those of `names` that are not on this computer yet."""
     try:
+        # Not at the top: it takes a third of a second, which every command would pay.
         from huggingface_hub import try_to_load_from_cache
     except ImportError:
         return []  # the loader reports what is missing
     return [n for n in names if not isinstance(try_to_load_from_cache(n, CONFIG_JSON), str)]
 
 
-def quiet_libraries(downloading: bool = False) -> None:
+def quiet_libraries(*, downloading: bool = False) -> None:
     """Hide the login warning and the bar Hugging Face prints at every start. While a part
     is being downloaded its bar stays, since that takes minutes."""
     os.environ.setdefault(HF_HUB_VERBOSITY, QUIET)
     os.environ.setdefault(TRANSFORMERS_VERBOSITY, QUIET)
     try:
-        from huggingface_hub.utils import enable_progress_bars
+        from huggingface_hub.utils import enable_progress_bars  # type: ignore[attr-defined]  # its __all__ is made at run time
         from transformers.utils import logging as hf_logging
 
-        hf_logging.disable_progress_bar()  # turns the download bars off as well
+        # Turns the download bars off as well.
+        hf_logging.disable_progress_bar()  # type: ignore[no-untyped-call]  # transformers does not type it
         if downloading:
             enable_progress_bars()
     except ImportError:
@@ -317,7 +320,7 @@ def quiet_libraries(downloading: bool = False) -> None:
 
 
 @contextmanager
-def starting(*names: str):
+def starting(*names: str) -> Iterator[None]:
     """Load the parts of search named, saying what is downloaded if any has to be."""
     kinds = AND_BETWEEN.join(PARTS.get(n, (n, None))[0] for n in names)
     missing = missing_parts(*names)
@@ -337,7 +340,7 @@ class BuildProgress:
     """Follows a build through its signals: a live line while it runs, a line for
     each file skipped, and one line at the end. Passes every signal on to `emit`."""
 
-    def __init__(self, emit, name: str, status=None):
+    def __init__(self, emit: Emit, name: str, status: Status | None = None) -> None:
         self._emit, self._name, self._status = emit, name, status
         self._console = status.console if status is not None else None
         self._file, self._figures, self._done, self._embedded, self._read = "", 0, 0, 0, 0
@@ -348,7 +351,7 @@ class BuildProgress:
         if self._status is not None:
             self._status.update(Text(f"{self._name}: {doing}"))
 
-    def __call__(self, tag: str, **p):
+    def __call__(self, tag: str, **p: Any) -> object:  # noqa: ANN401 - a signal's fields, which differ by tag
         result = self._emit(tag, **p)
         if tag == Tag.SOURCE_EXTRACTED:
             self._file, self._figures, self._done = p[REL_PATH], p[FIGURE_COUNT], 0

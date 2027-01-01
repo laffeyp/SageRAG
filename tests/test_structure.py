@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "sagerag"
 TREE = {
@@ -58,6 +60,21 @@ def test_the_test_folders_match_the_package():
 def test_packages_import_only_what_they_may():
     done = subprocess.run([Path(sys.executable).with_name("lint-imports")], cwd=ROOT, capture_output=True, text=True)
     assert done.returncode == 0, done.stdout
+
+
+def run_on_the_package(tool, *command):
+    """Run a checking tool from the root, as it is run by hand; skip where it is not installed."""
+    pytest.importorskip(tool)
+    done = subprocess.run([sys.executable, "-m", tool, *command, "sagerag"], cwd=ROOT, capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_package_meets_the_rules_for_code():
+    run_on_the_package("ruff", "check")
+
+
+def test_the_package_passes_mypy():
+    run_on_the_package("mypy")
 
 
 def test_every_source_file_is_in_git():

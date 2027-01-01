@@ -160,8 +160,7 @@ def test_query_prints_cited_block(tmp_path, monkeypatch, capsys):
     _registry(tmp_path, src)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(commands, "default_embedder", lambda: StubEmbedder())
-    import sagerag.inference.reranking as rr
-    monkeypatch.setattr(rr, "default_reranker", lambda: (_ for _ in ()).throw(ImportError("no torch")))
+    monkeypatch.setattr(commands, "default_reranker", lambda: (_ for _ in ()).throw(ImportError("no torch")))
     code = cli.main(["query", "demo", "replication"])
     out = capsys.readouterr().out
     assert code == 0

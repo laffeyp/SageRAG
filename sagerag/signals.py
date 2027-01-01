@@ -26,9 +26,11 @@ NAME = "name"
 VOCABULARY_PACKAGE = "sagerag.vocab"
 
 DEFAULT_VOCABULARY_PATH = "signals/0.7.json"
+VOCAB_VERSION = "0.7"
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 Emit = Callable[..., object]  # what a step is handed to signal with: a tag, then its payload fields
+SignalSource = Union[SignalEmitter, Iterable[Signal]]  # what the assertions read
 
 
 class Tag(StrEnum):
@@ -133,8 +135,6 @@ def new_emitter(
     return SignalEmitter(load_vocabulary(path), max_buffer=max_buffer)  # type: ignore[arg-type]  # None: unbounded
 
 
-SignalSource = Union[SignalEmitter, Iterable[Signal]]
-
 
 def _signals(source: SignalSource) -> list[Signal]:
     if isinstance(source, SignalEmitter):
@@ -172,6 +172,3 @@ def assert_no_signal(source: SignalSource, tag: str) -> None:
     found = [s for s in _signals(source) if s.tag == tag]
     if found:
         raise AssertionError(f"Unexpected signal '{tag}' captured {len(found)}x")
-
-
-VOCAB_VERSION = "0.7"

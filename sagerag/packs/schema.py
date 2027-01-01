@@ -8,6 +8,10 @@ from pathlib import Path
 
 import sqlite_vec
 
+# Titles are indexed, pages stored, picture labels left out and short sections joined.
+# A pack at an older version is built again.
+SCHEMA_VERSION = "4"
+
 
 class MetaKey(StrEnum):
     """The keys of the `meta` table."""
@@ -92,6 +96,3 @@ def create_schema(conn: sqlite3.Connection, dim: int) -> None:
         """
     )
     conn.commit()
-
-
-SCHEMA_VERSION = "4"  # titles indexed, pages stored, no picture labels, short sections joined; a pack at an older version rebuilds fresh

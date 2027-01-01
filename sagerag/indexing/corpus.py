@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -35,6 +35,8 @@ CORPORA_FOLDER = "corpora"
 MANIFEST = "corpus.json"
 _USER_AGENT = "sagerag-corpus-fetch"  # generic; never carries the user's identity
 _CHUNK = 1 << 16
+
+LineReport = Callable[[str], object]  # is handed one line about each document, for a person
 
 
 def load_manifest(path: Path) -> dict[str, Any]:
@@ -80,9 +82,54 @@ class FetchResult:
         return 0
 
 
-def fetch_corpus(
-    manifest: dict[str, Any], corpora_dir: Path, report: Callable[[str], object] = lambda s: None
-) -> FetchResult:
+def _check_local(ref: str, dest: Path, source: Mapping[str, str], res: FetchResult, report: LineReport) -> None:
+    """A document with no address: say whether it differs from the manifest or is not there."""
+    if dest.exists():
+        res.mismatch.append(ref)
+        report(f"MISMATCH {ref} (local copy; sha256 differs from manifest)")
+    else:
+        res.missing_local.append(ref)
+        report(f"MISSING  {ref} (local source: {source.get(REASON, 'no url')}; provide it by hand)")
+
+
+def _fetch(
+    ref: str, source: Mapping[str, str], dest: Path, want: str, res: FetchResult, report: LineReport
+) -> None:
+    """Download one document and check what arrived."""
+    try:
+        report(f"fetching {ref} <- {source[URL_KIND]}")
+        _download(source[URL_KIND], dest)
+    except Exception as exc:  # noqa: BLE001 - network, IO or HTTP: reported, and the others go on
+        res.failed.append((ref, str(exc)))
+        report(f"FAILED   {ref} ({exc})")
+        return
+    got = sha256_file(dest)
+    if got == want:
+        res.fetched.append(ref)
+        report(f"fetched  {ref} (sha256 ok)")
+    else:
+        res.mismatch.append(ref)
+        report(f"MISMATCH {ref} (downloaded sha256 {got[:12]} != manifest {want[:12]})")
+
+
+def _restore(ref: str, doc: Mapping[str, Any], dest: Path, res: FetchResult, report: LineReport) -> None:
+    """Make one document of the manifest be at `dest`, or record why it is not."""
+    want = doc[SHA256]
+    source = doc.get(SOURCE, {})
+    kind = source.get(KIND)
+    if dest.exists() and sha256_file(dest) == want:
+        res.present.append(ref)
+        report(f"present  {ref}")
+    elif kind == LOCAL_KIND:
+        _check_local(ref, dest, source, res, report)
+    elif kind != URL_KIND:
+        res.failed.append((ref, f"unknown source kind {kind!r}"))
+        report(f"FAILED   {ref} (unknown source kind {kind!r})")
+    else:
+        _fetch(ref, source, dest, want, res, report)
+
+
+def fetch_corpus(manifest: dict[str, Any], corpora_dir: Path, report: LineReport = lambda s: None) -> FetchResult:
     """Restore `corpora/` from the manifest; verify each file's sha256.
 
     `report` is called with one human-readable line per document (for stderr).
@@ -95,43 +142,5 @@ def fetch_corpus(
     for pack_name, pack in manifest[PACKS_KEY].items():
         for doc in pack.get(DOCUMENTS, []):
             ref = f"{pack_name}/{doc[PATH]}"
-            dest = corpora_dir / pack_name / doc[PATH]
-            want = doc[SHA256]
-            source = doc.get(SOURCE, {})
-            kind = source.get(KIND)
-
-            if dest.exists() and sha256_file(dest) == want:
-                res.present.append(ref)
-                report(f"present  {ref}")
-                continue
-
-            if kind == LOCAL_KIND:
-                if dest.exists():
-                    res.mismatch.append(ref)
-                    report(f"MISMATCH {ref} (local copy; sha256 differs from manifest)")
-                else:
-                    res.missing_local.append(ref)
-                    report(f"MISSING  {ref} (local source: {source.get(REASON, 'no url')}; provide it by hand)")
-                continue
-
-            if kind != URL_KIND:
-                res.failed.append((ref, f"unknown source kind {kind!r}"))
-                report(f"FAILED   {ref} (unknown source kind {kind!r})")
-                continue
-
-            try:
-                report(f"fetching {ref} <- {source[URL_KIND]}")
-                _download(source[URL_KIND], dest)
-            except Exception as exc:  # noqa: BLE001 - network, IO or HTTP: reported, and the others go on
-                res.failed.append((ref, str(exc)))
-                report(f"FAILED   {ref} ({exc})")
-                continue
-
-            got = sha256_file(dest)
-            if got == want:
-                res.fetched.append(ref)
-                report(f"fetched  {ref} (sha256 ok)")
-            else:
-                res.mismatch.append(ref)
-                report(f"MISMATCH {ref} (downloaded sha256 {got[:12]} != manifest {want[:12]})")
+            _restore(ref, doc, corpora_dir / pack_name / doc[PATH], res, report)
     return res

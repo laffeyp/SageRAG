@@ -32,6 +32,35 @@ sagerag = "sagerag.cli:main"
 [tool.setuptools.packages.find]
 include = ["sagerag*"]
 
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["sagerag/vendor"]
+
+[tool.ruff.lint]
+select = [
+  "F", "E", "I", "N999", "N818", "INP001", "D100", "D104", "D400", "PLC0415", "ERA001", "FBT001",
+  "SLF001", "RUF012", "ANN", "B006", "N801", "N802", "N806", "PLW0603", "E722", "BLE001",
+  "S110", "B904", "SIM115", "RUF006", "ASYNC210", "ASYNC230", "ASYNC251", "PLR0913",
+]
+
+[tool.ruff.lint.pylint]
+max-args = 6
+
+[tool.ruff.lint.per-file-ignores]
+"{tests,scripts,eval}/**" = ["INP001"]  # not packages
+# A heavy library is imported where it is needed, so that `sagerag --help` and the REPL's prompt stay quick.
+"sagerag/cli/commands.py" = ["PLC0415"]  # server/app.py, which loads mcp
+"sagerag/cli/display.py" = ["PLC0415"]  # huggingface_hub, and transformers, which loads torch
+"sagerag/indexing/workers.py" = ["PLC0415"]  # transformers, which loads torch
+"sagerag/inference/embedding.py" = ["PLC0415"]  # sentence_transformers, which loads torch
+"sagerag/inference/pruning.py" = ["PLC0415"]  # transformers
+"sagerag/inference/reranking.py" = ["PLC0415"]  # sentence_transformers, which loads torch
+"sagerag/ingestion/checking.py" = ["PLC0415"]  # pypdfium2
+"sagerag/ingestion/docling.py" = ["PLC0415"]  # docling, docling_core, and headings.py, which imports them
+"sagerag/ingestion/passages.py" = ["PLC0415"]  # docling_core
+"sagerag/ingestion/pdf.py" = ["PLC0415"]  # pypdfium2
+
 [tool.mypy]
 strict = true
 files = ["sagerag"]

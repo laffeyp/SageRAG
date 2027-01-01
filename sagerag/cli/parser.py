@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Callable
 
 from sagerag.cli.commands import (
     _cmd_add,
@@ -147,7 +148,7 @@ def _positive(text: str) -> int:
     return int(text)
 
 
-def _add_search_options(parser, *, pager: bool) -> None:
+def _add_search_options(parser: argparse.ArgumentParser, *, pager: bool) -> None:
     """The settings of a search, the same for `query`, `repl`, and `serve`."""
     parser.add_argument(
         OPTION_TOP,
@@ -179,120 +180,144 @@ def _add_search_options(parser, *, pager: bool) -> None:
         )
 
 
-def main(argv=None) -> int:
-    parser = _MainParser(prog=PROGRAM)
-    sub = parser.add_subparsers(
-        dest=COMMAND_ARGUMENT, required=True, metavar=COMMAND_METAVAR, parser_class=argparse.ArgumentParser
-    )
-
-    p_add = sub.add_parser(ADD, help="register a source dir (no build)")
-    p_add.add_argument(DIR_ARGUMENT, help="a folder of documents, or one file")
-    p_add.add_argument(OPTION_NAME, required=True, help="the pack's name")
-    p_add.add_argument(
+def _define_add(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(DIR_ARGUMENT, help="a folder of documents, or one file")
+    parser.add_argument(OPTION_NAME, required=True, help="the pack's name")
+    parser.add_argument(
         OPTION_PROFILE,
         choices=sorted(PROFILES),
         default=DEFAULT_PROFILE,
         help="chunking profile for the pack's text kind (default: %(default)s)",
     )
-    p_add.add_argument(
+    parser.add_argument(
         OPTION_FOR,
         dest=LABEL_ARGUMENT,
         metavar=LABEL_METAVAR,
         help="a note on what the pack is for, shown by `packs`; it changes nothing else",
     )
-    p_add.add_argument(
+    parser.add_argument(
         OPTION_CAPTIONS,
         action=STORE_TRUE,
         help="have a vision model describe each figure and make the description "
         "searchable; it is the vision model's text, not the book's, and it is slow",
     )
-    p_add.add_argument(
+    parser.add_argument(
         OPTION_STRUCTURE,
         choices=list(Structure),
         default=Structure.DOCLING,
         help="how a PDF is divided and titled: by Docling's own structure, or by "
         "SageRAG's earlier rules (default: %(default)s)",
     )
-    p_add.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
-    p_add.set_defaults(func=_cmd_add)
+    parser.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
+    parser.set_defaults(func=_cmd_add)
 
-    p_check = sub.add_parser(CHECK, help="say what to look at in each book before building it")
-    p_check.add_argument(PATH_ARGUMENT, help="a folder of documents, or one file")
-    p_check.set_defaults(func=_cmd_check)
 
-    p_remove = sub.add_parser(REMOVE, help="take one document out of a pack; the file itself is kept")
-    p_remove.add_argument(PACK_ARGUMENT)
-    p_remove.add_argument(DOC_ARGUMENT, help="the document's path relative to the pack's dir")
-    p_remove.add_argument(OPTION_YES, action=STORE_TRUE, help="do not ask first")
-    p_remove.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
-    p_remove.set_defaults(func=_cmd_remove)
+def _define_check(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(PATH_ARGUMENT, help="a folder of documents, or one file")
+    parser.set_defaults(func=_cmd_check)
 
-    p_build = sub.add_parser(BUILD, help="build one or all registered packs")
-    p_build.add_argument(NAME_ARGUMENT, nargs="?")
-    p_build.add_argument(OPTION_EMBED, metavar=ADAPTER_MODEL_METAVAR, help=EMBED_HELP)
-    p_build.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
-    p_build.set_defaults(func=_cmd_build)
 
-    p_packs = sub.add_parser(PACKS, help="list built packs (read-only)")
-    p_packs.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
-    p_packs.set_defaults(func=_cmd_packs)
+def _define_remove(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(PACK_ARGUMENT)
+    parser.add_argument(DOC_ARGUMENT, help="the document's path relative to the pack's dir")
+    parser.add_argument(OPTION_YES, action=STORE_TRUE, help="do not ask first")
+    parser.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
+    parser.set_defaults(func=_cmd_remove)
 
-    p_fetch = sub.add_parser(FETCH, help="restore corpora/ from corpus.json (verify sha256)")
-    p_fetch.add_argument(OPTION_MANIFEST, default=MANIFEST, metavar=PATH_METAVAR)
-    p_fetch.add_argument(OPTION_CORPORA_DIR, default=CORPORA_FOLDER, metavar=DIR_METAVAR)
-    p_fetch.set_defaults(func=_cmd_fetch)
 
-    p_inspect = sub.add_parser(INSPECT, help="print the last retrieve trace (read-only)")
-    p_inspect.add_argument(WHAT_ARGUMENT, choices=[LAST_SEARCH])
-    p_inspect.add_argument(OPTION_TRACE_PATH, default=LAST_TRACE, metavar=PATH_METAVAR)
-    p_inspect.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
-    p_inspect.set_defaults(func=_cmd_inspect)
+def _define_build(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(NAME_ARGUMENT, nargs="?")
+    parser.add_argument(OPTION_EMBED, metavar=ADAPTER_MODEL_METAVAR, help=EMBED_HELP)
+    parser.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
+    parser.set_defaults(func=_cmd_build)
 
-    p_query = sub.add_parser(QUERY, help="query a built pack and print the cited result")
-    p_query.add_argument(PACK_ARGUMENT)
-    p_query.add_argument(QUESTION_ARGUMENT, nargs="?", help="omit to open a read loop over the pack")
-    _add_search_options(p_query, pager=True)
-    p_query.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
-    p_query.set_defaults(func=_cmd_query)
 
-    p_open = sub.add_parser(OPEN, help="read one page of a document whole")
-    p_open.add_argument(PACK_ARGUMENT)
-    p_open.add_argument(DOCUMENT_ARGUMENT, help="its file name as cited, or enough of it to tell it from the others")
-    p_open.add_argument(PAGE_ARGUMENT, type=_positive, help="the page number as cited (p.42), or the part number")
-    p_open.add_argument(
+def _define_packs(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
+    parser.set_defaults(func=_cmd_packs)
+
+
+def _define_fetch(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(OPTION_MANIFEST, default=MANIFEST, metavar=PATH_METAVAR)
+    parser.add_argument(OPTION_CORPORA_DIR, default=CORPORA_FOLDER, metavar=DIR_METAVAR)
+    parser.set_defaults(func=_cmd_fetch)
+
+
+def _define_inspect(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(WHAT_ARGUMENT, choices=[LAST_SEARCH])
+    parser.add_argument(OPTION_TRACE_PATH, default=LAST_TRACE, metavar=PATH_METAVAR)
+    parser.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
+    parser.set_defaults(func=_cmd_inspect)
+
+
+def _define_query(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(PACK_ARGUMENT)
+    parser.add_argument(QUESTION_ARGUMENT, nargs="?", help="omit to open a read loop over the pack")
+    _add_search_options(parser, pager=True)
+    parser.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
+    parser.set_defaults(func=_cmd_query)
+
+
+def _define_open(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(PACK_ARGUMENT)
+    parser.add_argument(DOCUMENT_ARGUMENT, help="its file name as cited, or enough of it to tell it from the others")
+    parser.add_argument(PAGE_ARGUMENT, type=_positive, help="the page number as cited (p.42), or the part number")
+    parser.add_argument(
         OPTION_NO_PAGER, action=STORE_TRUE, help="print a long page straight to the terminal, not through the pager"
     )
-    p_open.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
-    p_open.set_defaults(func=_cmd_open)
+    parser.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
+    parser.set_defaults(func=_cmd_open)
 
-    p_repl = sub.add_parser(REPL, help="a read loop over the packs; switch packs with :<pack>")
-    p_repl.add_argument(PACK_ARGUMENT, nargs="?", help="pack to start on (default: the first built pack)")
-    _add_search_options(p_repl, pager=True)
-    p_repl.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
-    p_repl.set_defaults(func=_cmd_repl)
 
-    p_serve = sub.add_parser(SERVE, help="run the MCP stdio server (stdout is the protocol)")
-    p_serve.add_argument(
+def _define_repl(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(PACK_ARGUMENT, nargs="?", help="pack to start on (default: the first built pack)")
+    _add_search_options(parser, pager=True)
+    parser.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
+    parser.set_defaults(func=_cmd_repl)
+
+
+def _define_serve(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
         OPTION_DIR,
         metavar=PATH_METAVAR,
         help="run in this directory, where registry.json and packs/ live (default: current directory)",
     )
-    p_serve.add_argument(
+    parser.add_argument(
         OPTION_PAGES,
         type=int,
         default=PAGE_LIMIT,
         metavar=N_METAVAR,
         help="let the assistant open up to n pages for each question; 0 turns opening off (default %(default)s)",
     )
-    _add_search_options(p_serve, pager=False)
-    p_serve.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
-    p_serve.set_defaults(func=_cmd_serve)
+    _add_search_options(parser, pager=False)
+    parser.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
+    parser.set_defaults(func=_cmd_serve)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _MainParser(prog=PROGRAM)
+    sub = parser.add_subparsers(
+        dest=COMMAND_ARGUMENT, required=True, metavar=COMMAND_METAVAR, parser_class=argparse.ArgumentParser
+    )
+
+    _define_add(sub.add_parser(ADD, help="register a source dir (no build)"))
+    _define_check(sub.add_parser(CHECK, help="say what to look at in each book before building it"))
+    _define_remove(sub.add_parser(REMOVE, help="take one document out of a pack; the file itself is kept"))
+    _define_build(sub.add_parser(BUILD, help="build one or all registered packs"))
+    _define_packs(sub.add_parser(PACKS, help="list built packs (read-only)"))
+    _define_fetch(sub.add_parser(FETCH, help="restore corpora/ from corpus.json (verify sha256)"))
+    _define_inspect(sub.add_parser(INSPECT, help="print the last retrieve trace (read-only)"))
+    _define_query(sub.add_parser(QUERY, help="query a built pack and print the cited result"))
+    _define_open(sub.add_parser(OPEN, help="read one page of a document whole"))
+    _define_repl(sub.add_parser(REPL, help="a read loop over the packs; switch packs with :<pack>"))
+    _define_serve(sub.add_parser(SERVE, help="run the MCP stdio server (stdout is the protocol)"))
 
     if not (sys.argv[1:] if argv is None else argv):
         parser.print_help()
         return 0
     args = parser.parse_args(argv)
+    command: Callable[[argparse.Namespace], int] = args.func
     try:
-        return args.func(args)
+        return command(args)
     except KeyboardInterrupt:
         return 130  # the shell's code for a run stopped by Ctrl-C

@@ -31,6 +31,7 @@ TITLE_COLUMN = "title"
 PART_COLUMN = "part"
 
 IMAGE_MARK = "<!-- image -->"  # what Docling writes where a picture was
+PAGE_LIMIT = 5  # pages a client may open for each question: about 2,600 tokens, less than one full search
 
 
 @dataclass(frozen=True)
@@ -339,9 +340,6 @@ def _find(docs: list[Document], asked: str) -> list[Document]:
         return []
     same = [d for d in docs if want in (key(d.rel_path), key(d.title))]
     return same or [d for d in docs if want in key(d.rel_path)]
-
-
-PAGE_LIMIT = 5  # pages a client may open for each question: about 2,600 tokens, less than one full search
 
 
 def open_page(pack_dir: Path | str, document: str, number: int) -> Page:

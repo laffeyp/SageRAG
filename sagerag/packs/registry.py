@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
+from typing import Any
 
 from sagerag.document import ENCODING, Structure
 
@@ -44,8 +45,17 @@ UNFINISHED_DB = "pack.building.db"  # a new pack, until it is whole
 FIGURES_FOLDER = "figures"
 _OLD_SUFFIXES = (".knowledge", ".style")
 
+REGISTRY_FILE = "registry.json"
+OTHER = "other"  # the one field of PackEntry that is not written under its own name
 
-def pack_dir(packs_root, name: str) -> Path:
+# How a search is made unless it is told otherwise. A pack records what these were.
+DENSE_K = 30  # candidates by vector
+KEYWORD_K = 30  # candidates by keyword
+RRF_K = 60  # the constant of reciprocal rank fusion
+TOP = 8  # passages returned
+
+
+def pack_dir(packs_root: Path | str, name: str) -> Path:
     """The directory of pack `name`: `<root>/<name>`, or an older build's directory
     when only that one holds a pack.db."""
     root = Path(packs_root)
@@ -59,18 +69,8 @@ def pack_dir(packs_root, name: str) -> Path:
     return new
 
 
-def is_built(pack_dir) -> bool:
+def is_built(pack_dir: Path | str) -> bool:
     return (Path(pack_dir) / PACK_DB).is_file() and (Path(pack_dir) / PACK_JSON).is_file()
-
-
-REGISTRY_FILE = "registry.json"
-OTHER = "other"  # the one field of PackEntry that is not written under its own name
-
-# How a search is made unless it is told otherwise. A pack records what these were.
-DENSE_K = 30  # candidates by vector
-KEYWORD_K = 30  # candidates by keyword
-RRF_K = 60  # the constant of reciprocal rank fusion
-TOP = 8  # passages returned
 
 
 @dataclass
@@ -83,16 +83,16 @@ class PackEntry:
     captions: bool = False
     structure: str | None = None
     left_out: list[str] = field(default_factory=list)  # documents taken out of the pack
-    other: dict = field(default_factory=dict)  # what an earlier version wrote, kept as it was
+    other: dict[str, Any] = field(default_factory=dict)  # what an earlier version wrote, kept as it was
 
     @classmethod
-    def from_json(cls, raw: dict) -> PackEntry:
+    def from_json(cls, raw: dict[str, Any]) -> PackEntry:
         known = {f.name for f in fields(cls)} - {OTHER}
         return cls(
             **{k: v for k, v in raw.items() if k in known}, other={k: v for k, v in raw.items() if k not in known}
         )
 
-    def to_json(self) -> dict:
+    def to_json(self) -> dict[str, Any]:
         """What is set, and nothing for what is not."""
         written = {**self.other, **asdict(self)}
         del written[OTHER]
