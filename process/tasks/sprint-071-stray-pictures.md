@@ -102,6 +102,8 @@ A finished build deletes the numbered pictures in its pack's `figures/` that non
 
 **The card was wrong in one place.** It had `sagerag remove` clear the pictures as well. A build writes a document's pictures before it saves the rows that point to them, so a removal at that moment would have deleted them. The builder saw it and said so. A removal now deletes no picture; the next finished build does.
 
+All six packs were built again with nothing changed. 3,936 files went, 412 MB, and in each pack the files left are exactly those its rows name.
+
 Two builds of one pack at the same time were never safe, and are not now.
 
 Rubber Duck Pass: no signal says that pictures were deleted. The vocabulary has no tag for it, and the files are the pack's own.

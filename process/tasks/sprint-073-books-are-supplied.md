@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 073
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -87,6 +87,16 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 Every check above passes.
+
+---
+
+## outcome (closed 2027-01-01)
+
+The 12 links are gone from `corpus.json`, and a test keeps every link to Project Gutenberg or Pro Git. `sagerag fetch` finds all 18 documents present.
+
+The card named only the README and the runbook. The help of `fetch`, its docstring and the note in `corpus.json` also said that it restores everything; they were corrected on merging. The links remain in the history of the repository.
+
+Rubber Duck Pass: no signal is touched.
 
 ---
 

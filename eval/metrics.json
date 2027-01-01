@@ -1,7 +1,7 @@
 {
   "embedder": "Qwen/Qwen3-Embedding-0.6B",
   "reranker": "BAAI/bge-reranker-v2-m3",
-  "measured_at": "2026-12-31T06:35:45Z",
+  "measured_at": "2027-01-01T19:24:01Z",
   "packs": {
     "sw-arch": {
       "questions_file": "questions-sw-arch.json",
@@ -9,17 +9,17 @@
       "reranked": {
         "questions_in_corpus": 176,
         "recall_at": {
-          "1": 0.21,
-          "3": 0.381,
-          "5": 0.466
+          "1": 0.239,
+          "3": 0.409,
+          "5": 0.5
         },
         "document_recall_at": {
           "1": 0.915,
           "3": 0.972,
           "5": 0.983
         },
-        "mrr": 0.319,
-        "ndcg": 0.385,
+        "mrr": 0.348,
+        "ndcg": 0.415,
         "ranks": [
           1,
           2,
@@ -38,7 +38,7 @@
           null,
           null,
           1,
-          2,
+          10,
           1,
           null,
           1,
@@ -59,7 +59,7 @@
           1,
           9,
           null,
-          null,
+          1,
           4,
           null,
           null,
@@ -69,13 +69,13 @@
           null,
           null,
           1,
+          1,
           null,
-          null,
-          null,
+          2,
           5,
           null,
           9,
-          null,
+          1,
           4,
           null,
           null,
@@ -136,7 +136,7 @@
           2,
           2,
           5,
-          8,
+          1,
           1,
           1,
           1,
@@ -150,7 +150,7 @@
           3,
           4,
           2,
-          null,
+          5,
           null,
           null,
           2,
@@ -167,7 +167,7 @@
           null,
           3,
           7,
-          null,
+          1,
           null,
           null,
           1,
@@ -379,9 +379,9 @@
         "floor_separation": {
           "in_corpus": {
             "min": 0.0085,
-            "median": 0.6787,
+            "median": 0.7356,
             "max": 0.9996,
-            "n": 105
+            "n": 111
           },
           "out_of_corpus": {
             "min": 0.0045,
@@ -394,17 +394,17 @@
       "no_reranker_baseline": {
         "questions_in_corpus": 176,
         "recall_at": {
-          "1": 0.153,
-          "3": 0.312,
-          "5": 0.375
+          "1": 0.182,
+          "3": 0.347,
+          "5": 0.409
         },
         "document_recall_at": {
           "1": 0.926,
           "3": 0.972,
           "5": 0.983
         },
-        "mrr": 0.251,
-        "ndcg": 0.305,
+        "mrr": 0.281,
+        "ndcg": 0.336,
         "ranks": [
           1,
           2,
@@ -423,7 +423,7 @@
           null,
           null,
           4,
-          5,
+          1,
           1,
           null,
           1,
@@ -444,7 +444,7 @@
           6,
           null,
           null,
-          null,
+          1,
           6,
           null,
           null,
@@ -456,11 +456,11 @@
           1,
           null,
           null,
+          5,
           null,
           null,
           null,
-          null,
-          null,
+          1,
           5,
           null,
           null,
@@ -521,7 +521,7 @@
           1,
           1,
           null,
-          null,
+          1,
           1,
           1,
           1,
@@ -535,7 +535,7 @@
           1,
           5,
           5,
-          null,
+          3,
           null,
           null,
           2,
@@ -552,7 +552,7 @@
           null,
           9,
           null,
-          null,
+          1,
           null,
           null,
           1,
@@ -780,17 +780,17 @@
       "reranked": {
         "questions_in_corpus": 25,
         "recall_at": {
-          "1": 0.44,
-          "3": 0.56,
-          "5": 0.6
+          "1": 0.48,
+          "3": 0.6,
+          "5": 0.64
         },
         "document_recall_at": {
           "1": 0.84,
           "3": 0.96,
           "5": 0.96
         },
-        "mrr": 0.517,
-        "ndcg": 0.573,
+        "mrr": 0.557,
+        "ndcg": 0.613,
         "ranks": [
           6,
           1,
@@ -815,7 +815,7 @@
           1,
           1,
           8,
-          null,
+          1,
           1
         ],
         "doc_ranks": [
@@ -848,9 +848,9 @@
         "floor_separation": {
           "in_corpus": {
             "min": 0.0014,
-            "median": 0.158,
+            "median": 0.1928,
             "max": 0.9916,
-            "n": 19
+            "n": 20
           },
           "out_of_corpus": {
             "min": 0.0,
@@ -864,16 +864,16 @@
         "questions_in_corpus": 25,
         "recall_at": {
           "1": 0.2,
-          "3": 0.44,
-          "5": 0.52
+          "3": 0.48,
+          "5": 0.56
         },
         "document_recall_at": {
           "1": 0.68,
           "3": 0.92,
           "5": 1.0
         },
-        "mrr": 0.329,
-        "ndcg": 0.386,
+        "mrr": 0.349,
+        "ndcg": 0.411,
         "ranks": [
           3,
           4,
@@ -898,7 +898,7 @@
           1,
           2,
           null,
-          null,
+          2,
           3
         ],
         "doc_ranks": [

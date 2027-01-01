@@ -80,7 +80,7 @@ From the repository root, in the virtual environment. No outside service is cont
 | 1 | `python -m venv .venv` | 0 | Homebrew Python 3.11+. |
 | 2 | `.venv/bin/pip install .` | 0 | Installs the `sagerag` console script and the pinned deps (`mcp<2`, `sentence-transformers`, `docling`, `pypdfium2`, `sqlite-vec`, `tiktoken`). Pulls torch. |
 | 3 | `.venv/bin/sagerag --help` | 0 | Prints `usage: sagerag [-h] {check,add,remove,build,packs,fetch,inspect,query,open,repl,serve}`. |
-| 4 | `.venv/bin/sagerag fetch` | 0 | Restores the free documents of `corpus.json` into `corpora/`, checks the rest, which are supplied by hand, and verifies each sha256. |
+| 4 | `.venv/bin/sagerag fetch` | 0, or 2 while a document you supply is missing | Restores the free documents of `corpus.json` into `corpora/`, checks the rest, which are supplied by hand, and verifies each sha256. |
 | 5 | `.venv/bin/sagerag add corpora/<name> --name <name> --profile <prose\|technical\|code>` | 0 | Registers the pack in `registry.json`. |
 | 6 | `.venv/bin/sagerag build <name>` | 0 | Builds `packs/<name>/`; exit 2 only if the pack ends empty. |
 | 7 | `.venv/bin/sagerag packs` | 0 | Lists built packs with chunk counts and build times. |
@@ -121,7 +121,7 @@ Run from source with `.venv/bin/python -m sagerag <command>`. Edit the package u
 ## Tests only
 
 ```
-.venv/bin/python -m pytest -q -k "not through_real and not real_ollama and not kleppmann"   # fast, stub-backed; 325 passed (2026-12-31)
+.venv/bin/python -m pytest -q -k "not through_real and not real_ollama and not kleppmann"   # fast, stub-backed; 343 passed (2027-01-01)
 .venv/bin/python -m pytest -m through_real -q                                                # real backends; 17 tests; the whole-book page test takes minutes
 .venv/bin/python eval/run.py                                                                  # score both packs; writes eval/metrics.json
 .venv/bin/python -m pytest tests/retrieval/test_served_real.py::test_answer_present_in_served_block -v  # one real gate
@@ -146,7 +146,7 @@ Requests are recorded as task cards under `process/tasks/` before work starts, a
 | `Warning: You are sending unauthenticated requests to the HF Hub` | No `HF_TOKEN` | Harmless; set `HF_TOKEN` to raise the download rate limit |
 | A retrieve returns the fused order, not reranked, with a stderr line | torch or `sentence-transformers` absent | Install the deps; the server degrades loudly rather than crash |
 
-**Known failures on the current tree (checked 2026-12-31):** the tests pass: 325 quick, and the real-backend tests. `eval/acceptance.py` was not run; its two README-recall checks will fail, because the README has not stated the recall figures since 2026-12-11.
+**Known failures on the current tree (checked 2027-01-01):** the tests pass: 343 quick, and the real-backend tests. `eval/acceptance.py` was not run; its two README-recall checks will fail, because the README has not stated the recall figures since 2026-12-11.
 
 ---
 

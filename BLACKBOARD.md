@@ -791,3 +791,10 @@ This replaces the list of 2026-12-27. Lookup, the MCP prompts and resources, and
 - **Behavior is the same** by `scripts/saved_outputs.py compare`, except for two faults mended on the way: `:open ²` stopped the REPL with a traceback, and a folder with no text in it ended a build in a database error.
 - **Errors in the cards, mine (agent):** 064 asked for a clean `build.py` and for no other change to it; 065 listed tests among the files to be checked by the rules; 069 listed a command that read a file it also removed. The builders reported the first and the last and did not work round them.
 - **Not run since before the restructure:** the 71-minute captioning test.
+
+### Open faults mended (sprints 071–073) (2027-01-01)
+- **2027-01-01 user** — The open faults are mended before the core is checked against best practice. The nine headings with no text of their own are left as they are.
+- **Stray pictures:** a finished build deletes the pictures its pack's databases do not point to. 3,936 files, 412 MB, went from four packs.
+- **The ten test questions:** nine phrases were not in their books. They were taken from the pack in December, when a quarter of `sw-arch` was captions by a vision model. All ten now quote the book, and nothing is scored while a phrase is not in its book. The answer passage is in the first five for 50% of the `sw-arch` questions and 64% of the `writing-focus` ones; compare later scores with these.
+- **Books-3:** `corpus.json` no longer links to it. `fetch` downloads the five free documents and checks the 13 that are supplied.
+- **Errors in the cards, mine (agent):** 071 had `remove` delete pictures, which could have taken those of a build under way; the builder reported it. 072 said all ten questions counted as missed; eight did.

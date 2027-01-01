@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 072
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -105,6 +105,25 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 Every check above passes.
+
+---
+
+## outcome (closed 2027-01-01)
+
+Every phrase is in its book, and `eval/run.py`, `sweep.py` and `depth.py` stop before loading a model when one is not.
+
+The set was scored again on 2027-01-01, with nothing else changed. The other 191 questions kept their ranks.
+
+| Answer passage in the first five, reranked | Before | Now |
+|---|---|---|
+| `sw-arch` | 47% | 50% |
+| `writing-focus` | 60% | 64% |
+
+The gain is in the measure, not in the search.
+
+**The card was wrong in one place.** It said all ten counted as missed. Eight did. Two, 17 and 115, had been found, because a score counts the phrase in any book of the pack and another book holds the old wording. Question 17 went from rank 2 to rank 10; 108 is still not found.
+
+Rubber Duck Pass: no signal is touched.
 
 ---
 

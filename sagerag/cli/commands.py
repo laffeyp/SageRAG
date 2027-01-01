@@ -350,7 +350,7 @@ def _cmd_packs(args: argparse.Namespace) -> int:
 
 
 def _cmd_fetch(args: argparse.Namespace) -> int:
-    """Restore corpora/ from corpus.json and verify each document's sha256.
+    """Download the free documents of corpus.json into corpora/, and verify the sha256 of all.
 
     Exit codes: 0 every document present or fetched with a matching hash; 2 a
     hash mismatch or a missing local-source document (reported, not fatal); 1 a

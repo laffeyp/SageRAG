@@ -118,7 +118,8 @@ Commands:
       (same options as query, except --no-pager)
 
   inspect last               show how the last search ranked its passages
-  fetch                      restore the documents listed in corpus.json
+  fetch                      download the free documents listed in corpus.json,
+                             and check the rest
 
 Examples:
   sagerag add ~/docs --name mydocs
@@ -305,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     _define_remove(sub.add_parser(REMOVE, help="take one document out of a pack; the file itself is kept"))
     _define_build(sub.add_parser(BUILD, help="build one or all registered packs"))
     _define_packs(sub.add_parser(PACKS, help="list built packs (read-only)"))
-    _define_fetch(sub.add_parser(FETCH, help="restore corpora/ from corpus.json (verify sha256)"))
+    _define_fetch(sub.add_parser(FETCH, help="download the free documents of corpus.json and check the rest (sha256)"))
     _define_inspect(sub.add_parser(INSPECT, help="print the last retrieve trace (read-only)"))
     _define_query(sub.add_parser(QUERY, help="query a built pack and print the cited result"))
     _define_open(sub.add_parser(OPEN, help="read one page of a document whole"))
