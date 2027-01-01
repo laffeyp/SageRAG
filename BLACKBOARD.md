@@ -799,3 +799,8 @@ This replaces the list of 2026-12-27. Lookup, the MCP prompts and resources, and
 - **Books-3:** `corpus.json` no longer links to it. `fetch` downloads the five free documents and checks the 13 that are supplied.
 - **Errors in the cards, mine (agent):** 071 had `remove` delete pictures, which could have taken those of a build under way; the builder reported it. 072 said all ten questions counted as missed; eight did.
 - **2027-01-01 user** — `fetch` should not be a command: it serves the project's own tests, and has no use for people who build their own packs. What it does for testing stays. It is now `python eval/corpus.py`, with the same options, output and exit codes, and all its tests.
+
+### The core against best practice: the review (2027-01-01)
+- **2027-01-01 user** — Go on with the third direction. No code changes until the review has been read.
+- **Written:** `process/planning/2027-01-01-core-against-best-practice/REVIEW-2027-01-01-core.md`. Fourteen choices, each against its source. Ten are kept.
+- **Proposed:** stem the keyword index; stop taking comments in source files for headings; send Qwen's instruction through Ollama as well; remove the 15% overlap, which PDFs never had.
