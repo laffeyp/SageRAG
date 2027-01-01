@@ -1,4 +1,4 @@
-"""Tests for sagerag.chunking (sprint 003): observation contract over returned chunks."""
+"""Tests for sagerag.ingestion.chunking (sprint 003): observation contract over returned chunks."""
 from __future__ import annotations
 
 import tiktoken

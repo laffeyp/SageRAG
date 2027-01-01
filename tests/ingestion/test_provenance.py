@@ -9,10 +9,10 @@ import shutil
 from pathlib import Path
 
 import pytest
+from support.stub_captioner import StubCaptioner
 
 from sagerag.document import ExtractResult, Figure, page_at
 from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
-from sagerag.inference.captioning import StubCaptioner
 from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.text import TextExtractor
 from sagerag.packs.schema import connect

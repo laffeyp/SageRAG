@@ -1,4 +1,4 @@
-"""test_evalharness.py (sprint 020): the metric arithmetic is correct, model-free.
+"""test_evaluation.py (sprint 020): the metric arithmetic is correct, model-free.
 
 A stub pack and a stub reranker fix the ranks, so recall@k, MRR, and nDCG are
 checked against hand-worked values. The real measurement against the writing

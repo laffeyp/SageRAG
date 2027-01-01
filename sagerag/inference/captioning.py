@@ -12,7 +12,6 @@ from typing import Protocol
 
 from sagerag.inference.embedding import ask_ollama, ollama_url
 
-STUB_MODEL = "stub-vlm"
 MODEL = "model"
 PROMPT = "prompt"
 IMAGES = "images"
@@ -60,13 +59,6 @@ class OllamaVLMCaptioner:
         if not text:
             raise ValueError("vision model returned an empty caption")
         return text
-
-
-class StubCaptioner:
-    model = STUB_MODEL
-
-    def __call__(self, image_png: bytes, context: str) -> str:
-        return f"stub caption for a figure of {len(image_png)} bytes. {context}".strip()
 
 
 def default_captioner() -> Captioner | None:

@@ -36,13 +36,11 @@ class Compressor(Protocol):
 class XProvenceCompressor:
     """Provence's trained keep/drop head (Chirkova et al., NAVER, ICLR 2025).
 
-    Unlike `prune_text` below -- which scores a sentence by how it echoes the
-    query and so drops an answer the question does not repeat -- this head is
-    fine-tuned to keep the sentences that support the answer. It is the fix for
-    that defect. The model is `naver/xprovence-reranker-bgem3-v2`
-    (the bge-reranker-v2-m3 backbone with the trained head), CC BY-NC-ND;
-    loading it runs the model repo's own code (`trust_remote_code=True`) and
-    needs spacy plus the `xx_sent_ud_sm` sentence model.
+    The head is fine-tuned to keep the sentences that support an answer, also one
+    that does not repeat the words of the question. The model is
+    `naver/xprovence-reranker-bgem3-v2` (the bge-reranker-v2-m3 backbone with the
+    trained head), CC BY-NC-ND; loading it runs the model repo's own code
+    (`trust_remote_code=True`) and needs spacy plus the `xx_sent_ud_sm` sentence model.
     """
 
     adapter = XPROVENCE_ADAPTER
@@ -84,21 +82,3 @@ def cap_sentences(reranker: Reranker, query: str, text: str, k: int) -> str:
     scores = reranker(query, sentences)
     top = sorted(range(len(sentences)), key=lambda i: scores[i], reverse=True)[:k]
     return " ".join(sentences[i] for i in sorted(top))
-
-
-def prune_text(reranker: Reranker, query: str, text: str, min_score: float, *, min_keep: int = 1) -> str:
-    """Prune `text` to the sentences scoring >= min_score against `query`.
-
-    Scores every sentence with `reranker(query, sentences)`, keeps those at or
-    above `min_score`, and always keeps the top `min_keep` by score so the
-    result is never empty. Kept sentences stay in their original order. A text of
-    one sentence or fewer is returned unchanged.
-    """
-    sentences = split_sentences(text)
-    if len(sentences) <= 1:
-        return text
-    scores = reranker(query, sentences)
-    by_score = sorted(range(len(sentences)), key=lambda i: scores[i], reverse=True)
-    keep = {i for i in range(len(sentences)) if scores[i] >= min_score}
-    keep.update(by_score[:min_keep])
-    return " ".join(sentences[i] for i in sorted(keep))

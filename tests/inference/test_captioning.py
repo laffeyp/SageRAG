@@ -16,13 +16,13 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+from support.stub_captioner import StubCaptioner
 
 from sagerag.document import DecorativeFigure, ExtractResult, Figure
 from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
 from sagerag.inference import captioning
 from sagerag.inference.captioning import (
     OllamaVLMCaptioner,
-    StubCaptioner,
     default_captioner,
 )
 from sagerag.inference.embedding import Embedder

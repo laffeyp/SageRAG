@@ -3,13 +3,13 @@ Deterministic: a stub embedder and an injected extractor; no backend."""
 import json
 
 import pytest
+from support.stub_captioner import StubCaptioner
 
 from sagerag import cli
 from sagerag.cli import commands, repl
 from sagerag.document import Engine, ExtractResult, Passage, Structure
 from sagerag.exceptions import PageError
 from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
-from sagerag.inference.captioning import StubCaptioner
 from sagerag.inference.embedding import Embedder
 from sagerag.ingestion.text import split_parts
 from sagerag.packs.schema import connect

@@ -52,7 +52,7 @@ BATCH_SIZE = 64
 
 # Chunking parameters by content profile, from published defaults. `target` is the per-chunk token budget,
 # `overlap` the fraction carried between chunks. A pack picks its profile at
-# `add`; the profile replaces the single fixed budget.
+# `add`.
 class Profile(StrEnum):
     PROSE = "prose"
     TECHNICAL = "technical"

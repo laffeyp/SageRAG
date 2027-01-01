@@ -4,7 +4,7 @@ For every eval/questions-*.json, and every in-corpus item, confirm two things
 with no model in the loop:
 
   1. the answer_phrase occurs (case-insensitively) in at least one single chunk
-     of its answer_doc in that pack -- exactly the condition evalharness uses to
+     of its answer_doc in that pack -- exactly the condition retrieval/evaluation.py uses to
      score a hit, so a label can never be unreachable; and
   2. the answer_phrase does NOT occur in its own question, so a retrieval hit is
      retrieval, not a keyword echo.

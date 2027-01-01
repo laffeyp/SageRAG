@@ -7,7 +7,7 @@ checked here, end to end. Marked `through_real` so the fast run deselects them;
 they skip loudly when a backend or a pack is absent -- a stub can never satisfy
 them.
 
-Axes (plans/observation-plan.md): answer present, multi-source composition,
+Axes (process/planning/2026-12-09-productionization/observation-plan.md): answer present, multi-source composition,
 refusal separation, figure retrieval, table retrieval, citation fields, the
 reranker doing real work, and a real build's full signal trace.
 """

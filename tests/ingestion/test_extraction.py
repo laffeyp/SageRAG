@@ -9,11 +9,11 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+from support.stub_captioner import StubCaptioner
 
 from sagerag.document import ExtractResult
 from sagerag.exceptions import NoExtractorError
 from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
-from sagerag.inference.captioning import StubCaptioner
 from sagerag.ingestion.docling import DoclingExtractor
 from sagerag.ingestion.reader import default_extractor
 from sagerag.ingestion.text import TextExtractor

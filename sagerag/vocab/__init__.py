@@ -1,1 +1,1 @@
-"""The signal vocabularies, as installed with the package."""
+"""The signal vocabulary, as installed with the package."""

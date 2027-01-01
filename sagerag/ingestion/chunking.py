@@ -49,7 +49,7 @@ class _Cl100kTokenizer:
     `char_starts(s) -> list[int]` (the char offset where each token begins).
     The build passes the embedder's own tokenizer so a chunk's token budget is
     counted in the model that will embed it; with none given the chunker falls
-    back to this, preserving the pre-profile behavior and the pure-function tests.
+    back to this.
     """
 
     name = CL100K
@@ -196,8 +196,7 @@ def chunk_document(
     """Split `text` into chunks of at most `target_tokens` tokens.
 
     Tokens are counted by `tokenizer` (any object with `count` and
-    `char_starts`); with none given, cl100k_base, which keeps the pre-profile
-    behavior. The build passes the embedder's own tokenizer.
+    `char_starts`); with none given, cl100k_base. The build passes the embedder's own tokenizer.
     """
     if target_tokens < 1:
         raise ValueError(f"target_tokens must be >= 1, got {target_tokens}")

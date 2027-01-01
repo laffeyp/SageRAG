@@ -1,29 +1,18 @@
 """Compression: Provence's method on the reranker SageRAG ships.
 
-Unit tests on prune_text, then one wiring test that a retrieve with a
-compression floor prunes the returned chunk to its query-relevant sentences.
+A unit test of split_sentences, then the wiring: a retrieve with a compression
+floor prunes the returned chunk to its query-relevant sentences.
 """
 import hashlib
 import random
 
 from sagerag.indexing.build import BuildSettings, BuildTools, Profile, build_pack
 from sagerag.inference.embedding import Embedder
-from sagerag.inference.pruning import prune_text, split_sentences
+from sagerag.inference.pruning import split_sentences
 from sagerag.retrieval.search import SearchModels, SearchSettings, retrieve
 from sagerag.signals import new_emitter
 
 DIM = 768
-
-
-class KeepWordReranker:
-    """Scores a passage high when it contains 'keep', low otherwise -- a stand-in
-    for the cross-encoder so pruning is hand-checkable."""
-
-    model = "kw"
-    adapter = "stub"
-
-    def __call__(self, query, passages):
-        return [5.0 if "keep" in p.lower() else -5.0 for p in passages]
 
 
 class StubEmbedder(Embedder):
@@ -53,28 +42,6 @@ class StubCompressor:
 def test_split_sentences():
     assert split_sentences("A cat. B dog! C fish?") == ["A cat.", "B dog!", "C fish?"]
     assert split_sentences("  one only  ") == ["one only"]
-
-
-def test_prune_keeps_above_threshold_drops_below():
-    text = "Drop this first. Keep this middle one. Drop this last."
-    out = prune_text(KeepWordReranker(), "q", text, min_score=0.0)
-    assert out == "Keep this middle one."
-
-
-def test_prune_preserves_order_of_kept_sentences():
-    text = "Keep one here. Drop the middle. Keep two here."
-    out = prune_text(KeepWordReranker(), "q", text, min_score=0.0)
-    assert out == "Keep one here. Keep two here."
-
-
-def test_prune_never_empties_a_chunk():
-    text = "Drop one. Drop two."  # both below the floor
-    out = prune_text(KeepWordReranker(), "q", text, min_score=0.0)
-    assert out in ("Drop one.", "Drop two.")  # the top-scoring sentence is always kept
-
-
-def test_prune_leaves_single_sentence_unchanged():
-    assert prune_text(KeepWordReranker(), "q", "Only one sentence.", min_score=0.0) == "Only one sentence."
 
 
 def _build_pack(tmp_path):
