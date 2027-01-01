@@ -104,6 +104,12 @@ def test_build_reports_skips_failures_and_a_last_line(capsys):
         "what was finished is kept; the next build goes on from it"]
 
 
+def test_a_build_that_finds_no_text_says_so(capsys):
+    done = dict(sources_built=0, sources_unchanged=0, sources_removed=0, sources_skipped=0, chunk_count=0)
+    display.BuildProgress(lambda tag, **kw: None, "p")("BUILD_COMPLETE", **done, elapsed_seconds=1.0, exit_code=1)
+    assert capsys.readouterr().err.splitlines() == ["error: p was not built", "no text was found in its folder"]
+
+
 def test_repl_opens_with_every_hint_and_help_repeats_them(one_pack, monkeypatch, capsys):
     typed = iter([":top 3", ":help", ":q"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(typed))

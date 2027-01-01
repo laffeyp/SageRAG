@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 066
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -102,6 +102,18 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 The signatures are those of the skeleton and every check above passes.
+
+---
+
+## outcome (closed 2026-12-31)
+
+`build_pack` was one function of about 290 lines with 13 parameters. It is a class whose `run` is a list of ten steps, and takes 6. `indexing/` holds no SQL. The builder ran 47 builds on made-up files with the old code and the new; signals, rows, scores and files were the same.
+
+A build stopped under the old code goes on under the new: the record of what it was built with is byte for byte the same.
+
+Two things differ. A document left out of a pack by the registry is taken out with a rebuild of the whole keyword index, which is slower on a large pack; `sagerag remove` has already taken it out in the usual case. And a fault that was there before is mended in a commit of its own: a folder in which no document has any text ended in a database error.
+
+Rubber Duck Pass: the three counts of `BUILD_COMPLETE` add up as the vocabulary asks.
 
 ---
 

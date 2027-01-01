@@ -341,6 +341,7 @@ class BuildProgress:
         self._emit, self._name, self._status = emit, name, status
         self._console = status.console if status is not None else None
         self._file, self._figures, self._done, self._embedded, self._read = "", 0, 0, 0, 0
+        self._cannot_embed = False
         self._now("reading documents")
 
     def _now(self, doing: str) -> None:
@@ -362,14 +363,14 @@ class BuildProgress:
             self._embedded += p[BATCH_SIZE]
             self._now(f"{_count(self._read, DOCUMENT_NOUN)} read, {_count(self._embedded, CHUNK_NOUN)} embedded")
         elif tag == Tag.EMBED_FAILED:
+            self._cannot_embed = True
             error(f"cannot embed with {p[MODEL]}: {p[REASON]}", console=self._console)
         elif tag == Tag.BUILD_COMPLETE:
             if p[EXIT_CODE] == 1:
-                error(
-                    f"{self._name} was not built",
-                    "what was finished is kept; the next build goes on from it" if p[SOURCES_BUILT] > 1 else None,
-                    console=self._console,
-                )
+                hint = None if self._cannot_embed else "no text was found in its folder"
+                if p[SOURCES_BUILT] > 1 and self._cannot_embed:
+                    hint = "what was finished is kept; the next build goes on from it"
+                error(f"{self._name} was not built", hint, console=self._console)
             else:
                 counts = [
                     f"{p[SOURCES_PREFIX + k]} {k}"

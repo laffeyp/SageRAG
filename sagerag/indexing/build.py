@@ -152,7 +152,9 @@ class _Build:
         self._take_out_left_out(held)
         if not self._build_sources(to_read, held):
             return self._complete(1)
-        counts = self._finish()
+        if self._store is None:
+            return self._complete(1)  # not one document had a passage, so there is nothing to make a pack of
+        counts = self._finish(self._store)
         self._put_in_place()
         self._write_pack_json(counts)
         return self._complete(2 if self._skipped else 0, counts.passages)
@@ -409,10 +411,9 @@ class _Build:
             self._store = PackStore.create(self._work_path, self._dim, self._recipe)
         self._store.save(source, replaces=replaces)
 
-    def _finish(self) -> PackCounts:
+    def _finish(self, store: PackStore) -> PackCounts:
         """Save what was kept back, mark the pack as whole, close it, and count what it holds."""
-        self._store = self._store or PackStore.create(self._work_path, self._dim, self._recipe)
-        with self._store as store:
+        with store:
             for source in self._without_vectors:
                 store.save(source)
             store.finish(

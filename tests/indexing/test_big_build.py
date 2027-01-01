@@ -117,6 +117,15 @@ def test_the_keyword_index_follows_a_changed_and_a_removed_document(place):
     check_index(place[1])
 
 
+def test_a_folder_without_text_makes_no_pack(place):
+    for file in place[0].iterdir():
+        file.write_text("", encoding="utf-8")
+    code, em = run(place, CountingEmbedder())
+    assert code == 1
+    assert_signal(em, "BUILD_COMPLETE", exit_code=1)
+    assert not place[1].exists() and not place[1].with_name("pack.building.db").exists()
+
+
 def test_an_empty_document_read_first_is_kept(place):
     (place[0] / "a.md").write_text("", encoding="utf-8")
     code, em = run(place, CountingEmbedder())
