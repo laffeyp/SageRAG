@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 065
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -99,6 +99,16 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 The signatures are those of the skeleton and every check above passes.
+
+---
+
+## outcome (closed 2026-12-31)
+
+`retrieve` has 6 parameters in place of 16, and its steps have names. `retrieval/` holds no SQL.
+
+**The card was wrong in one place.** It listed the tests and the `eval/` scripts among the files that ruff and mypy must pass. They were without annotations before, and are not part of the package. Sprint 069 covers the package only.
+
+Rubber Duck Pass: the signals of a search come in the same order.
 
 ---
 

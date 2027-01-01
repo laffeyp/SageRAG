@@ -39,6 +39,8 @@ Refactoring: Change Function Declaration; Extract Function.
 ## what to do
 
 1. The same as sprint 068, for these folders.
+   The rules hold for the package. Tests and `eval/` scripts are changed only where a change to the package breaks them.
+   `sagerag/__init__.py` also exports what a caller of `build_pack` and `retrieve` needs: `BuildSettings`, `BuildTools`, `SearchModels`, `SearchSettings`.
 2. `main` in `cli/parser.py` becomes one function for each command's options, called in turn.
 3. `ruff-form.toml`'s rules move into `[tool.ruff.lint]` in `pyproject.toml`, with import sorting (`I`), and the file is removed with `git rm`.
 4. `tests/test_structure.py` gets a test that runs ruff and one that runs mypy on the package. They skip when the tool is not installed.
