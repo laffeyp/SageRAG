@@ -312,6 +312,13 @@ def test_top(type_at: Typed) -> None:
     assert err == opening()
 
 
+@pytest.mark.parametrize("typed", [":open \u00b2", ":top \u00b2", ":sentences \u00b2"])
+def test_a_digit_that_is_not_a_number_gets_the_usage(type_at: Typed, typed: str) -> None:
+    code, out, _ = type_at("storage", typed, ":q")
+    assert code == 0
+    assert "  usage: " in out
+
+
 @pytest.mark.parametrize("off", [":sentences off", ":sentences none", ":sentences 0", ":sentences"])
 def test_sentences(type_at: Typed, off: str) -> None:
     code, out, err = type_at(":sentences 1", "storage", ":sentences x", "storage", off, "storage")

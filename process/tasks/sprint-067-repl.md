@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 067
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -95,6 +95,18 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 The signatures are those of the skeleton and every check above passes.
+
+---
+
+## outcome (closed 2026-12-31)
+
+`Repl` holds the state, and fifteen words lead to ten methods, the longest 20 lines. The 48 typed cases were written and passed on the old code first.
+
+A fault that was there before is mended in a commit of its own: `:open` or `:top` with a character like a superscript two ended the loop, because Python calls it a digit and cannot read it as a number.
+
+Left as it was: a pack named like a command (`help`, `open`) cannot be switched to.
+
+Rubber Duck Pass: the signals are as before.
 
 ---
 

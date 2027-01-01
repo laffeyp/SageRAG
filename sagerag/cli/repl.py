@@ -237,7 +237,7 @@ class Repl:
     def _open(self, argument: str | None) -> None:
         """Show the page that passage `argument` of those last shown came from."""
         where, rows = self._shown
-        if argument and argument.isdigit() and 1 <= int(argument) <= len(rows):
+        if argument and argument.isdecimal() and 1 <= int(argument) <= len(rows):
             row = rows[int(argument) - 1]
             self._show_page(where, row.rel_path, row.page or row.part or 1)
         elif rows:
@@ -270,7 +270,7 @@ class Repl:
             self._opened = (where, page)
 
     def _top(self, argument: str | None) -> None:
-        if argument and argument.isdigit() and int(argument) > 0:
+        if argument and argument.isdecimal() and int(argument) > 0:
             self._settings = replace(self._settings, top=int(argument))
             print(f"  {self._settings.top} passages per question")
         else:
@@ -280,7 +280,7 @@ class Repl:
         if argument is None or argument in (OFF, NONE, ZERO):
             self._settings = replace(self._settings, sentences=None)
             print("  sentence cap off")
-        elif argument.isdigit():
+        elif argument.isdecimal():
             self._settings = replace(self._settings, sentences=int(argument))
             print(f"  each passage capped to {self._settings.sentences} sentence(s)")
         else:
