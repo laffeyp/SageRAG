@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -15,10 +16,12 @@ from sagerag.indexing.build import DEFAULT_PROFILE, build_pack
 from sagerag.indexing.corpus import CORPORA_FOLDER, fetch_corpus, load_manifest
 from sagerag.inference.embedding import (
     DEFAULT_MODEL,
+    Embedder,
     default_embedder,
     resolve_embedder,
 )
-from sagerag.inference.reranking import DEFAULT_RERANKER_MODEL
+from sagerag.inference.pruning import Compressor
+from sagerag.inference.reranking import DEFAULT_RERANKER_MODEL, Reranker
 from sagerag.packs.registry import (
     PACK_DB,
     PACK_JSON,
@@ -32,10 +35,10 @@ from sagerag.packs.registry import (
     read_registry,
     write_registry,
 )
-from sagerag.packs.store import documents, open_page, remove_source
+from sagerag.packs.store import Page, documents, open_page, remove_source
 from sagerag.retrieval.presentation import load_template
-from sagerag.retrieval.search import SearchModels, SearchSettings, TraceKey, retrieve
-from sagerag.signals import Tag, dump_jsonl, new_emitter
+from sagerag.retrieval.search import RetrieveResult, SearchModels, SearchSettings, TraceKey, retrieve
+from sagerag.signals import Emit, Tag, dump_jsonl, new_emitter
 
 LABEL = "label"
 READING = "Reading"
@@ -58,7 +61,7 @@ def _known(registry: dict[str, PackEntry]) -> str:
 SEARCH_PARTS = (DEFAULT_MODEL, DEFAULT_RERANKER_MODEL)
 
 
-def _load_search():
+def load_search() -> tuple[Embedder | None, Reranker | None, Exception | None]:
     """(embedder, reranker, what went wrong). No embedder means no search; without a
     reranker the passages come in the order they were found."""
     try:
@@ -73,7 +76,9 @@ def _load_search():
         return embedder, None, exc
 
 
-def _report(embedder, reranker, failed):
+def report(
+    embedder: Embedder | None, reranker: Reranker | None, failed: Exception | None
+) -> tuple[Embedder | None, Reranker | None]:
     if embedder is None:
         display.error(f"embedding model unavailable: {failed}")
     elif reranker is None and failed is not None:
@@ -81,21 +86,21 @@ def _report(embedder, reranker, failed):
     return embedder, reranker
 
 
-def _start_search():
+def start_search() -> tuple[Embedder | None, Reranker | None]:
     """The embedder and the reranker, for `query`. (None, None) when search cannot start."""
     with display.starting(*SEARCH_PARTS):
-        loaded = _load_search()
-    return _report(*loaded)
+        loaded = load_search()
+    return report(*loaded)
 
 
-def _load_compressor():
+def load_compressor() -> Compressor:
     from sagerag.inference.pruning import DEFAULT_COMPRESSOR_MODEL, default_compressor
 
     with display.starting(DEFAULT_COMPRESSOR_MODEL):
         return default_compressor()
 
 
-def _show(result, args, template_given: bool) -> None:
+def show(result: RetrieveResult, args: argparse.Namespace, *, template_given: bool) -> None:
     """Passages for a person on a terminal; the filled template for a pipe, and
     for a user's own template, whose text is the thing asked for."""
     if template_given or not display.on_screen():
@@ -377,7 +382,7 @@ def _cmd_inspect(args) -> int:
     return 0
 
 
-def _open(emit, directory, document: str, number: int, args):
+def view_page(emit: Emit, directory: Path, document: str, number: int, args: argparse.Namespace) -> Page | None:
     """Show one page; return it, or None with the reason on stderr."""
     try:
         page = open_page(directory, document, number)
@@ -404,7 +409,7 @@ def _cmd_open(args) -> int:
         display.error(f"pack not built: {args.pack}", f"Build it: sagerag build {args.pack}")
         return 1
     em = new_emitter()
-    page = _open(em.emit, directory, args.document, args.page, args)
+    page = view_page(em.emit, directory, args.document, args.page, args)
     if args.signals_out:
         dump_jsonl(em, args.signals_out)
     return 0 if page else 1
@@ -429,14 +434,14 @@ def _cmd_query(args) -> int:
     except ValueError as exc:
         display.error(f"{exc}")
         return 1
-    embedder, reranker = _start_search()
+    embedder, reranker = start_search()
     if embedder is None:
         return 1
     compress = args.compress
     compressor = None
     if compress is not None:
         try:
-            compressor = _load_compressor()
+            compressor = load_compressor()
         except Exception as exc:  # noqa: BLE001
             display.say(
                 f"sagerag: --compress is not installed, so passages are shown whole; install "
@@ -449,7 +454,7 @@ def _cmd_query(args) -> int:
     def run(question: str) -> None:
         with display.working(SEARCHING):
             res = retrieve([built_at], question, settings, models, emit=em.emit)
-        _show(res, args, args.template is not None)
+        show(res, args, template_given=args.template is not None)
 
     if args.question is not None:
         run(args.question)

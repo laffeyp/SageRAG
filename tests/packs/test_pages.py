@@ -20,8 +20,8 @@ from sagerag.signals import assert_signal, new_emitter
 class Stub(Embedder):
     model = adapter = "stub"
 
-    def __init__(self):
-        self.seen = []
+    def __init__(self) -> None:
+        self.seen: list[str] = []
 
     def __call__(self, texts):
         self.seen += texts
@@ -138,8 +138,8 @@ def test_a_pack_from_before_pages_says_to_rebuild(pack):
 def workspace(pack, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "registry.json").write_text(json.dumps({"p": {"dir": str(pack["src"])}}))
-    monkeypatch.setattr(commands, "_load_search", lambda: (Stub(), None, None))
-    monkeypatch.setattr(repl, "_load_search", lambda: (Stub(), None, None))
+    monkeypatch.setattr(commands, "load_search", lambda: (Stub(), None, None))
+    monkeypatch.setattr(repl, "load_search", lambda: (Stub(), None, None))
     return tmp_path
 
 

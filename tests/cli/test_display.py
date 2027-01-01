@@ -107,8 +107,8 @@ def test_build_reports_skips_failures_and_a_last_line(capsys):
 def test_repl_opens_with_every_hint_and_help_repeats_them(one_pack, monkeypatch, capsys):
     typed = iter([":top 3", ":help", ":q"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(typed))
-    monkeypatch.setattr(commands, "_load_search", lambda: (object(), None, None))
-    monkeypatch.setattr(repl, "_load_search", lambda: (object(), None, None))
+    monkeypatch.setattr(commands, "load_search", lambda: (object(), None, None))
+    monkeypatch.setattr(repl, "load_search", lambda: (object(), None, None))
     assert cli.main(["repl"]) == 0
     got = capsys.readouterr()
     for screen in (got.err, got.out):

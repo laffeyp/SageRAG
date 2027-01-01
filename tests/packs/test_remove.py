@@ -174,8 +174,8 @@ def test_query_top_sets_the_number_of_passages(tmp_path, monkeypatch, capsys):
     src, _ = _build_two_doc(tmp_path)
     _registry(tmp_path, src)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(commands, "_load_search", lambda: (StubEmbedder(), None, None))
-    monkeypatch.setattr(repl, "_load_search", lambda: (StubEmbedder(), None, None))
+    monkeypatch.setattr(commands, "load_search", lambda: (StubEmbedder(), None, None))
+    monkeypatch.setattr(repl, "load_search", lambda: (StubEmbedder(), None, None))
     assert cli.main(["query", "demo", "text"]) == 0
     assert "[2] " in capsys.readouterr().out
     assert cli.main(["query", "demo", "text", "--top", "1"]) == 0
