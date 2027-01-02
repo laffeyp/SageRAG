@@ -41,7 +41,7 @@ Done when neither happens. Items 2, 4 and 5 of the review.
 2. `pack.json` of a new build has no `overlap`. `PackInfo` still reads the one in an older pack.
 3. `ExtractResult` says whether its text has Markdown headings. True for what Docling gives and for a `.md` file; false for every other text file. `_cut_chunks` passes it to `chunk_document` as `markdown`.
 4. A pack built before this holds text files cut the old way, and their hashes have not changed. When `pack.json` records an `overlap` greater than 0, a build in place reads its text files again (`TEXT_SUFFIXES`), and leaves everything Docling read alone. Once built, `pack.json` has no `overlap`, so this happens once.
-5. The help of `--profile` says that `code` only makes passages smaller and does not cut at functions. The help of `--compress` says that the pruner's maker recommends 0.3. The comment over `PROFILES` says what the numbers are: a ceiling, since headings cut first; sizes from 256 to 1,024 tokens did about equally well in published tests; 200 for code has no such source.
+5. The help of `--profile` stays as it is. The help of `--compress` stays as it is. The comment over `PROFILES` says what the numbers are: a ceiling, since headings cut first; sizes from 256 to 1,024 tokens did about equally well in published tests; 200 for code has no such source.
 6. Tests: consecutive passages of a section do not share text, and together hold all of it; a `#` comment in a `.py` file stays in its passage's text and makes no section; a `.md` file keeps its headings; a pack whose `pack.json` records an overlap has its text file read again and a document that is not a text file left alone, and the build after that reads neither. Tests that were about overlap itself go.
 
 ## what must stay so

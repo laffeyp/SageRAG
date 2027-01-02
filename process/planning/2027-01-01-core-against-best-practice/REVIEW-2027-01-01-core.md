@@ -2,11 +2,11 @@
 
 *2027-01-01. Third of the directions of 2026-12-30. No code is changed by this document.*
 
-Each choice in how SageRAG cuts a book and searches a pack was looked up in the original paper or the maker's own documents, and compared with the code. Nothing was tuned. The project's own numbers below were measured earlier, other than the word counts and search times, which are read from the packs as they stand.
+Each choice in how SageRAG cuts a book and searches a pack was looked up in the original paper or the official documentation, and compared with the code. Nothing was tuned. The project's own numbers below were measured earlier, other than the word counts and search times, which are read from the packs as they stand.
 
 ## Result
 
-The design is the settled one: vector and keyword search together, merged by rank, then reranked. The parts are used as their makers say, with one exception (item 3). Four things should change.
+The design is the settled one: vector and keyword search together, merged by rank, then reranked. The parts are used as their documentation says, with one exception (item 3). Four things should change.
 
 | | Choice | Verdict |
 |---|---|---|
@@ -31,7 +31,7 @@ The design is the settled one: vector and keyword search together, merged by ran
 
 **2. Comments as headings.** `.py`, `.sh` and `.rb` files are read as Markdown, so `# open the file first` becomes a section title and leaves the passage's text. `chunk_document` already takes `markdown=False`; the build never passes it. It should, for every text file but `.md`.
 
-**3. The query instruction through Ollama.** Qwen's card says every query must come with an instruction and documents must not [3]. `SentenceTransformerEmbedder` does this. `OllamaEmbedder` sends the bare query, so a pack built with `--embed ollama:qwen3-embedding` is searched in a way its maker advises against. Qwen puts the loss at 1% to 5%. The default setup is not affected.
+**3. The query instruction through Ollama.** Qwen's card says every query must come with an instruction and documents must not [3]. `SentenceTransformerEmbedder` does this. `OllamaEmbedder` sends the bare query, so a pack built with `--embed ollama:qwen3-embedding` is searched against the model card's advice. Qwen puts the loss at 1% to 5%. The default setup is not affected.
 
 **4. Overlap.** Docling's chunker has no overlap, so for a PDF, EPUB, Word or HTML file the 15% is never applied, though `pack.json` says it is. It reaches only text files. The figure comes from an NVIDIA test, where 15% did best of 10, 15 and 20 on one set of questions at one passage size; the post gives no margin and calls it "not a full-grid search" [4]. A study made to test overlap found no measurable gain from 10% to 20%, and up to a quarter more passages to store [5]. That study used a sparse retriever, so it is good evidence and not proof. Remove the setting and the code for it.
 
@@ -45,11 +45,11 @@ The design is the settled one: vector and keyword search together, merged by ran
 
 **8. Common words.** Dropping them changed the BEIR average by 0.1 [1]. It is harmless and shortens the query. The comment in `candidates.py` says they pull in unrelated passages, which overstates it: BM25 already gives a word found everywhere almost no weight.
 
-**9. The embedding model.** It is used as the card says: the instruction before a query, none before a document, vectors of length one. The instruction earns its place: with vectors alone, the answer was in the first ten for 49% of questions with it and 38% without. One newer model of the same size, vector length and context is Microsoft's `harrier-oss-v1-0.6b`, MIT licensed. Its maker reports 69.0 on multilingual MTEB [10]; Qwen reports 64.3 for ours [11]. Both are makers' own figures, for many languages, on a public test that models are trained towards. That is a reason to try it on the 201 questions, and no reason to switch.
+**9. The embedding model.** It is used as the card says: the instruction before a query, none before a document, vectors of length one. The instruction earns its place: with vectors alone, the answer was in the first ten for 49% of questions with it and 38% without. One newer model of the same size, vector length and context is Microsoft's `harrier-oss-v1-0.6b`, MIT licensed. Its model card reports 69.0 on multilingual MTEB [10]; Qwen reports 64.3 for ours [11]. Both are self-reported, for many languages, on a public test that models are trained towards. That is a reason to try it on the 201 questions, and no reason to switch.
 
 **10. The reranker.** On English BEIR, Jina's paper puts bge-reranker-v2-m3 at 56.5 and Qwen3-Reranker-0.6B at 56.3 [12]. Qwen's own paper puts Qwen's far ahead. There is no case for a change. I read Jina's figures in a search summary, not in the paper.
 
-**11. The sentence pruner.** Used as intended, with the title path so that it knows what the passage is about. Two points. Its card says a title is used only with `always_select_title=True`; its code uses one either way, and can return it as part of the shortened passage, where a reader could take it for the book's text. And its maker recommends a floor of 0.3, which the help should say. Its license is non-commercial, as SageRAG's is.
+**11. The sentence pruner.** Used as intended, with the title path so that it knows what the passage is about. Two points. Its card says a title is used only with `always_select_title=True`; its code uses one either way, and can return it as part of the shortened passage, where a reader could take it for the book's text. The model card gives a floor of 0.3 for light pruning and 0.7 for heavy. Its license is non-commercial, as SageRAG's is.
 
 **12. `--sentences`.** It keeps the sentences the reranker scores highest. The reranker was trained on passages, and `pruning.py` itself says that its scores follow the wording of the query and not the answer. I found no source for using it so. As a length cap it does what it says. `--compress` is the sound way to keep what matters.
 

@@ -73,6 +73,8 @@ PATH_METAVAR = "PATH"
 ADAPTER_MODEL_METAVAR = "ADAPTER:MODEL"
 LAST_SEARCH = "last"
 
+SERVED_SENTENCES = 2  # of each passage over MCP, where `open_page` gives the rest
+
 HELP = f"""\
 usage: sagerag <command> [options]
 
@@ -83,8 +85,7 @@ Commands:
   add <folder|file>          name a folder of documents, or add a file to a pack
       --name <pack>          the pack's name (required)
       --profile <kind>       prose, technical, or code; sets the chunk size
-                             (default {DEFAULT_PROFILE}). code only makes passages
-                             smaller; it does not cut at functions
+                             (default {DEFAULT_PROFILE})
       --for <note>           what the pack is for; shown by packs and over MCP
       --captions             have a vision model describe the figures (slow)
       --structure <kind>     docling, or own: what divides and titles a PDF
@@ -99,7 +100,7 @@ Commands:
       --top <k>              return k passages (default {TOP})
       --sentences <n>        keep the n most relevant sentences of each passage
       --compress <score>     drop sentences scoring below this, from 0 to 1;
-                             the pruner's maker recommends 0.3
+                             try 0.3 to 0.5
       --template <file>      set the passages into your text, at {{{{passages}}}}
       --no-pager             print long results straight to the terminal
   open <pack> <document> <page>
@@ -110,7 +111,8 @@ Commands:
       --dir <folder>         where registry.json and packs/ are (default: here)
       --pages <n>            let it open n pages per question; 0 for none
                              (default {PAGE_LIMIT})
-      (same options as query, except --no-pager)
+      (same options as query, except --no-pager; --sentences is {SERVED_SENTENCES}
+       unless given, and 0 is the whole passage)
 
   inspect last               show how the last search ranked its passages
 
@@ -142,7 +144,13 @@ def _positive(text: str) -> int:
     return int(text)
 
 
-def _add_search_options(parser: argparse.ArgumentParser, *, pager: bool) -> None:
+def _whole(text: str) -> int:
+    if not text.isdecimal():
+        raise argparse.ArgumentTypeError(f"must be a whole number, got {text!r}")
+    return int(text)
+
+
+def _add_search_options(parser: argparse.ArgumentParser, *, pager: bool, sentences: int | None = None) -> None:
     """The settings of a search, the same for `query`, `repl`, and `serve`."""
     parser.add_argument(
         OPTION_TOP,
@@ -152,13 +160,18 @@ def _add_search_options(parser: argparse.ArgumentParser, *, pager: bool) -> None
         help="return k passages per question (default %(default)s)",
     )
     parser.add_argument(
-        OPTION_SENTENCES, type=_positive, metavar=N_METAVAR, help="keep the n most relevant sentences of each passage"
+        OPTION_SENTENCES,
+        type=_whole,
+        default=sentences,
+        metavar=N_METAVAR,
+        help="keep the n most relevant sentences of each passage; 0 keeps the whole passage "
+        f"(default {sentences or 0})",
     )
     parser.add_argument(
         OPTION_COMPRESS,
         type=float,
         metavar=SCORE_METAVAR,
-        help="drop sentences scoring below this, 0 to 1; the pruner's maker recommends 0.3",
+        help="drop sentences scoring below this, 0 to 1; try 0.3 to 0.5",
     )
     parser.add_argument(
         OPTION_TEMPLATE,
@@ -181,8 +194,7 @@ def _define_add(parser: argparse.ArgumentParser) -> None:
         OPTION_PROFILE,
         choices=sorted(PROFILES),
         default=DEFAULT_PROFILE,
-        help="chunking profile for the pack's text kind; code only makes passages smaller "
-        "and does not cut at functions (default: %(default)s)",
+        help="chunking profile for the pack's text kind (default: %(default)s)",
     )
     parser.add_argument(
         OPTION_FOR,
@@ -278,7 +290,7 @@ def _define_serve(parser: argparse.ArgumentParser) -> None:
         metavar=N_METAVAR,
         help="let the assistant open up to n pages for each question; 0 turns opening off (default %(default)s)",
     )
-    _add_search_options(parser, pager=False)
+    _add_search_options(parser, pager=False, sentences=SERVED_SENTENCES)
     parser.add_argument(OPTION_SIGNALS_OUT, metavar=PATH_METAVAR)
     parser.set_defaults(func=_cmd_serve)
 

@@ -62,6 +62,7 @@ LABEL = "label"
 UTC_TIME = "%Y-%m-%dT%H:%M:%SZ"
 
 BATCH_SIZE = 64
+CUT = 2  # how passages are cut; an unfinished pack cut another way is started again
 
 
 class Profile(StrEnum):
@@ -188,7 +189,7 @@ class _Build:
         """What an unfinished pack is built with. It is gone on with only by the same."""
         settings, model = self._settings, self._tools.embedder.model
         return json.dumps(
-            [SCHEMA_VERSION, model, settings.profile, self._tokenizer_name, self._captions, settings.structure]
+            [SCHEMA_VERSION, CUT, model, settings.profile, self._tokenizer_name, self._captions, settings.structure]
         )
 
     @property
@@ -248,7 +249,7 @@ class _Build:
         return held
 
     def _sources_in_pack(self) -> tuple[dict[str, StoredSource], int, bool] | None:
-        """The built pack's sources and dimension, and whether its passages overlap; None when
+        """The built pack's sources and dimension, and whether an earlier version cut its text files; None when
         it has to be built again.
 
         It is updated in place only when the same embedding model, chunking profile, tokenizer,
@@ -269,7 +270,7 @@ class _Build:
                     or info.tokenizer != self._tokenizer_name
                 ):
                     return None
-                return store.sources(), int(info.embedding_dim or 0), (info.overlap or 0) > 0
+                return store.sources(), int(info.embedding_dim or 0), info.overlap is not None
         except Exception:  # noqa: BLE001 - a pack.db or pack.json that cannot be read, in any way, is built again
             return None
 
@@ -286,8 +287,8 @@ class _Build:
             return {}, 0
 
     def _sort_out_unchanged(self, files: list[SourceFile], held: dict[str, StoredSource]) -> list[SourceFile]:
-        """The files to read: the new and changed ones, and the text files of a pack whose
-        passages overlap, which an earlier version cut. Each of the others is signalled here and
+        """The files to read: the new and changed ones, and the text files of a pack that
+        records an overlap, which an earlier version cut. Each of the others is signalled here and
         is neither extracted nor embedded: SOURCE_UNCHANGED subsumes its read."""
         to_read = []
         for file in files:

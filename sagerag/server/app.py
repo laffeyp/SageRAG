@@ -31,7 +31,7 @@ from sagerag.server.resources import (
     handle_read_resource,
 )
 from sagerag.server.state import ServerState
-from sagerag.server.tools import handle_call_tool, handle_list_tools
+from sagerag.server.tools import OPEN_PAGE_TOOL, RETRIEVE_TOOL, handle_call_tool, handle_list_tools
 from sagerag.signals import VOCAB_VERSION, Tag, dump_jsonl, new_emitter
 
 SERVER_NAME = "sagerag"
@@ -40,15 +40,35 @@ PROGRAM = "sagerag.server"
 PATH_METAVAR = "PATH"
 APPLICATION_JSON = "application/json"
 
-INSTRUCTIONS = (
-    "SageRAG searches the user's own books and documents and returns their own words, cited by "
-    "document and page. Use it to look things up in the source. Describe the problem in plain "
-    "words; a question that already names the expected answer can only confirm it."
+INSTRUCTIONS = """\
+SageRAG is the retrieval component of a RAG (retrieval-augmented generation) system. It supplies \
+passages from a local collection of books and documents to the language model that calls it, with \
+the document and page of each.
+
+It is a standard hybrid retrieval pipeline. Documents are grouped into packs and divided along \
+their headings into passages of up to about 700 tokens. Each passage is indexed twice: as a dense \
+embedding, which matches by meaning, and in a BM25 keyword index, which matches by word in any of \
+its forms. A query runs against both indexes, the two rankings are merged by reciprocal rank \
+fusion, and a cross-encoder reranks the top 30.
+
+{levels}
+
+Every query returns the closest passages in the pack, so the relevance of the results depends on \
+what the pack covers."""
+TWO_LEVELS = (
+    f"Retrieval has two levels. `{RETRIEVE_TOOL}` returns the highest-ranked passages, each cut to its "
+    "best-matching sentences, as a ranked list of places in the documents. "
+    f"`{OPEN_PAGE_TOOL}` returns the complete page for any of them. All text is verbatim from the source."
+)
+ONE_LEVEL = (
+    f"`{RETRIEVE_TOOL}` returns the highest-ranked passages, each cut to its best-matching sentences. "
+    "All text is verbatim from the source."
 )
 
 
 def build_server(state: ServerState) -> Server:
-    server = Server(SERVER_NAME, instructions=INSTRUCTIONS)
+    levels = TWO_LEVELS if state.page_limit else ONE_LEVEL
+    server = Server(SERVER_NAME, instructions=INSTRUCTIONS.format(levels=levels))
 
     @server.list_tools()  # type: ignore[no-untyped-call, untyped-decorator]  # `mcp` leaves it untyped
     async def _list_tools() -> list[types.Tool]:

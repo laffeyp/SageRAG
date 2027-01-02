@@ -91,8 +91,28 @@ def test_the_tools_tell_a_model_which_packs_exist(kn):
     assert set(retrieve.inputSchema["properties"]) == {"query", "packs", "top", "sentences"}
     assert retrieve.inputSchema["required"] == ["query"]
     assert opens.inputSchema["required"] == ["pack", "document", "page"]
-    assert f"open {PAGE_LIMIT} pages for each question" in opens.description
+    assert f"Up to {PAGE_LIMIT} pages can be opened" in opens.description
     assert_signal(em, "TOOLS_LISTED", tool_count=2)
+
+
+def test_a_call_may_ask_for_the_whole_passage(tmp_path):
+    text = "Storage engines write pages. Cats sleep. Dogs bark.\n"
+    build_small_pack(tmp_path, "p", {"a.md": text}, StubEmbedder())
+    _register(tmp_path, "p")
+    server = build_server(ServerState(new_emitter().emit, tmp_path / "registry.json",
+                                      SearchModels(StubEmbedder(), StubReranker("Storage")), SearchSettings(sentences=1)))
+    ask = {"query": QUERY, "packs": ["p"]}
+    assert "Cats" not in _call(server, "retrieve", ask).content[0].text
+    assert text.strip() in _call(server, "retrieve", {**ask, "sentences": 0}).content[0].text
+
+
+def test_the_instructions_name_open_page_only_when_it_is_served(kn):
+    def instructions(pages):
+        state = ServerState(new_emitter().emit, kn / "registry.json", SearchModels(), SearchSettings(), pages)
+        return build_server(state).instructions
+
+    assert "`open_page`" in instructions(5) and "{levels}" not in instructions(5)
+    assert "open_page" not in instructions(0) and "`retrieve`" in instructions(0)
 
 
 def test_a_long_shelf_is_cut_short_in_the_description(kn, monkeypatch):
@@ -119,8 +139,9 @@ def test_call_retrieve_returns_the_filled_template_and_trace(kn):
     em, state, server = _server(kn)
     res = _call(server, "retrieve", {"query": QUERY, "packs": ["kn"]})
     assert not res.isError
-    assert len(res.content) == 1 and res.content[0].type == "text"
+    assert [part.type for part in res.content] == ["text", "text"]
     text = res.content[0].text
+    assert res.content[1].text == "Full page: open_page(pack, document, page)"
     assert text.startswith("Commentary (pack: kn)\n")
     assert "[1] b.md > Beta\nbeta notes on storage engines and storage layout." in text
     tags = [s.tag for s in em.snapshot()]
@@ -196,7 +217,7 @@ def test_retrieve_returns_one_part_per_pack(tmp_path):
     server = build_server(state)
     res = _call(server, "retrieve", {"query": QUERY, "packs": ["a", "b"]})
     assert not res.isError
-    assert len(res.content) == 2
+    assert len(res.content) == 3  # the packs, and how to read a full page
     assert res.content[0].text.startswith("Commentary (pack: a)")
     assert res.content[1].text.startswith("Commentary (pack: b)")
 

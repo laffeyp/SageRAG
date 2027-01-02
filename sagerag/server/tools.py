@@ -44,40 +44,36 @@ OPEN_PAGE_TOOL = "open_page"
 
 def _retrieve_tool(state: ServerState) -> types.Tool:
     packs = "\n".join(f"- {n}: {_about(state, n, e)}" for n, e in state.built_packs().items())
-    follow = (
-        " For a short list of places to look, set `sentences` to 2, "
-        f"then read the best of them with `{OPEN_PAGE_TOOL}`."
-        if state.page_limit
-        else ""
-    )
+    shown = state.settings.sentences or "the whole passage"
     return types.Tool(
         name=RETRIEVE_TOOL,
         description=(
-            "Search the user's own books and documents. Returns passages in the source's own words, "
-            "each cited by document and page. Ask in plain words that describe the problem; do not "
-            "name the answer you expect. The passages are ranked, but the right one is not always "
-            f"first: read them and judge.{follow}\n\nPacks:\n{packs or '(none is built yet)'}"
+            "Hybrid search over one or more packs. Returns ranked passages with document name, page "
+            f"number, section title and text.\n\nPacks:\n{packs or '(none is built yet)'}"
         ),
         inputSchema={
             TYPE: OBJECT,
             PROPERTIES: {
-                QUERY_ARGUMENT: {TYPE: STRING, DESCRIPTION: "the question or problem, in plain words"},
+                QUERY_ARGUMENT: {
+                    TYPE: STRING,
+                    DESCRIPTION: "a phrase, sentence or question on the subject; a full description gives the "
+                    "embedding more to match than a single word",
+                },
                 PACKS_ARGUMENT: {
                     TYPE: ARRAY,
                     ITEMS: {TYPE: STRING},
-                    DESCRIPTION: "the packs to search, by the names listed above",
+                    DESCRIPTION: "the packs to search, by the names listed above; each is ranked separately",
                 },
                 TOP_ARGUMENT: {
                     TYPE: INTEGER,
                     MINIMUM: 1,
                     MAXIMUM: 30,
-                    DESCRIPTION: f"passages to return from each pack (default {state.settings.top})",
+                    DESCRIPTION: f"passages per pack (default {state.settings.top})",
                 },
                 SENTENCES_ARGUMENT: {
                     TYPE: INTEGER,
-                    MINIMUM: 1,
-                    DESCRIPTION: "keep only this many of each passage's most relevant sentences "
-                    f"(default: {state.settings.sentences or 'the whole passage'})",
+                    MINIMUM: 0,
+                    DESCRIPTION: f"sentences per passage (default {shown}); 0 returns the whole passage",
                 },
             },
             REQUIRED: [QUERY_ARGUMENT],
@@ -89,11 +85,11 @@ def _open_page_tool(state: ServerState) -> types.Tool:
     return types.Tool(
         name=OPEN_PAGE_TOOL,
         description=(
-            f"Read one whole page of a document that `{RETRIEVE_TOOL}` cited. Give the pack, and the document "
-            "and page as the citation shows them: `[2] Refactoring.pdf p.119` is document "
-            '"Refactoring.pdf", page 119; `essay.txt part 7` is page 7. To read on, ask for the next '
-            f"page. You may open {state.page_limit} pages for each question; a new `{RETRIEVE_TOOL}` starts "
-            "the count again."
+            "Returns the complete text of one page, for reading a retrieved passage in context. The arguments "
+            f"are as given in a `{RETRIEVE_TOOL}` result: `[2] Refactoring.pdf p.119` is document "
+            '"Refactoring.pdf", page 119. Plain text files are divided into numbered parts of about a page: '
+            f"`essay.txt part 7` is page 7. Up to {state.page_limit} pages can be opened after each "
+            f"`{RETRIEVE_TOOL}` call."
         ),
         inputSchema={
             TYPE: OBJECT,
@@ -133,9 +129,10 @@ def _call_retrieve(state: ServerState, args: dict[str, Any]) -> list[types.TextC
     state.emit(Tag.TOOL_CALLED, tool_name=RETRIEVE_TOOL, packs=packs)
     state.retrieves_served += 1
     state.pages_opened = 0
+    sentences = args.get(SENTENCES_ARGUMENT)
     settings = replace(
         state.settings,
-        sentences=args.get(SENTENCES_ARGUMENT) or state.settings.sentences,
+        sentences=state.settings.sentences if sentences is None else sentences,  # 0 is the whole passage
         top=args.get(TOP_ARGUMENT) or state.settings.top,
     )
     result = retrieve(
@@ -156,7 +153,9 @@ def _call_retrieve(state: ServerState, args: dict[str, Any]) -> list[types.TextC
     elif not packs:
         parts.append(_text(f"No pack was named, so nothing was searched. Name one or more in `packs`: {_names(state)}"))
     elif not parts:
-        parts.append(_text("The search failed: the question could not be embedded."))
+        parts.append(_text("The search failed: the query could not be embedded."))
+    if state.page_limit and any(p.rows for p in result.packs):
+        parts.append(_text(f"Full page: {OPEN_PAGE_TOOL}(pack, document, page)"))
     return parts
 
 
