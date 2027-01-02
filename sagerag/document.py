@@ -7,8 +7,9 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
+MARKDOWN_SUFFIX = ".md"
 TEXT_SUFFIXES = frozenset(
-    {".md", ".txt", ".py", ".js", ".ts", ".go", ".rs", ".java", ".c", ".h", ".cpp", ".rb", ".sh", ".sql"}
+    {MARKDOWN_SUFFIX, ".txt", ".py", ".js", ".ts", ".go", ".rs", ".java", ".c", ".h", ".cpp", ".rb", ".sh", ".sql"}
 )
 DOCLING_SUFFIXES = frozenset({".pdf", ".epub", ".docx", ".html", ".htm"})
 SECTION_SEP = " > "
@@ -100,6 +101,9 @@ class ExtractResult:
     # `left_out` counts them.
     passages: list[Passage] | None = None
     left_out: int = 0
+    # Whether a `#` line of `markdown` is a heading. False for a text file that is not
+    # Markdown, where such a line is a comment or plain text.
+    markdown_headings: bool = True
 
 
 def page_at(page_map: list[tuple[int, int]] | None, offset: int) -> int | None:

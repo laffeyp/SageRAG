@@ -6,8 +6,6 @@
   no text of its own gives no chunk.
 - Paragraphs are packed until the next would not fit. One that is too long is cut at sentence
   ends, and a sentence that is too long into windows of `target_tokens`.
-- A chunk may begin with the end of the one before it, `overlap` of the target, trimmed when
-  it would not fit. Overlap does not cross a heading.
 """
 
 from __future__ import annotations
@@ -148,25 +146,8 @@ def _pieces(text: str, para: Span, target: int, tokenizer: ChunkTokenizer) -> li
     return out
 
 
-def _overlap_start(text: str, cur: Span, nxt: Span, n_ov: int, target: int, tokenizer: ChunkTokenizer) -> int:
-    """Largest-overlap start offset such that text[start:nxt_end] <= target."""
-    if n_ov <= 0:
-        return nxt[0]
-    offs = tokenizer.char_starts(text[cur[0] : cur[1]])
-    hi = min(n_ov, len(offs) - 1)
-    lo = 0  # k=0 always fits: the next piece alone is <= target
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        cand = cur[0] + offs[len(offs) - mid]
-        if tokenizer.count(text[cand : nxt[1]]) <= target:
-            lo = mid
-        else:
-            hi = mid - 1
-    return nxt[0] if lo == 0 else cur[0] + offs[len(offs) - lo]
-
-
 def _pack(
-    text: str, pieces: list[Span], target: int, n_ov: int, headings: tuple[str, ...], tokenizer: ChunkTokenizer
+    text: str, pieces: list[Span], target: int, headings: tuple[str, ...], tokenizer: ChunkTokenizer
 ) -> list[Passage]:
     chunks: list[Passage] = []
     cur: Span | None = None  # span of the chunk being built
@@ -178,8 +159,7 @@ def _pack(
             cur = (cur[0], piece[1])
             continue
         chunks.append(Passage(text[cur[0] : cur[1]], headings, char_start=cur[0], char_end=cur[1]))
-        start = _overlap_start(text, cur, piece, n_ov, target, tokenizer)
-        cur = (start, piece[1])
+        cur = piece
     if cur is not None:
         chunks.append(Passage(text[cur[0] : cur[1]], headings, char_start=cur[0], char_end=cur[1]))
     return chunks
@@ -189,7 +169,6 @@ def chunk_document(
     text: str,
     *,
     target_tokens: int,
-    overlap: float = 0.15,
     markdown: bool = True,
     tokenizer: ChunkTokenizer | None = None,
 ) -> list[Passage]:
@@ -200,14 +179,11 @@ def chunk_document(
     """
     if target_tokens < 1:
         raise ValueError(f"target_tokens must be >= 1, got {target_tokens}")
-    if not 0 <= overlap < 1:
-        raise ValueError(f"overlap must be in [0, 1), got {overlap}")
     tokenizer = tokenizer or _Cl100kTokenizer()
-    n_ov = round(overlap * target_tokens)
     chunks: list[Passage] = []
     for headings, paras in _scan(text, markdown=markdown):
         pieces: list[Span] = []
         for para in paras:
             pieces.extend(_pieces(text, para, target_tokens, tokenizer))
-        chunks.extend(_pack(text, pieces, target_tokens, n_ov, headings if markdown else (), tokenizer))
+        chunks.extend(_pack(text, pieces, target_tokens, headings if markdown else (), tokenizer))
     return chunks

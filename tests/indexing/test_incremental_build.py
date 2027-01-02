@@ -5,12 +5,15 @@ workers=1). Drives the four operations against one pack directory and asserts on
 the signal trace and the rows — add, change, and remove are the three cases of
 one operation, and an unchanged document is never re-embedded.
 """
+import json
 from pathlib import Path
 
 import pytest
 
+from sagerag.document import Engine, ExtractResult, Passage
 from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
 from sagerag.inference.embedding import Embedder
+from sagerag.ingestion.text import TextExtractor
 from sagerag.packs.schema import connect
 from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 
@@ -131,6 +134,55 @@ def test_build_syncs_pack_to_its_documents(tmp_path):
     finally:
         conn.close()
     assert n_chunks == n_vecs
+
+
+class ByDoclingOrText:
+    """A PDF comes back already cut, as Docling gives it; any other file is read as text."""
+
+    engine = Engine.TEXT
+
+    def extract(self, path: Path) -> ExtractResult:
+        if path.suffix == ".pdf":
+            return ExtractResult("", 1, 0, 0, Engine.DOCLING, pages=[(1, "a page")], passages=[Passage("a page", page=1)])
+        return TextExtractor().extract(path)
+
+
+def test_text_files_of_a_pack_cut_with_overlap_are_read_again_once(tmp_path):
+    src = tmp_path / "src"
+    pack_db = tmp_path / "packs" / "p" / "pack.db"
+    pack_json = pack_db.parent / "pack.json"
+    _write(src, {"a.md": "# Alpha\n\nalpha notes.\n", "b.py": "# a comment\nx = 1\n", "book.pdf": "a page"})
+    tools = BuildTools(StubEmbedder(), extractor=ByDoclingOrText())
+
+    def build():
+        em = new_emitter()
+        assert build_pack("p", src, pack_db, BuildSettings(workers=1), tools, em.emit) == 0
+        return em
+
+    def read(em):
+        return [s.payload["rel_path"] for s in em.snapshot() if s.tag == "SOURCE_READ"]
+
+    build()
+    before = _rows_by_rel(pack_db)
+    info = json.loads(pack_json.read_text())
+    assert "overlap" not in info["chunking"]
+    info["chunking"]["overlap"] = 0.15  # as an earlier version wrote it
+    pack_json.write_text(json.dumps(info))
+
+    em = build()
+
+    assert read(em) == ["a.md", "b.py"]
+    assert_signal(em, "SOURCE_UNCHANGED", rel_path="book.pdf")
+    assert_signal(em, "BUILD_COMPLETE", sources_built=2, sources_unchanged=1, sources_removed=0)
+    after = _rows_by_rel(pack_db)
+    assert after["book.pdf"] == before["book.pdf"]
+    assert [text for _, text, _ in after["b.py"]] == ["# a comment\nx = 1"]
+    assert "overlap" not in json.loads(pack_json.read_text())["chunking"]
+
+    em = build()
+
+    assert read(em) == [] and _embed_batches(em) == []
+    assert_signal(em, "BUILD_COMPLETE", sources_built=0, sources_unchanged=3)
 
 
 def test_fresh_build_writes_meta_marker(tmp_path):

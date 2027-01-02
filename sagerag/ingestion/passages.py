@@ -53,7 +53,6 @@ def divide(
     captions: list[Passage],
     *,
     target_tokens: int,
-    overlap: float,
     tokenizer: ChunkTokenizer | None,
 ) -> Divided:
     """Divide `document`: the passages Docling cut, then the chunks of the text it did not
@@ -61,7 +60,7 @@ def divide(
     paths = title_paths(document.markdown, document.page_map, document.outline) if document.page_map else []
     last_page = document.pages[-1][0] if document.pages else None
     parts = [] if document.pages else split_parts(document.markdown)
-    chunks = _cut_chunks(document, target_tokens=target_tokens, overlap=overlap, tokenizer=tokenizer)
+    chunks = _cut_chunks(document, target_tokens=target_tokens, tokenizer=tokenizer)
     body_chunks = _body_chunks(chunks, document.page_map, paths, last_page)
     body_tables = _body_tables(document, paths, last_page)
     passages = [
@@ -75,14 +74,12 @@ def divide(
     return Divided(passages, pages, left_out)
 
 
-def _cut_chunks(
-    document: ExtractResult, *, target_tokens: int, overlap: float, tokenizer: ChunkTokenizer | None
-) -> list[Passage]:
-    """The chunks of the Markdown; none when Docling has already cut the document."""
+def _cut_chunks(document: ExtractResult, *, target_tokens: int, tokenizer: ChunkTokenizer | None) -> list[Passage]:
+    """The chunks of the text; none when Docling has already cut the document."""
     if document.passages is not None:
         return []
     return chunk_document(
-        document.markdown, target_tokens=target_tokens, overlap=overlap, markdown=True, tokenizer=tokenizer
+        document.markdown, target_tokens=target_tokens, markdown=document.markdown_headings, tokenizer=tokenizer
     )
 
 

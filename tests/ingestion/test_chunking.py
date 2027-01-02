@@ -69,37 +69,22 @@ def test_no_chunk_exceeds_target_tokens():
         assert all(ntok(c.text) <= target for c in chunks), target
 
 
-def test_overlap_between_consecutive_same_section_chunks():
-    target, overlap = 100, 0.15
-    chunks = chunk_document(PLAIN, target_tokens=target, overlap=overlap, markdown=False)
-    assert len(chunks) >= 3
-    expected = round(overlap * target)  # 15 tokens
-    for a, b in zip(chunks, chunks[1:]):
-        shared_chars = a.char_end - b.char_start
-        assert shared_chars > 0, "chunks must overlap"
-        shared_tokens = ntok(a.text[len(a.text) - shared_chars:])
-        assert abs(shared_tokens - expected) <= 4, shared_tokens
-        assert b.text.startswith(a.text[len(a.text) - shared_chars:])
-
-
-def test_zero_overlap_chunks_do_not_overlap():
-    chunks = chunk_document(PLAIN, target_tokens=100, overlap=0.0, markdown=False)
-    for a, b in zip(chunks, chunks[1:]):
-        assert b.char_start >= a.char_end
-
-
-def test_no_overlap_across_sections():
-    chunks = chunk_document(MD, target_tokens=60)
-    for a, b in zip(chunks, chunks[1:]):
-        if a.section != b.section:
+def test_consecutive_passages_of_a_section_share_no_text_and_together_hold_all_of_it():
+    long_sentence = "word " * 300 + "end."
+    for text, markdown in ((MD, True), (PLAIN, False), (long_sentence, False)):
+        chunks = chunk_document(text, target_tokens=60, markdown=markdown)
+        assert len(chunks) >= 3
+        for a, b in zip(chunks, chunks[1:]):
             assert b.char_start >= a.char_end
+        held = " ".join(c.text for c in chunks).split()
+        assert held == [w for line in text.splitlines() if not (markdown and line.startswith("#")) for w in line.split()]
 
 
 def test_oversized_paragraph_splits_on_sentence_boundaries():
     big = para("big", 12)
     assert ntok(big) > 80
     md = f"# T\n\n{big}\n"
-    chunks = chunk_document(md, target_tokens=60, overlap=0.0)
+    chunks = chunk_document(md, target_tokens=60)
     assert len(chunks) > 1
     assert all(ntok(c.text) <= 60 for c in chunks)
     assert all(c.section == "T" for c in chunks)

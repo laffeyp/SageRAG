@@ -23,7 +23,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
-from sagerag.document import SECTION_SEP, Extractor, ExtractResult, Figure, Structure
+from sagerag.document import SECTION_SEP, TEXT_SUFFIXES, Extractor, ExtractResult, Figure, Structure
 from sagerag.indexing.figures import handle_figures, max_figure_number
 from sagerag.indexing.workers import (
     Choice,
@@ -64,24 +64,20 @@ UTC_TIME = "%Y-%m-%dT%H:%M:%SZ"
 BATCH_SIZE = 64
 
 
-# Chunking parameters by content profile, from published defaults. `target` is the per-chunk token budget,
-# `overlap` the fraction carried between chunks. A pack picks its profile at
-# `add`.
 class Profile(StrEnum):
     PROSE = "prose"
     TECHNICAL = "technical"
     CODE = "code"
 
 
-class Budget(NamedTuple):
-    target: int
-    overlap: float
-
-
+# The most tokens a passage of each profile may have. It is a ceiling, since a passage is cut
+# at headings first. Published tests found sizes from 256 to 1,024 tokens about equally good
+# (NVIDIA, "Finding the best chunking strategy", 2025). The 200 for code has no such source.
+# A pack picks its profile at `add`.
 PROFILES = {
-    Profile.PROSE: Budget(400, 0.15),
-    Profile.TECHNICAL: Budget(700, 0.15),
-    Profile.CODE: Budget(200, 0.0),
+    Profile.PROSE: 400,
+    Profile.TECHNICAL: 700,
+    Profile.CODE: 200,
 }
 DEFAULT_PROFILE = Profile.TECHNICAL
 
@@ -135,9 +131,9 @@ class _Build:
         self._started = time.monotonic()
         self._name, self._source_dir, self._pack_path = name, source_dir, pack_path
         self._settings, self._tools, self._emit = settings, tools, emit
-        self._budget = PROFILES[settings.profile]
+        self._target_tokens = PROFILES[settings.profile]
         self._tokenizer = tools.embedder.chunk_tokenizer()
-        self._reading: Reading = (settings.structure, tools.embedder.model, self._budget.target)
+        self._reading: Reading = (settings.structure, tools.embedder.model, self._target_tokens)
         injected = tools.extractor
         self._choice: Choice = default_choice(*self._reading) if injected is None else lambda _: injected
         # A vision model's caption is not the book's text, so it is made only when asked
@@ -150,6 +146,7 @@ class _Build:
         self._figure_number = max_figure_number(self._figures_folder)
         self._built = self._unchanged = self._removed = self._skipped = 0
         self._in_place = False  # whether the pack there is gets updated, or a new one takes its place
+        self._recut_text = False  # whether the text files of the pack there is are to be read again
         self._dim = 0
         self._store: PackStore | None = None
         self._without_vectors: list[IndexedSource] = []  # kept back until there is a store to save them in
@@ -240,7 +237,7 @@ class _Build:
         updated in place, or else those of an unfinished one. Settles which, and the dimension."""
         in_pack = self._sources_in_pack()
         if in_pack is not None:
-            held, self._dim = in_pack
+            held, self._dim, self._recut_text = in_pack
             self._in_place = True
             return held
         if not self._unfinished.exists():
@@ -250,8 +247,9 @@ class _Build:
             self._unfinished.unlink()
         return held
 
-    def _sources_in_pack(self) -> tuple[dict[str, StoredSource], int] | None:
-        """The built pack's sources and dimension, or None when it has to be built again.
+    def _sources_in_pack(self) -> tuple[dict[str, StoredSource], int, bool] | None:
+        """The built pack's sources and dimension, and whether its passages overlap; None when
+        it has to be built again.
 
         It is updated in place only when the same embedding model, chunking profile, tokenizer,
         captions and structure built it at the same schema: vectors from two models must never
@@ -271,7 +269,7 @@ class _Build:
                     or info.tokenizer != self._tokenizer_name
                 ):
                     return None
-                return store.sources(), int(info.embedding_dim or 0)
+                return store.sources(), int(info.embedding_dim or 0), (info.overlap or 0) > 0
         except Exception:  # noqa: BLE001 - a pack.db or pack.json that cannot be read, in any way, is built again
             return None
 
@@ -288,12 +286,14 @@ class _Build:
             return {}, 0
 
     def _sort_out_unchanged(self, files: list[SourceFile], held: dict[str, StoredSource]) -> list[SourceFile]:
-        """The new and changed files. An unchanged one is signalled here and is neither
-        extracted nor embedded: SOURCE_UNCHANGED subsumes its read."""
+        """The files to read: the new and changed ones, and the text files of a pack whose
+        passages overlap, which an earlier version cut. Each of the others is signalled here and
+        is neither extracted nor embedded: SOURCE_UNCHANGED subsumes its read."""
         to_read = []
         for file in files:
             old = held.get(file.rel_path)
-            if old is not None and old.content_hash == file.content_hash:
+            recut = self._recut_text and file.path.suffix.lower() in TEXT_SUFFIXES
+            if old is not None and old.content_hash == file.content_hash and not recut:
                 self._emit(Tag.SOURCE_UNCHANGED, rel_path=file.rel_path, content_hash=file.content_hash)
                 self._unchanged += 1
             else:
@@ -388,8 +388,7 @@ class _Build:
             self._captioner,
             self._emit,
         )
-        target_tokens, overlap = self._budget
-        divided = divide(result, captions, target_tokens=target_tokens, overlap=overlap, tokenizer=self._tokenizer)
+        divided = divide(result, captions, target_tokens=self._target_tokens, tokenizer=self._tokenizer)
         # chunk_count includes this source's figure_caption and table chunks.
         self._emit(
             Tag.SOURCE_CHUNKED, rel_path=rel_path, chunk_count=len(divided.passages), dropped_count=divided.left_out
@@ -459,8 +458,7 @@ class _Build:
             embedding_adapter=embedder.adapter,
             embedding_dim=self._dim,
             profile=settings.profile,
-            target_tokens=self._budget.target,
-            overlap=self._budget.overlap,
+            target_tokens=self._target_tokens,
             tokenizer=self._tokenizer_name,
             label=settings.label,
             captions=self._captions,

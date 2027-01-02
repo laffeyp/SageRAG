@@ -1,13 +1,16 @@
 """Dividing a document into the passages and pages that a pack stores."""
+from pathlib import Path
+
 from sagerag.document import Engine, ExtractResult, Passage, PassageKind
 from sagerag.ingestion.passages import Divided, divide
+from sagerag.ingestion.text import TextExtractor
 
 TARGET = 200
 CONTENTS = "Lazy Load . . . . . 2 Unit of Work . . . . . 9 Mapper . . . . . 12"
 
 
 def _divide(document: ExtractResult, captions: list[Passage] | None = None) -> Divided:
-    return divide(document, captions or [], target_tokens=TARGET, overlap=0.0, tokenizer=None)
+    return divide(document, captions or [], target_tokens=TARGET, tokenizer=None)
 
 
 def _paged(
@@ -104,6 +107,24 @@ def test_a_short_text_file_is_given_no_part_and_keeps_its_own_headings() -> None
 
     assert [(p.headings, p.page, p.part) for p in divided.passages] == [(("Loading",), None, None)]
     assert divided.pages == [(1, text)]
+
+
+def test_a_comment_in_a_source_file_stays_in_its_passage_and_makes_no_section(tmp_path: Path) -> None:
+    source = tmp_path / "load.py"
+    source.write_text("# open the file first\nhandle = open(path)\n\n# then read it\ndata = handle.read()\n")
+
+    divided = _divide(TextExtractor().extract(source))
+
+    assert [(p.text, p.headings) for p in divided.passages] == [(source.read_text().rstrip(), ())]
+
+
+def test_a_markdown_file_keeps_its_headings(tmp_path: Path) -> None:
+    notes = tmp_path / "NOTES.MD"
+    notes.write_text("# Loading\n\nAn object that loads late.\n")
+
+    divided = _divide(TextExtractor().extract(notes))
+
+    assert [(p.text, p.headings) for p in divided.passages] == [("An object that loads late.", ("Loading",))]
 
 
 def test_chunks_come_before_captions_and_tables_come_last() -> None:

@@ -24,7 +24,7 @@ class CharTokenizer:
 
 def test_injected_tokenizer_drives_boundaries():
     text = "# Heading\n\n" + "word " * 60  # one long paragraph, no sentence breaks
-    chunks = chunk_document(text, target_tokens=20, overlap=0.0, tokenizer=CharTokenizer())
+    chunks = chunk_document(text, target_tokens=20, tokenizer=CharTokenizer())
     assert chunks
     # counted one-token-per-char, so no chunk exceeds the 20-char budget
     assert all(len(c.text) <= 20 for c in chunks)
@@ -32,12 +32,12 @@ def test_injected_tokenizer_drives_boundaries():
 
 def test_smaller_budget_makes_more_chunks():
     text = "# Heading\n\n" + "word " * 60
-    few = chunk_document(text, target_tokens=60, overlap=0.0, tokenizer=CharTokenizer())
-    many = chunk_document(text, target_tokens=20, overlap=0.0, tokenizer=CharTokenizer())
+    few = chunk_document(text, target_tokens=60, tokenizer=CharTokenizer())
+    many = chunk_document(text, target_tokens=20, tokenizer=CharTokenizer())
     assert len(many) > len(few)
 
 
 def test_profiles_table_is_well_formed():
     assert DEFAULT_PROFILE in PROFILES
-    for name, p in PROFILES.items():
-        assert p.target >= 1 and 0 <= p.overlap < 1
+    for target_tokens in PROFILES.values():
+        assert target_tokens >= 1

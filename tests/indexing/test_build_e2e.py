@@ -170,7 +170,7 @@ def test_pack_json_matches_trace(run):
     assert pj["embedding"] == {"model": "stub", "adapter": "stub", "dim": 768}
     assert pj["chunking"] == {
         "strategy": "heading_aware", "profile": "technical",
-        "target_tokens": 700, "overlap": 0.15, "tokenizer": "cl100k_base",
+        "target_tokens": 700, "tokenizer": "cl100k_base",
     }
     assert pj["retrieval"] == {"dense_k": 30, "keyword_k": 30, "rrf_k": 60, "top_m": 8}
     assert pj["built_at"]

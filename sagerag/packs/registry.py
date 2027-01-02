@@ -123,7 +123,7 @@ class PackInfo:
     embedding_dim: int | None = None
     profile: str | None = None
     target_tokens: int | None = None
-    overlap: float | None = None
+    overlap: float | None = None  # recorded by an earlier version, whose passages overlapped; never written
     tokenizer: str | None = None
     label: str | None = None
     captions: bool = False
@@ -166,7 +166,6 @@ class PackInfo:
                 STRATEGY: HEADING_AWARE,
                 PROFILE: self.profile,
                 TARGET_TOKENS: self.target_tokens,
-                OVERLAP: self.overlap,
                 TOKENIZER: self.tokenizer,
             },
             CAPTIONS: self.captions,

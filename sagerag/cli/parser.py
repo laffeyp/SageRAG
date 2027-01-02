@@ -83,7 +83,8 @@ Commands:
   add <folder|file>          name a folder of documents, or add a file to a pack
       --name <pack>          the pack's name (required)
       --profile <kind>       prose, technical, or code; sets the chunk size
-                             (default {DEFAULT_PROFILE})
+                             (default {DEFAULT_PROFILE}). code only makes passages
+                             smaller; it does not cut at functions
       --for <note>           what the pack is for; shown by packs and over MCP
       --captions             have a vision model describe the figures (slow)
       --structure <kind>     docling, or own: what divides and titles a PDF
@@ -98,7 +99,7 @@ Commands:
       --top <k>              return k passages (default {TOP})
       --sentences <n>        keep the n most relevant sentences of each passage
       --compress <score>     drop sentences scoring below this, from 0 to 1;
-                             try 0.3 to 0.5
+                             the pruner's maker recommends 0.3
       --template <file>      set the passages into your text, at {{{{passages}}}}
       --no-pager             print long results straight to the terminal
   open <pack> <document> <page>
@@ -157,7 +158,7 @@ def _add_search_options(parser: argparse.ArgumentParser, *, pager: bool) -> None
         OPTION_COMPRESS,
         type=float,
         metavar=SCORE_METAVAR,
-        help="drop sentences scoring below this, 0 to 1; try 0.3 to 0.5",
+        help="drop sentences scoring below this, 0 to 1; the pruner's maker recommends 0.3",
     )
     parser.add_argument(
         OPTION_TEMPLATE,
@@ -180,7 +181,8 @@ def _define_add(parser: argparse.ArgumentParser) -> None:
         OPTION_PROFILE,
         choices=sorted(PROFILES),
         default=DEFAULT_PROFILE,
-        help="chunking profile for the pack's text kind (default: %(default)s)",
+        help="chunking profile for the pack's text kind; code only makes passages smaller "
+        "and does not cut at functions (default: %(default)s)",
     )
     parser.add_argument(
         OPTION_FOR,
