@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 076
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -91,6 +91,14 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 Every check above passes.
+
+---
+
+## outcome (closed 2027-01-02)
+
+The instruction equals `prompts["query"]` of the installed model. `qwen3-embedding` is not installed in Ollama here, so no real query was sent. A model pulled under another name, such as `hf.co/Qwen/Qwen3-Embedding-0.6B-GGUF`, gets no instruction. `nomic-embed-text` asks for its own prefixes and has none either.
+
+Rubber Duck Pass: no signal is touched.
 
 ---
 

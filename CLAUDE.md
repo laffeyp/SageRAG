@@ -13,6 +13,7 @@ Layout:
 - `process/planning/<YYYY-MM-DD-subject>/` — a piece of work's plan, design, review, research; `superseded/` holds old rounds. `process/planning/README.md` is the index.
 - `process/planning/2026-12-04-founding-spec/stylerag-spec-round-2.md` — the founding specification (round 1 in its `superseded/`).
 - `process/tasks/sprint-NNN-slug.md` — the task cards (the sprints).
+- `process/reports/` — what was measured: `README.md` is the table of findings, and each test has its `SPIKE-<date>-<subject>.md`. The scripts and raw results are in `eval/`.
 - `signals/` — the locked signal vocabulary; the code reads it, so it stays here.
 - `RUNBOOK-YYYY-MM-DD-project-rN.md` at the repository root — build, test, serve, recover.
 

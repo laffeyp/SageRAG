@@ -804,3 +804,12 @@ This replaces the list of 2026-12-27. Lookup, the MCP prompts and resources, and
 - **2027-01-01 user** — Go on with the third direction. No code changes until the review has been read.
 - **Written:** `process/planning/2027-01-01-core-against-best-practice/REVIEW-2027-01-01-core.md`. Fourteen choices, each against its source. Ten are kept.
 - **Proposed:** stem the keyword index; stop taking comments in source files for headings; send Qwen's instruction through Ollama as well; remove the 15% overlap, which PDFs never had.
+
+### The core's four changes, and findings (sprints 074–077) (2027-01-02)
+- **2027-01-02 user** — Overlap and the 200-token size are to be tested, not argued. What is measured is written up as findings.
+- **Findings are in `process/reports/`,** one report for each test, with a table in its `README.md`. The guide's name for such a report is `SPIKE`.
+- **Changed:** the keyword index stems words; overlap is gone; comments in source files are no longer headings; Qwen gets its query instruction through Ollama; a title Docling missed is put in from the PDF's bookmarks.
+- **2027-01-02 user** — Nothing is changed because a model says so. Its complaints are checked against the packs first. Two of five held.
+- **2027-01-02 user** — The text a model reads is technical documentation: say what the system is, in standard terms. No persona, no slogans, nothing about what it is not.
+- **Now:** the MCP server calls itself the retrieval component of a RAG system and describes the pipeline. Over MCP a passage is two sentences by default. The README opens the same way.
+- **Open:** packs built before sprint 077 keep wrong chapters until their PDFs are read again; the new server text has not been tested on models; `nomic-embed-text` through Ollama gets no prefixes.

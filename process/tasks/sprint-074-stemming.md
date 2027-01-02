@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 074
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -93,6 +93,14 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 Every check above passes.
+
+---
+
+## outcome (closed 2027-01-02)
+
+Six packs got the stemmed index at their next build, `pdfs` in 3.6 seconds, with no document read. `dependency` now finds 3,586 passages there and found 514 before. Porter also takes it for a form of `depend`, so some of those are about depending and not about dependencies.
+
+Rubber Duck Pass: no signal is touched.
 
 ---
 

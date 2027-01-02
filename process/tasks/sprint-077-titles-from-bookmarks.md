@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 077
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -98,6 +98,16 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 Every check above passes.
+
+---
+
+## outcome (closed 2027-01-02)
+
+Three books were read again with the change: passages under the wrong chapter went from 2,340 to 0, 53 to 0, and 57 to 11 (`process/reports/SPIKE-2027-01-02-chapter-titles.md`). The packs on disk still have the old headings.
+
+**The card was wrong in one place.** By Docling's matching, "Chapter 2" matches the whole title it is a piece of, so a split title would never have been put right. The builder stopped and said so, and the card was corrected.
+
+Rubber Duck Pass: no signal is touched.
 
 ---
 

@@ -5,7 +5,7 @@
 ```yaml
 ---
 id: 075
-status: pending
+status: closed
 phase: 6
 pass_kind: functional
 ---
@@ -94,6 +94,16 @@ Run from the root of the working copy, with `PYTHONPATH=$PWD`:
 ## done criteria
 
 Every check above passes.
+
+---
+
+## outcome (closed 2027-01-02)
+
+Overlap is gone, and a comment in a source file stays in its passage. Overlap was tested before this was merged (`process/reports/SPIKE-2027-01-02-passage-overlap.md`).
+
+**The card was wrong in one place.** It had a pack's text files read again only when `pack.json` records an overlap above 0. A `code` pack records 0, and it is the one whose comments were headings. The builder reported it; any recorded overlap now counts. An unfinished build of the old kind is started again.
+
+Rubber Duck Pass: on that one build `SOURCE_READ` fires for a file whose hash has not changed. The note in `signals/0.7.json` says it does not; the vocabulary is locked, and the note stands until the next version.
 
 ---
 
