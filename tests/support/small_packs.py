@@ -1,6 +1,9 @@
 """Small packs whose vectors are fixed by a word in the text, so ranks can be worked out by hand."""
+from pathlib import Path
+
 from sagerag.indexing.build import BuildSettings, BuildTools, build_pack
 from sagerag.inference.embedding import Embedder
+from sagerag.packs.schema import connect
 from sagerag.signals import new_emitter
 
 QUERY = "storage beta"
@@ -29,6 +32,17 @@ def write_files(dirpath, files):
     for name, body in files.items():
         (dirpath / name).write_text(body, encoding="utf-8")
     return dirpath
+
+
+def use_unstemmed_index(db: Path) -> None:
+    """Give a pack the keyword index of one built before words were stemmed."""
+    conn = connect(db)
+    conn.executescript(
+        "DROP TABLE fts_chunks;"
+        "CREATE VIRTUAL TABLE fts_chunks USING fts5(title, text, content='chunks', content_rowid='id');"
+        "INSERT INTO fts_chunks(fts_chunks) VALUES ('rebuild');"
+    )
+    conn.close()
 
 
 def build_small_pack(tmp, name, files, embedder):

@@ -7,6 +7,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from support.small_packs import use_unstemmed_index
 
 from sagerag.document import Figure, Passage, PassageKind
 from sagerag.packs.registry import PACK_DB, PACK_JSON, PackInfo
@@ -203,6 +204,50 @@ def test_only_opening_to_update_writes_the_missing_index(db: Path) -> None:
     with PackStore.open_to_update(db):
         pass
     assert has_source_index(db)
+
+
+@pytest.mark.parametrize(
+    ("held", "asked"), [("Dependencies are listed.", "dependency"), ("Badgers keep refactoring.", "refactor")]
+)
+def test_a_word_finds_its_plural_and_its_ing_form(tmp_path: Path, held: str, asked: str) -> None:
+    with PackStore.create(tmp_path / PACK_DB, DIM, "recipe-1") as store:
+        store.save(badgers(held))
+        assert texts(store, asked) == [held]
+
+
+def test_opening_to_search_leaves_an_old_index_as_it_was(db: Path) -> None:
+    use_unstemmed_index(db)
+    before = db.read_bytes()
+    with PackStore.open(db) as store:
+        assert texts(store, "badger") == []
+        assert texts(store, "badgers") == ["Badgers dig."]
+    assert db.read_bytes() == before
+    with PackStore.open_to_update(db) as store:
+        assert texts(store, "badger") == ["Badgers dig."]
+    check_keyword_index(db)
+
+
+def test_a_replaced_and_a_removed_document_leave_the_stemmed_index(db: Path) -> None:
+    use_unstemmed_index(db)
+    with PackStore.open_to_update(db) as store:
+        store.save(badgers("Badgers sleep.", "h3"), replaces=store.sources()["badgers.md"].id)
+        assert texts(store, "digging") == []
+        assert texts(store, "sleeping") == ["Badgers sleep."]
+    check_keyword_index(db)
+    with PackStore.open_to_update(db) as store:
+        store.remove([store.sources()["otters.pdf"].id])
+        assert texts(store, "otter OR swimming OR holts") == []
+        assert texts(store, "sleeping") == ["Badgers sleep."]
+    check_keyword_index(db)
+
+
+def test_an_index_that_cannot_be_made_again_is_left_as_it_was(db: Path) -> None:
+    make_old(db)  # `chunks` has no titles, so a new index cannot be filled from it
+    with pytest.raises(sqlite3.OperationalError, match="no such column"):
+        PackStore.open_to_update(db)
+    with PackStore.open(db) as store:
+        assert texts(store, "badgers") == ["Badgers dig."]
+    check_keyword_index(db)
 
 
 @pytest.mark.parametrize("replaced", [None, "badgers.md"])

@@ -12,12 +12,13 @@ import time
 from pathlib import Path
 
 import pytest
+from support.small_packs import use_unstemmed_index
 
 import sagerag.indexing.workers as workers
 from sagerag.indexing.build import BuildSettings, BuildTools, Profile, build_pack
 from sagerag.inference.embedding import Embedder
 from sagerag.packs.schema import connect
-from sagerag.signals import assert_signal, new_emitter
+from sagerag.signals import assert_no_signal, assert_signal, new_emitter
 from sagerag.vendor.sdd import SignalEmitter
 
 
@@ -114,6 +115,33 @@ def test_the_keyword_index_follows_a_changed_and_a_removed_document(place):
     code, _ = run(place, CountingEmbedder(), BuildSettings(workers=1, leave_out=frozenset({"alpha.md"})))
     assert code == 0
     assert [found(place[1], w) for w in ("alphaword", "betaword", "deltaword")] == [[], [], ["beta.md"]]
+    check_index(place[1])
+
+
+def held(db: Path) -> tuple[list[tuple], list[tuple]]:
+    """Every passage and every vector in the pack."""
+    conn = connect(db)
+    try:
+        return (
+            conn.execute("SELECT * FROM chunks ORDER BY id").fetchall(),
+            conn.execute("SELECT rowid, embedding FROM vec_chunks ORDER BY rowid").fetchall(),
+        )
+    finally:
+        conn.close()
+
+
+def test_a_build_with_nothing_changed_gives_an_old_pack_a_stemmed_index(place: tuple[Path, Path]) -> None:
+    run(place, CountingEmbedder())
+    use_unstemmed_index(place[1])
+    before = held(place[1])
+    assert found(place[1], "note") == []  # the passages say "notes"
+    again = CountingEmbedder()
+    code, em = run(place, again)
+    assert code == 0 and again.texts == []
+    assert_no_signal(em, "SOURCE_READ")
+    assert_signal(em, "BUILD_COMPLETE", sources_built=0, sources_unchanged=3, chunk_count=3)
+    assert held(place[1]) == before
+    assert sorted(found(place[1], "note")) == ["alpha.md", "beta.md", "gamma.md"]
     check_index(place[1])
 
 

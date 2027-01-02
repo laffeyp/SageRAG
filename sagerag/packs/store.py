@@ -22,7 +22,7 @@ import sqlite_vec
 from sagerag.document import ENCODING, Figure, Passage, PassageKind
 from sagerag.exceptions import PageError, PageRefusal
 from sagerag.packs.registry import FIGURES_FOLDER, PACK_DB, PACK_JSON, PREVIOUS_DB, UNFINISHED_DB, PackInfo
-from sagerag.packs.schema import MetaKey, connect, create_schema
+from sagerag.packs.schema import CREATE_KEYWORD_INDEX, TOKENIZER, MetaKey, connect, create_schema
 from sagerag.signals import Emit, Tag
 
 NO_PAGES_COLUMN = "0"
@@ -30,6 +30,8 @@ NOT_LETTERS = "[\\W_]+"
 NO_COLUMN = "NULL"
 TITLE_COLUMN = "title"
 PART_COLUMN = "part"
+BEGIN = "BEGIN"  # sqlite3 opens no transaction of its own before a DROP or a CREATE
+REBUILD_KEYWORD_INDEX = "INSERT INTO fts_chunks(fts_chunks) VALUES ('rebuild')"  # from the text in `chunks`
 NUMBERED_PICTURE = re.compile(r"[0-9]+\.png")  # the name a build gives a picture
 
 IMAGE_MARK = "<!-- image -->"  # what Docling writes where a picture was
@@ -134,9 +136,17 @@ class PackStore:
 
     @classmethod
     def open_to_update(cls, path: Path) -> PackStore:
-        """The pack, with the `chunks_source` index added if it is missing."""
+        """The pack, brought up to date: the `chunks_source` index is added if it is missing, and
+        a keyword index that does not stem words is made again from the passages."""
         conn = connect(path)
         conn.execute("CREATE INDEX IF NOT EXISTS chunks_source ON chunks(source_id)")
+        made_by = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'fts_chunks'").fetchone()[0]
+        if TOKENIZER not in made_by:
+            with conn:  # all or nothing: a failure leaves the old index
+                conn.execute(BEGIN)
+                conn.execute("DROP TABLE fts_chunks")
+                conn.execute(CREATE_KEYWORD_INDEX)
+                conn.execute(REBUILD_KEYWORD_INDEX)
         return cls(conn)
 
     @classmethod
@@ -255,7 +265,7 @@ class PackStore:
         with self._conn:
             for source_id in ids:
                 self._delete_source_rows(source_id)
-            self._conn.execute("INSERT INTO fts_chunks(fts_chunks) VALUES ('rebuild')")
+            self._conn.execute(REBUILD_KEYWORD_INDEX)
 
     def _unindex(self, source_id: int) -> None:
         """Take one source out of the keyword index. An external-content FTS5 table is told the

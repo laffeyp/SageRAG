@@ -9,10 +9,8 @@ from sagerag.packs.store import Candidate
 ANY_OF = " OR "
 
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
-# Common English words carry no retrieval signal; ORing them into the FTS match
-# pulls in any chunk that happens to share one, which RRF then floats. Dropped
-# before building the match. (unicode61, the FTS5 default tokenizer on
-# fts_chunks, removes no stopwords of its own.)
+# Common English words, left out of the keyword query to make it shorter. BM25 already gives a
+# word found everywhere almost no weight. The tokenizer of fts_chunks removes none itself.
 _STOPWORDS = frozenset(
     "a an and or but the this that these those of to in on at for with by as from "
     "into out up down over under is are was were be been being am it its it's they "

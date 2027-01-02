@@ -12,6 +12,20 @@ import sqlite_vec
 # A pack at an older version is built again.
 SCHEMA_VERSION = "4"
 
+# The keyword index, over the title path and the text in `chunks`. `porter` matches a word in
+# all its forms: `dependency` finds `dependencies`. A pack with an older index gets this one at
+# its next build, from the text it holds, so SCHEMA_VERSION stays.
+TOKENIZER = "porter unicode61"
+CREATE_KEYWORD_INDEX = f"""
+CREATE VIRTUAL TABLE fts_chunks USING fts5(
+  title,
+  text,
+  content='chunks',
+  content_rowid='id',
+  tokenize='{TOKENIZER}'
+)
+"""
+
 
 class MetaKey(StrEnum):
     """The keys of the `meta` table."""
@@ -82,12 +96,7 @@ def create_schema(conn: sqlite3.Connection, dim: int) -> None:
           embedding FLOAT[{dim}]
         );
 
-        CREATE VIRTUAL TABLE fts_chunks USING fts5(
-          title,
-          text,
-          content='chunks',
-          content_rowid='id'
-        );
+        {CREATE_KEYWORD_INDEX};
 
         CREATE TABLE meta (
           key   TEXT PRIMARY KEY,
