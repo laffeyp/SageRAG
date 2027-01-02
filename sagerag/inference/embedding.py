@@ -33,6 +33,12 @@ EMBED_ROUTE = "/api/embed"
 JSON_HEADERS = {"Content-Type": "application/json"}
 SENTENCE_TRANSFORMERS_SHORT = "st"  # what `--embed` calls that adapter
 QUERY_PROMPT = "query"  # the name a sentence-transformers model gives its instruction for queries
+QWEN_OLLAMA_NAME = "qwen3-embedding"  # its name in Ollama, without owner or tag
+# What Qwen3-Embedding's card says goes before a query. The text is `prompts["query"]` in the
+# model's config_sentence_transformers.json. Ollama adds none.
+QWEN_QUERY_INSTRUCTION = (
+    "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+)
 
 
 class Adapter(StrEnum):
@@ -84,6 +90,11 @@ class OllamaEmbedder(Embedder):
     def __call__(self, texts: list[str]) -> list[list[float]]:
         data = ask_ollama(self.base_url, EMBED_ROUTE, {MODEL: self.model, INPUT: list(texts)}, self.timeout)
         return [[float(x) for x in vec] for vec in data[EMBEDDINGS]]
+
+    def embed_query(self, text: str) -> list[float]:
+        name = self.model.rsplit("/", 1)[-1].partition(":")[0]
+        instruction = QWEN_QUERY_INSTRUCTION if name == QWEN_OLLAMA_NAME else ""
+        return self([instruction + text])[0]
 
 
 class SentenceTransformerEmbedder(Embedder):

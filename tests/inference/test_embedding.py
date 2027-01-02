@@ -54,6 +54,34 @@ def test_ollama_embedder_request_and_parse(monkeypatch):
     assert emb.model == "m" and emb.adapter == "ollama"
 
 
+QWEN_INSTRUCTION = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+
+
+@pytest.mark.parametrize(
+    ("model", "before_a_query"),
+    [
+        ("qwen3-embedding", QWEN_INSTRUCTION),
+        ("qwen3-embedding:0.6b", QWEN_INSTRUCTION),
+        ("someone/qwen3-embedding:8b", QWEN_INSTRUCTION),
+        ("nomic-embed-text", ""),
+    ],
+)
+def test_ollama_sends_an_instruction_with_a_query_and_none_with_a_document(
+    monkeypatch: pytest.MonkeyPatch, model: str, before_a_query: str
+) -> None:
+    sent = []
+
+    def fake_urlopen(req: urllib.request.Request, timeout: float | None = None) -> _FakeResponse:
+        sent.append(json.loads(req.data.decode("utf-8"))["input"])
+        return _FakeResponse(json.dumps({"embeddings": [[1.0]]}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    embedder = OllamaEmbedder(model)
+    assert embedder.embed_query("how do otters swim") == [1.0]
+    embedder(["how do otters swim"])
+    assert sent == [[before_a_query + "how do otters swim"], ["how do otters swim"]]
+
+
 def test_ollama_base_url_resolution(monkeypatch):
     monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
     assert OllamaEmbedder("m").base_url == "http://localhost:11434"
