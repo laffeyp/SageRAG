@@ -1,6 +1,6 @@
 """Does a passage cut to its best sentences still hold the answer?
 
-Over MCP each passage is cut to two sentences, and the full page is a second call. For each
+Over MCP each passage is cut to four sentences, and the full page is a second call. For each
 held-out question whose answer passage is among the first eight, this counts how often the answer
 phrase is still there at each number of sentences, and how many words come back.
 

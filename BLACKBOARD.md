@@ -811,5 +811,5 @@ This replaces the list of 2026-12-27. Lookup, the MCP prompts and resources, and
 - **Changed:** the keyword index stems words; overlap is gone; comments in source files are no longer headings; Qwen gets its query instruction through Ollama; a title Docling missed is put in from the PDF's bookmarks.
 - **2027-01-02 user** — Nothing is changed because a model says so. Its complaints are checked against the packs first. Two of five held.
 - **2027-01-02 user** — The text a model reads is technical documentation: say what the system is, in standard terms. No persona, no slogans, nothing about what it is not.
-- **Now:** the MCP server calls itself the retrieval component of a RAG system and describes the pipeline. Over MCP a passage is two sentences by default. The README opens the same way.
+- **Now:** the MCP server calls itself the retrieval component of a RAG system and describes the pipeline. Over MCP a passage is four sentences by default (2027-01-02 user: at least four). The README opens the same way.
 - **Open:** packs built before sprint 077 keep wrong chapters until their PDFs are read again; the new server text has not been tested on models; `nomic-embed-text` through Ollama gets no prefixes.

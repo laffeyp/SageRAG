@@ -16,6 +16,6 @@ Its own criticisms were checked against the packs. Of five, two were right: a pa
 
 **Reading.** The description named whole passages as the default and the short list as an option, so the default was the instruction that counted. Text that a model reads only after its first call would have come too late for all six.
 
-**Changed.** Over MCP a passage is two sentences unless `sentences` says otherwise. The server's text now says what the system is, in standard terms.
+**Changed.** Over MCP a passage is four sentences unless `sentences` says otherwise. The server's text now says what the system is, in standard terms.
 
 **Limits.** One session and one model. Whether the new text works better has not been tested. That needs the same tasks given to fresh sessions with the old text and the new, including a small model, and a count of how often a page is opened.

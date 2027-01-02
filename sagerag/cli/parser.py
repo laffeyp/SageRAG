@@ -73,7 +73,7 @@ PATH_METAVAR = "PATH"
 ADAPTER_MODEL_METAVAR = "ADAPTER:MODEL"
 LAST_SEARCH = "last"
 
-SERVED_SENTENCES = 2  # of each passage over MCP, where `open_page` gives the rest
+SERVED_SENTENCES = 4  # of each passage over MCP, where `open_page` gives the rest
 
 HELP = f"""\
 usage: sagerag <command> [options]
