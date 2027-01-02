@@ -1,18 +1,24 @@
 """Titles Docling filed as page headers, and passages cut by its chunker (sprint 046).
+Titles it missed, put in from the bookmarks (sprint 077).
 Documents are made by hand; no model runs."""
 import pytest
 
 pytest.importorskip("docling")
 
 from docling.datamodel.pipeline_options import HeadingHierarchyOptions  # noqa: E402
+from docling.models.stages.heading_hierarchy.heading_hierarchy_model import _match_score  # noqa: E402
 from docling.utils.pdf_outline import _PdfOutlineItem as Mark  # noqa: E402
 from docling_core.types.doc import (  # noqa: E402
     BoundingBox,
     ContentLayer,
+    CoordOrigin,
     DocItemLabel,
     DoclingDocument,
+    GroupLabel,
     ProvenanceItem,
+    SectionHeaderItem,
     Size,
+    TextItem,
 )
 from docling_core.types.doc.document import TableCell, TableData  # noqa: E402
 
@@ -200,3 +206,189 @@ def test_pages_from_one_walk_match_a_walk_for_each_page():
     d.add_text(DocItemLabel.TEXT, "Rubber ducks do not.", prov=at(3, 450), parent=picture)
     each = [(n, d.export_to_markdown(page_no=n, traverse_pictures=True)) for n in (1, 2, 3)]
     assert _pages(_parts(d, traverse_pictures=True)) == [(n, t) for n, t in each if t.strip()]
+
+
+def pages(count):
+    d = DoclingDocument(name="b")
+    for n in range(1, count + 1):
+        d.add_page(n, Size(width=100, height=700))
+    return d
+
+
+def place(page, top, height=20):
+    """A box `top` points down the page, measured from the bottom as Docling's are."""
+    box = BoundingBox(l=10, r=90, t=700 - top, b=700 - top - height, coord_origin=CoordOrigin.BOTTOMLEFT)
+    return ProvenanceItem(page_no=page, bbox=box, charspan=(0, 1))
+
+
+def words(d, text, page, top=300, **where):
+    return d.add_text(DocItemLabel.TEXT, text, prov=place(page, top), **where)
+
+
+def title_table(d, text, page, top, height=20):
+    cell = TableCell(text=text, start_row_offset_idx=0, end_row_offset_idx=1, start_col_offset_idx=0,
+                     end_col_offset_idx=1)
+    d.add_table(TableData(num_rows=1, num_cols=1, table_cells=[cell]), prov=place(page, top, height))
+
+
+def shape(d):
+    """The body in reading order: a heading with one # for each level, other items by their words."""
+    out = []
+    for item, _ in d.iterate_items():
+        if isinstance(item, SectionHeaderItem):
+            out.append(f"{'#' * item.level} {item.text}")
+        else:
+            out.append(item.text if isinstance(item, TextItem) else f"<{item.label.value}>")
+    return out
+
+
+def headed(d, marks):
+    """Run the whole heading step, and check that each bookmark has its heading."""
+    BookHeadings(HeadingHierarchyOptions(enabled=True)).assign_heading_levels(d, outline=marks)
+    headings = [t for t in d.texts if isinstance(t, SectionHeaderItem)]
+    for mark in marks:
+        assert any(h.prov[0].page_no == mark.page_no and _match_score(h.text, mark.title) >= 0.8
+                   for h in headings), mark.title
+    return shape(d)
+
+
+def unchanged(d, marks):
+    before = d.export_to_dict()
+    headed(d, marks)
+    return d.export_to_dict() == before
+
+
+def test_a_title_read_as_a_table_is_put_in():
+    d = pages(2)
+    d.add_heading("Layers", prov=place(1, 50))
+    words(d, LONG, 1)
+    title_table(d, "18 BOUNDARY ANATOMY", 2, 50)
+    words(d, "The architecture is defined by its boundaries. " * 4, 2)
+    marks = [Mark(title="Layers", level=0, page_no=1), Mark(title="Boundary Anatomy", level=0, page_no=2)]
+    assert headed(d, marks) == ["# Layers", LONG, "# Boundary Anatomy", "<table>", d.texts[-2].text]
+    passages, _ = docling_passages(d, _chunk_tokenizer(None, 200))
+    assert passages[0].headings == ("Layers",)
+    assert {p.headings for p in passages[1:]} == {("Boundary Anatomy",)}
+
+
+def test_a_title_that_is_nowhere_goes_before_the_next_item():
+    d = pages(3)
+    d.add_heading("Preface", prov=place(1, 50))
+    words(d, "Thanks.", 1)
+    words(d, "Algorithms.", 3)
+    marks = [Mark(title="Preface", level=0, page_no=1), Mark(title="I Foundations", level=0, page_no=2)]
+    assert headed(d, marks) == ["# Preface", "Thanks.", "# I Foundations", "Algorithms."]
+
+
+def test_a_title_split_over_three_headings_is_put_in_and_its_pieces_become_text():
+    d = pages(2)
+    d.add_heading("Introduction", prov=place(1, 50))
+    words(d, "What a pattern is.", 1)
+    for top, piece in ((50, "Chapter 2"), (100, "A Case Study:"), (150, "Designing a Document Editor")):
+        d.add_heading(piece, prov=place(2, top))
+    words(d, "This chapter presents a case study.", 2)
+    title = "Chapter 2: A Case Study: Designing a Document Editor"
+    marks = [Mark(title="Introduction", level=0, page_no=1), Mark(title=title, level=0, page_no=2)]
+    assert headed(d, marks) == [
+        "# Introduction", "What a pattern is.", f"# {title}", "Chapter 2", "A Case Study:",
+        "Designing a Document Editor", "This chapter presents a case study."]
+    passages, _ = docling_passages(d, _chunk_tokenizer(None, 200))
+    assert passages[-1].headings == (title,) and "Chapter 2" in passages[-1].text
+
+
+def test_a_piece_that_another_bookmark_names_stays_a_heading():
+    d = pages(1)
+    d.add_heading("Case Study", prov=place(1, 100))
+    d.add_heading("Document", prov=place(1, 300))
+    d.add_heading("Editor", prov=place(1, 400))
+    marks = [Mark(title="A Case Study of a Document Editor", level=0, page_no=1, y_top=50),
+             Mark(title="Case Study", level=1, page_no=1, y_top=100)]
+    assert headed(d, marks) == ["# A Case Study of a Document Editor", "## Case Study", "Document", "Editor"]
+
+
+def test_two_bookmarks_on_one_page_keep_their_order_and_levels():
+    d = pages(2)
+    d.add_heading("Preface", prov=place(1, 50))
+    words(d, "Algorithms.", 2)
+    marks = [Mark(title="Preface", level=0, page_no=1), Mark(title="Foundations", level=0, page_no=2),
+             Mark(title="The Role of Algorithms", level=1, page_no=2)]
+    assert headed(d, marks) == ["# Preface", "# Foundations", "## The Role of Algorithms", "Algorithms."]
+
+
+def test_text_above_where_a_bookmark_points_stays_above_it():
+    d = pages(1)
+    d.add_heading("Coupling", prov=place(1, 50))
+    words(d, "The end of it.", 1, top=100)
+    words(d, "Things that change together.", 1, top=400)
+    marks = [Mark(title="Coupling", level=0, page_no=1), Mark(title="Cohesion", level=0, page_no=1, y_top=380)]
+    assert headed(d, marks) == ["# Coupling", "The end of it.", "# Cohesion", "Things that change together."]
+
+
+def test_a_bookmark_into_the_middle_of_a_title_goes_before_it():
+    d = pages(1)
+    words(d, "The end of chapter seventeen.", 1, top=30)
+    title_table(d, "18 BOUNDARY ANATOMY", 1, 100, height=80)
+    words(d, "Boundaries.", 1, top=300)
+    assert headed(d, [Mark(title="Boundary Anatomy", level=0, page_no=1, y_top=125)]) == [
+        "The end of chapter seventeen.", "# Boundary Anatomy", "<table>", "Boundaries."]
+
+
+def test_a_section_with_no_place_goes_after_the_chapter_heading_already_there():
+    d = pages(1)
+    d.add_heading("Chapter Two", prov=place(1, 50))
+    words(d, "Sorting.", 1)
+    marks = [Mark(title="Chapter Two", level=0, page_no=1), Mark(title="Insertion sort", level=1, page_no=1)]
+    assert headed(d, marks) == ["# Chapter Two", "## Insertion sort", "Sorting."]
+
+
+def test_a_missing_chapter_goes_above_the_section_heading_already_there():
+    d = pages(1)
+    d.add_heading("Insertion sort", prov=place(1, 50))
+    words(d, "Sorting.", 1)
+    marks = [Mark(title="Getting Started", level=0, page_no=1, y_top=200),
+             Mark(title="Insertion sort", level=1, page_no=1)]
+    assert headed(d, marks) == ["# Getting Started", "## Insertion sort", "Sorting."]
+
+
+def test_a_last_bookmark_with_nothing_after_it_goes_at_the_end():
+    d = pages(2)
+    d.add_heading("Summary", prov=place(1, 50))
+    words(d, "That is all.", 1)
+    marks = [Mark(title="Summary", level=0, page_no=1), Mark(title="Colophon", level=0, page_no=2)]
+    assert headed(d, marks) == ["# Summary", "That is all.", "# Colophon"]
+
+
+def test_a_title_goes_before_a_list_or_picture_that_opens_the_page_not_inside_it():
+    for opening in (GroupLabel.LIST, DocItemLabel.PICTURE):
+        d = pages(2)
+        words(d, "Before.", 1)
+        if opening == GroupLabel.LIST:
+            holder = d.add_group(label=opening)
+            d.add_list_item("First.", parent=holder, prov=place(2, 100))
+        else:
+            holder = d.add_picture(prov=place(2, 100))
+            words(d, "Label.", 2, parent=holder)
+        headed(d, [Mark(title="Bridge", level=0, page_no=2)])
+        assert [ref.resolve(d) for ref in d.body.children][1:] == [d.texts[-1], holder]
+
+
+def test_one_heading_shorter_than_its_bookmark_is_a_match():
+    d = pages(1)
+    d.add_heading("Singleton", prov=place(1, 50))
+    words(d, "One of a kind.", 1)
+    assert unchanged(d, [Mark(title="The Singleton Pattern", level=0, page_no=1)])
+
+
+def test_a_document_whose_bookmarks_all_match_comes_out_as_it_was():
+    d = pages(2)
+    d.add_heading("Chapter 2", prov=place(1, 50))
+    d.add_heading("Designing a Document Editor", prov=place(1, 100))
+    d.add_heading("A Case Study: Designing a Document Editor", prov=place(1, 150))
+    d.add_list_item("2.1 Design Problems", parent=d.add_group(label=GroupLabel.LIST), prov=place(2, 50))
+    words(d, "Seven problems.", 2)
+    BookHeadings(HeadingHierarchyOptions(enabled=True)).assign_heading_levels(
+        d, outline=(marks := [Mark(title="A Case Study: Designing a Document Editor", level=0, page_no=1),
+                              Mark(title="Design Problems", level=1, page_no=2)]))
+    assert unchanged(d, marks)
+    assert [t.text for t in d.texts if isinstance(t, SectionHeaderItem)][:2] == [
+        "Chapter 2", "Designing a Document Editor"]
